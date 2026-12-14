@@ -1,3 +1,7 @@
+## 0.1.2
+
+- Po aktualizacji tablet i telefony od razu dostają nową wersję (bez starego cache).
+
 ## 0.1.1
 
 - Średnia temperatura z termostatu, gdy czujniki pokojowe są niedostępne.

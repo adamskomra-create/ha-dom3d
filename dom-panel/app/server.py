@@ -23,7 +23,7 @@ from aiohttp import web, WSMsgType, ClientSession, ClientTimeout
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -234,9 +234,10 @@ async def ha_get(path, params=None, raw=False):
 
 
 async def index(request):
-    resp = web.FileResponse(os.path.join(WWW, "index.html"))
-    resp.headers["Cache-Control"] = "no-cache"
-    return resp
+    with open(os.path.join(WWW, "index.html"), encoding="utf-8") as fh:
+        html = fh.read()
+    html = html.replace('href="style.css"', 'href="style.css?v=%s"' % VERSION).replace('src="app.js"', 'src="app.js?v=%s"' % VERSION)
+    return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-store"})
 
 
 async def me(request):

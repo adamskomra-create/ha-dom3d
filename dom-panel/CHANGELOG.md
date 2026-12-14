@@ -1,3 +1,8 @@
+## 0.1.6
+
+- Pulpity działają na zwykłej karcie „Strona internetowa” (`/local/dom-panel/start.html?theme=a|b`) - bez własnego zasobu, także w aplikacji na telefonie bez przeładowania.
+- Panel sam podtrzymuje sesję, gdy jest osadzony w pulpicie.
+
 ## 0.1.5
 
 - Karta pulpitu `custom:dom-panel-card` (motyw `a` albo `b`), publikowana do `/local/dom-panel/`. Panel działa jako zwykły pulpit HA.

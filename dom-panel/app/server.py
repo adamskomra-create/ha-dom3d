@@ -23,7 +23,7 @@ from aiohttp import web, WSMsgType, ClientSession, ClientTimeout
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.1.5"
+VERSION = "0.1.6"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -396,10 +396,11 @@ def publish_card(slug):
         return None
     dst = os.path.join(root, "dom-panel")
     os.makedirs(dst, exist_ok=True)
-    with open(os.path.join(HERE, "card", "dom-panel-card.js"), encoding="utf-8") as fh:
-        js = fh.read().replace("__DOM_SLUG__", slug).replace("__DOM_VERSION__", VERSION)
-    with open(os.path.join(dst, "dom-panel-card.js"), "w", encoding="utf-8") as fh:
-        fh.write(js)
+    for name in ("dom-panel-card.js", "start.html"):
+        with open(os.path.join(HERE, "card", name), encoding="utf-8") as fh:
+            txt = fh.read().replace("__DOM_SLUG__", slug).replace("__DOM_VERSION__", VERSION)
+        with open(os.path.join(dst, name), "w", encoding="utf-8") as fh:
+            fh.write(txt)
     LOG.info("Karta pulpitu: /local/dom-panel/dom-panel-card.js (dodatek %s)", slug)
     return "/local/dom-panel/dom-panel-card.js?v=" + VERSION
 

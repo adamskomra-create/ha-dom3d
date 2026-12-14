@@ -21,11 +21,11 @@ Jeśli coś wykrył źle, w **Admin › Ustawienia** wybierasz właściwą encj�
 
 ## Jako pulpit
 
-Dodatek publikuje kartę `/local/dom-panel/dom-panel-card.js`. Dodaj ją w **Ustawienia → Pulpity → Zasoby** (Moduł JavaScript), utwórz pulpit z widokiem typu **Panel** i jedną kartą:
+Dodatek publikuje stronę `/local/dom-panel/start.html`. Utwórz pulpit z widokiem typu **Panel** i jedną kartą **Strona internetowa**:
 
 ```yaml
-type: custom:dom-panel-card
-theme: a   # a = Jasny, b = Kineskop
+type: iframe
+url: /local/dom-panel/start.html?theme=a   # a = Jasny, b = Kineskop
 ```
 
 ## Uprawnienia

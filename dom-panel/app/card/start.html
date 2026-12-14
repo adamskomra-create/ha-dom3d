@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dom</title>
+<style>
+html,body{margin:0;height:100%}
+body{display:flex;align-items:center;justify-content:center;background:#F3F2EE;color:#4F535C;font:15px/1.5 system-ui,-apple-system,sans-serif;text-align:center;padding:24px;box-sizing:border-box}
+body.b{background:#04120A;color:#4FD487;font-family:ui-monospace,Menlo,monospace}
+</style>
+</head>
+<body>
+<div id="m">Łączenie z panelem Dom…</div>
+<script>
+/* Most z pulpitu HA (karta "Strona internetowa") do panelu dodatku Dom.
+   Bierze zalogowane połączenie z okna HA, otwiera sesję ingress i przechodzi do panelu. */
+(async () => {
+  const SLUG = '__DOM_SLUG__';
+  const q = new URLSearchParams(location.search);
+  const theme = q.get('theme') === 'b' ? 'b' : 'a';
+  const view = q.get('view') || 'start';
+  const m = document.getElementById('m');
+  if (theme === 'b') document.body.className = 'b';
+  const findHass = () => {
+    let w = window;
+    for (let i = 0; i < 5; i++) {
+      try {
+        if (w === w.parent) break;
+        w = w.parent;
+        const ha = w.document.querySelector('home-assistant');
+        if (ha && ha.hass && ha.hass.connection) return ha.hass;
+      } catch (e) { break; }
+    }
+    return null;
+  };
+  let hass = null;
+  for (let i = 0; i < 60 && !(hass = findHass()); i++) await new Promise((r) => setTimeout(r, 200));
+  if (!hass) { m.textContent = 'Ten adres działa tylko wewnątrz pulpitu Home Assistant.'; return; }
+  const sv = (endpoint, method, data) => hass.callWS({ type: 'supervisor/api', endpoint, method: method || 'get', ...(data ? { data } : {}) });
+  try {
+    const info = await sv('/addons/' + SLUG + '/info');
+    const url = info && info.ingress_url;
+    if (!url) throw new Error('dodatek Dom nie działa albo nie ma ingress');
+    const res = await sv('/ingress/session', 'post');
+    const s = res && res.session;
+    if (!s) throw new Error('brak sesji ingress');
+    document.cookie = 'ingress_session=' + s + ';path=/api/hassio_ingress/;SameSite=Strict' + (location.protocol === 'https:' ? ';Secure' : '');
+    location.replace(url + '?theme=' + theme + '&view=' + encodeURIComponent(view) + '&embed=1#s=' + encodeURIComponent(s));
+  } catch (e) {
+    m.textContent = 'Nie mogę otworzyć panelu Dom: ' + ((e && e.message) || e);
+  }
+})();
+</script>
+</body>
+</html>

@@ -878,6 +878,23 @@ setInterval(async () => {
 }, 3000);
 setInterval(() => { loadCalendar(); if (S.view.startsWith('a_')) schedule(); }, 60 * 1000);
 
+// sesja ingress, gdy panel siedzi w pulpicie HA (karta Strona internetowa) - podtrzymanie co minutę
+let SESS = (location.hash.match(/s=([^&]+)/) || [])[1] || null;
+function parentHass() {
+  let w = window;
+  for (let i = 0; i < 5; i++) {
+    try { if (w === w.parent) break; w = w.parent; const ha = w.document.querySelector('home-assistant'); if (ha && ha.hass && ha.hass.connection) return ha.hass; } catch (e) { break; }
+  }
+  return null;
+}
+if (SESS) history.replaceState(null, '', location.pathname + location.search);
+setInterval(async () => {
+  const h = parentHass(); if (!h) return;
+  const sv = (endpoint, data) => h.callWS({ type: 'supervisor/api', endpoint, method: 'post', ...(data ? { data } : {}) });
+  try { if (SESS) { await sv('/ingress/validate_session', { session: SESS }); return; } } catch (e) { /* sesja wygasła */ }
+  try { const r = await sv('/ingress/session'); if (r && r.session) { SESS = r.session; document.cookie = 'ingress_session=' + SESS + ';path=/api/hassio_ingress/;SameSite=Strict' + (location.protocol === 'https:' ? ';Secure' : ''); } } catch (e) { /* spróbuje za minutę */ }
+}, 60000);
+
 render();
 connect();
 })();

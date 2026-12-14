@@ -1,3 +1,7 @@
+## 0.1.3
+
+- Średnia 0° z szablonu ignorowana, gdy czujniki pokojowe nie odpowiadają; informacja o tym w pasku stanu.
+
 ## 0.1.2
 
 - Po aktualizacji tablet i telefony od razu dostają nową wersję (bez starego cache).

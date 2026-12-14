@@ -216,12 +216,13 @@ function index() {
   });
   const roomTempAll = Object.values(areas).flatMap((a) => a.ents.filter((e) => e.startsWith('sensor.') && dc(e) === 'temperature' && !skip(e)));
   const roomTempOk = roomTempAll.filter((e) => ok(e));
-  let avg = num(roles.temp_avg);
-  if (!roomTempOk.length && avg === 0) avg = NaN;
-  if (!Number.isFinite(avg)) { const v = floorTemp.filter((f) => Number.isFinite(f.temp)); avg = v.length ? v.reduce((s, f) => s + f.temp, 0) / v.length : NaN; }
-  if (!Number.isFinite(avg) && roles.climate) { const c = parseFloat(attr(roles.climate, 'current_temperature')); if (Number.isFinite(c)) avg = c; }
+  const comfortOk = floorTemp.some((f) => Number.isFinite(f.temp));
+  let avg = num(roles.temp_avg); let avgSrc = 'sensor';
+  if (!(avg > 5 && avg < 40) || !comfortOk && avg === 0) avg = NaN;
+  if (!Number.isFinite(avg) && comfortOk) { const v = floorTemp.filter((f) => Number.isFinite(f.temp)); avg = v.reduce((s, f) => s + f.temp, 0) / v.length; avgSrc = 'rooms'; }
+  if (!Number.isFinite(avg) && roles.climate) { const c = parseFloat(attr(roles.climate, 'current_temperature')); if (Number.isFinite(c)) { avg = c; avgSrc = 'climate'; } }
   const coldest = rooms.filter((r) => r.comfort && Number.isFinite(r.temp)).sort((a, b) => a.temp - b.temp)[0] || null;
-  IDX = { er, areaOf, skip, areas, floors, roles, roomTempAll, roomTempOk, lights, kids, schoolMsg, persons, cameras, rooms, floorRooms, floorTemp, avg, coldest };
+  IDX = { er, areaOf, skip, areas, floors, roles, roomTempAll, roomTempOk, comfortOk, avgSrc, lights, kids, schoolMsg, persons, cameras, rooms, floorRooms, floorTemp, avg, coldest };
   return IDX;
 }
 
@@ -336,6 +337,7 @@ function statusLine() {
   const issues = [];
   if (g && g.open) issues.push('brama otwarta');
   const p = num(X.roles.hp_pressure); if (Number.isFinite(p) && p > 0 && p < 1) issues.push('niskie ciśnienie: ' + f1(p) + ' bar');
+  if (X.roomTempAll.length && !X.comfortOk) issues.push('czujniki temperatury nie odpowiadają');
   return issues.length ? '<span class="dot warn"></span>' + esc(issues.join(' · ')) : '<span class="dot"></span>Wszystko w porządku';
 }
 function headerA() {
@@ -364,7 +366,7 @@ function cardHeat() {
     <div class="ch"><div class="t"><div class="ico acc">${ic('therm')}</div><div><h2>Ciepło w domu</h2><div class="sub">${esc(zoneText(true))}</div></div></div>${mode ? `<span class="pill info">${esc(mode)}</span>` : ''}</div>
     <div style="display:flex;gap:28px;align-items:center;flex-wrap:wrap;flex:1">
       <div style="display:flex;flex-direction:column;gap:2px;min-width:150px"><span class="big">${f1(X.avg)}°</span><span class="sub">średnio · na dworze ${f1(outside())}°</span></div>
-      <div class="floorbars" style="min-width:220px">${bars || `<span class="empty">${X.roomTempAll.length ? 'Czujniki temperatury w pokojach są niedostępne (' + X.roomTempAll.length + '). Średnia z termostatu.' : 'Przypisz czujniki temperatury do obszarów i pięter w HA.'}</span>`}</div>
+      <div class="floorbars" style="min-width:220px">${bars || `<span class="empty">${X.roomTempAll.length ? 'Czujniki temperatury w pokojach nie odpowiadają (' + (X.roomTempAll.length - X.roomTempOk.length) + ' z ' + X.roomTempAll.length + ').' + (X.avgSrc === 'climate' ? ' Średnia z termostatu.' : '') : 'Przypisz czujniki temperatury do obszarów i pięter w HA.'}</span>`}</div>
     </div>
     ${t ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--line2)">
       <span class="sub">${X.coldest ? 'Najzimniej: ' + esc(X.coldest.name) + ' ' + f1(X.coldest.temp) + '°' : ''}</span>

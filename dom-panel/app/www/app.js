@@ -134,6 +134,7 @@ async function loadHistory(key, ents, hours) {
 // ------------------------------------------------------------------ indeks domu
 let IDX = null;
 const LIGHTY = /swiat|lamp|oswietl|wlacznik|kinkiet|zyrandol|zarowk|led|lustro|light/;
+const NOT_LIGHT = /a1mini|bambu|printer|drukark|wskaznik|indicator|turbo|detach|network_led|dock|grill/;
 const NOT_COMFORT = /garaz|taras|ogrod|strych|kotlown|zewn/;
 function index() {
   if (IDX) return IDX;
@@ -163,7 +164,7 @@ function index() {
     heat_target: pick('heat_target', (e) => e.startsWith('input_number.') && has(e, /co_cel|temperatura_cel|cel_temp|target_temp/)),
     climate: pick('climate', (e) => e.startsWith('climate.')),
     heat_mode: pick('heat_mode', (e) => e === 'input_select.pompa_co_tryb' || (e.startsWith('input_select.') && has(e, /pompa_co_tryb|tryb_ogrzew|heating_mode/))),
-    washer_state: pick('washer_state', (e) => e === 'sensor.pralka_stan_pl' || (e.startsWith('sensor.') && has(e, /pralka|washer|washing/) && has(e, /stan|status|operation/))),
+    washer_state: pick('washer_state', (e) => e === 'sensor.pralka_stan_pl' || (e.startsWith('sensor.') && has(e, /pralka|washer|washing/) && has(e, /stan|status|operation/)), (e) => (/_pl$|stan/.test(e) ? 1 : 0)),
     washer_finish: pick('washer_finish', (e) => e.startsWith('sensor.') && has(e, /pralka|washer|washing/) && dc(e) === 'timestamp'),
     washer_progress: pick('washer_progress', (e) => e.startsWith('sensor.') && has(e, /pralka|washer|washing/) && unit(e) === '%'),
     garage: pick('garage', (e) => e.startsWith('cover.') && (dc(e) === 'garage' || has(e, /brama|garaz|garage/))),
@@ -183,7 +184,7 @@ function index() {
     scene_film: pick('scene_film', (e) => /^(scene|script)\./.test(e) && has(e, /film|movie|kino/)),
     scene_night: pick('scene_night', (e) => /^(scene|script)\./.test(e) && has(e, /dobranoc|good_?night|bedtime/)),
   };
-  const lights = ids.filter((e) => !skip(e) && (dom(e) === 'light' || (dom(e) === 'switch' && has(e, LIGHTY) && !has(e, /turbo|detach|network_led|indicator|dock|grill/))))
+  const lights = ids.filter((e) => !skip(e) && !has(e, NOT_LIGHT) && (dom(e) === 'light' || (dom(e) === 'switch' && has(e, LIGHTY))))
     .sort((a, b) => fname(a).localeCompare(fname(b), 'pl'));
   const lightSet = new Set(lights);
   const kids = ids.filter((e) => e.startsWith('sensor.') && attr(e, 'student') && attr(e, 'today') !== undefined)
@@ -213,10 +214,14 @@ function index() {
     const rs = (f.id ? rooms.filter((r) => r.floor === f.id) : rooms).filter((r) => r.comfort && Number.isFinite(r.temp));
     return { ...f, temp: rs.length ? rs.reduce((s, r) => s + r.temp, 0) / rs.length : NaN, n: rs.length };
   });
+  const roomTempAll = Object.values(areas).flatMap((a) => a.ents.filter((e) => e.startsWith('sensor.') && dc(e) === 'temperature' && !skip(e)));
+  const roomTempOk = roomTempAll.filter((e) => ok(e));
   let avg = num(roles.temp_avg);
+  if (!roomTempOk.length && avg === 0) avg = NaN;
   if (!Number.isFinite(avg)) { const v = floorTemp.filter((f) => Number.isFinite(f.temp)); avg = v.length ? v.reduce((s, f) => s + f.temp, 0) / v.length : NaN; }
+  if (!Number.isFinite(avg) && roles.climate) { const c = parseFloat(attr(roles.climate, 'current_temperature')); if (Number.isFinite(c)) avg = c; }
   const coldest = rooms.filter((r) => r.comfort && Number.isFinite(r.temp)).sort((a, b) => a.temp - b.temp)[0] || null;
-  IDX = { er, areaOf, skip, areas, floors, roles, lights, kids, schoolMsg, persons, cameras, rooms, floorRooms, floorTemp, avg, coldest };
+  IDX = { er, areaOf, skip, areas, floors, roles, roomTempAll, roomTempOk, lights, kids, schoolMsg, persons, cameras, rooms, floorRooms, floorTemp, avg, coldest };
   return IDX;
 }
 
@@ -241,8 +246,11 @@ function washer() {
   const fin = R.washer_finish && ok(R.washer_finish) ? new Date(sv(R.washer_finish)) : null;
   const left = fin && fin > new Date() ? Math.round((fin - new Date()) / 60000) : null;
   const prog = num(R.washer_progress);
-  const running = left !== null || (state && /pierz|run|wiruj|plucz|suszen|w toku|dziala/i.test(norm(state)));
-  return { state: state && state !== 'unknown' && state !== 'unavailable' ? state : (running ? 'pierze' : 'wyłączona'), left, fin, prog, running };
+  const running = left !== null || !!(state && /pierz|^run|wiruj|plucz|suszen|w toku|dziala/i.test(norm(state)));
+  const PL = { inactive: 'wyłączona', ready: 'gotowa', run: 'pierze', running: 'pierze', finished: 'skończone', delayedstart: 'start opóźniony', pause: 'pauza', actionrequired: 'wymaga uwagi', aborting: 'przerywa', error: 'błąd' };
+  const sKey = state ? norm(state).replace(/[^a-z]/g, '') : '';
+  const label = state && state !== 'unknown' && state !== 'unavailable' ? (PL[sKey] || state) : (running ? 'pierze' : 'wyłączona');
+  return { state: label, left, fin, prog, running };
 }
 function garage() {
   const e = index().roles.garage; if (!e) return null;
@@ -327,8 +335,7 @@ function statusLine() {
   const X = index(); const g = garage();
   const issues = [];
   if (g && g.open) issues.push('brama otwarta');
-  const err = X.roles.hp_error ? sv(X.roles.hp_error) : null;
-  if (err && !/^(0|ok|brak|none|unknown|unavailable|-+|)$/i.test(String(err).trim())) issues.push('pompa: ' + err);
+  const p = num(X.roles.hp_pressure); if (Number.isFinite(p) && p > 0 && p < 1) issues.push('niskie ciśnienie: ' + f1(p) + ' bar');
   return issues.length ? '<span class="dot warn"></span>' + esc(issues.join(' · ')) : '<span class="dot"></span>Wszystko w porządku';
 }
 function headerA() {
@@ -357,7 +364,7 @@ function cardHeat() {
     <div class="ch"><div class="t"><div class="ico acc">${ic('therm')}</div><div><h2>Ciepło w domu</h2><div class="sub">${esc(zoneText(true))}</div></div></div>${mode ? `<span class="pill info">${esc(mode)}</span>` : ''}</div>
     <div style="display:flex;gap:28px;align-items:center;flex-wrap:wrap;flex:1">
       <div style="display:flex;flex-direction:column;gap:2px;min-width:150px"><span class="big">${f1(X.avg)}°</span><span class="sub">średnio · na dworze ${f1(outside())}°</span></div>
-      <div class="floorbars" style="min-width:220px">${bars || '<span class="empty">Przypisz czujniki temperatury do obszarów i pięter w HA.</span>'}</div>
+      <div class="floorbars" style="min-width:220px">${bars || `<span class="empty">${X.roomTempAll.length ? 'Czujniki temperatury w pokojach są niedostępne (' + X.roomTempAll.length + '). Średnia z termostatu.' : 'Przypisz czujniki temperatury do obszarów i pięter w HA.'}</span>`}</div>
     </div>
     ${t ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--line2)">
       <span class="sub">${X.coldest ? 'Najzimniej: ' + esc(X.coldest.name) + ' ' + f1(X.coldest.temp) + '°' : ''}</span>

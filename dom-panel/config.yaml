@@ -1,0 +1,17 @@
+name: Dom
+version: "0.1.0"
+slug: dom_panel
+description: Prosty panel domu dla rodziny i admina - motywy Jasny i Kineskop
+url: https://github.com/adamskomra-create/ha-dom3d
+arch:
+  - aarch64
+  - amd64
+init: false
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8098
+panel_icon: mdi:home-heart
+panel_title: Dom
+panel_admin: false
+homeassistant_api: true

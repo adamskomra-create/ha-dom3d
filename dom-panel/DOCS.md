@@ -19,6 +19,15 @@ Każde urządzenie wybiera motyw osobno (ikona palety w nagłówku albo Admin �
 Panel sam wykrywa encje (temperatury z obszarów, pralka, brama `cover`, kamera, pompa EMS-ESP, mobiDziennik, ceny G12w).
 Jeśli coś wykrył źle, w **Admin › Ustawienia** wybierasz właściwą encję. Pokoje i piętra biorą się z obszarów i pięter HA.
 
+## Jako pulpit
+
+Dodatek publikuje kartę `/local/dom-panel/dom-panel-card.js`. Dodaj ją w **Ustawienia → Pulpity → Zasoby** (Moduł JavaScript), utwórz pulpit z widokiem typu **Panel** i jedną kartą:
+
+```yaml
+type: custom:dom-panel-card
+theme: a   # a = Jasny, b = Kineskop
+```
+
 ## Uprawnienia
 
 Rodzina może włączać światła, bramę, sceny i zmieniać cel ogrzewania. Tryb ogrzewania, ustawienia i widoki admina są tylko dla administratorów HA.

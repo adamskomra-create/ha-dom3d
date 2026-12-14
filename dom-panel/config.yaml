@@ -1,5 +1,5 @@
 name: Dom
-version: "0.1.4"
+version: "0.1.5"
 slug: dom_panel
 description: Prosty panel domu dla rodziny i admina - motywy Jasny i Kineskop
 url: https://github.com/adamskomra-create/ha-dom3d
@@ -15,3 +15,7 @@ panel_icon: mdi:home-heart
 panel_title: Dom
 panel_admin: false
 homeassistant_api: true
+hassio_api: true
+map:
+  - type: homeassistant_config
+    read_only: false

@@ -23,7 +23,7 @@ from aiohttp import web, WSMsgType, ClientSession, ClientTimeout
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.1.4"
+VERSION = "0.1.5"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -367,7 +367,49 @@ async def no_cache(request, handler):
     return resp
 
 
+async def addon_slug():
+    """Slug tego dodatku (do karty pulpitu)."""
+    if os.environ.get("DOM_SLUG"):
+        return os.environ["DOM_SLUG"]
+    if TOKEN:
+        try:
+            async with ClientSession(timeout=ClientTimeout(total=10)) as s:
+                async with s.get("http://supervisor/addons/self/info", headers={"Authorization": "Bearer " + TOKEN}) as r:
+                    if r.status == 200:
+                        return (await r.json())["data"]["slug"]
+        except Exception as e:  # noqa
+            LOG.warning("Nie mogę odczytać slug dodatku: %s", e)
+    host = os.environ.get("HOSTNAME", "")
+    return host.replace("-", "_") if host else "local_dom_panel"
+
+
+def publish_card(slug):
+    """Kopiuje kartę pulpitu do /config/www/dom-panel/ (adres /local/dom-panel/dom-panel-card.js)."""
+    root = os.environ.get("DOM_PUBLISH")
+    if not root:
+        for cfg in ("/homeassistant", "/config"):
+            if os.path.isfile(os.path.join(cfg, "configuration.yaml")):
+                root = os.path.join(cfg, "www")
+                break
+    if not root:
+        LOG.warning("Brak katalogu konfiguracji HA - karta pulpitu nie zostanie opublikowana")
+        return None
+    dst = os.path.join(root, "dom-panel")
+    os.makedirs(dst, exist_ok=True)
+    with open(os.path.join(HERE, "card", "dom-panel-card.js"), encoding="utf-8") as fh:
+        js = fh.read().replace("__DOM_SLUG__", slug).replace("__DOM_VERSION__", VERSION)
+    with open(os.path.join(dst, "dom-panel-card.js"), "w", encoding="utf-8") as fh:
+        fh.write(js)
+    LOG.info("Karta pulpitu: /local/dom-panel/dom-panel-card.js (dodatek %s)", slug)
+    return "/local/dom-panel/dom-panel-card.js?v=" + VERSION
+
+
 async def on_start(app):
+    try:
+        slug = await addon_slug()
+        await asyncio.get_running_loop().run_in_executor(None, publish_card, slug)
+    except Exception as e:  # noqa
+        LOG.warning("Publikacja karty: %s", e)
     app["bridge"] = asyncio.create_task(BRIDGE.run())
 
 

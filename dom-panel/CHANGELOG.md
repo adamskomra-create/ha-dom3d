@@ -1,3 +1,7 @@
+## 0.1.5
+
+- Karta pulpitu `custom:dom-panel-card` (motyw `a` albo `b`), publikowana do `/local/dom-panel/`. Panel działa jako zwykły pulpit HA.
+
 ## 0.1.4
 
 - Ciśnienie instalacji tylko z czujnika w barach; CWU z aktualnej temperatury, nie z zadanej.

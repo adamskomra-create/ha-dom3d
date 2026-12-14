@@ -1,0 +1,303 @@
+/* Dom 0.2 - panel domu dla Home Assistant. Styl: Tesla x Apple. Jasny w dzień, ciemny nocą. */
+
+const $root = document.getElementById('root');
+const $sheet = document.getElementById('sheet');
+const qs = new URLSearchParams(location.search);
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('dom2.' + k); return v === null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('dom2.' + k, v); } catch (e) { /* tryb prywatny */ } },
+};
+const TOUCH = matchMedia('(pointer:coarse)').matches;
+const BIG = Math.min(screen.width, screen.height) >= 600;
+const KIOSK_DEFAULT = qs.get('kiosk') === '1' || (TOUCH && BIG);
+
+const S = {
+  states: {}, reg: { areas: [], floors: [], entities: [], devices: [] }, settings: { map: {} },
+  me: { admin: false, name: '' }, hello: false, ha: false, connected: false, loaded: false,
+  view: qs.get('view') || LS.get('view', 'home'), lightFloor: LS.get('lfloor', 'all'), sheet: null,
+  dev: {
+    theme: LS.get('theme', 'auto'),
+    kiosk: LS.get('kiosk', KIOSK_DEFAULT ? '1' : '0') === '1',
+    saver: LS.get('saver', KIOSK_DEFAULT ? '1' : '0') === '1',
+    saverMin: +LS.get('saverMin', '2'),
+    gate: LS.get('gate', KIOSK_DEFAULT ? '1' : '0') === '1',
+    dim: LS.get('dim', KIOSK_DEFAULT ? '1' : '0') === '1',
+  },
+  cal: [], calAt: 0, hist: {}, histAt: {}, events: [], eventsAt: 0, shots: [], shotsAt: 0,
+  drag: null, held: 0, pending: {}, msgId: 1, saver: false, lastInput: Date.now(),
+};
+const VIEWS = [
+  ['home', 'Dom', 'home'], ['cams', 'Kamery', 'cam'], ['lights', 'Światła', 'bulb'], ['climate', 'Klimat', 'therm'],
+  ['energy', 'Energia', 'bolt'], ['school', 'Szkoła', 'school'], ['system', 'System', 'pulse', true], ['settings', 'Ustawienia', 'gear'],
+];
+const DAYS = ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota'];
+const DAYS3 = ['nd', 'pon', 'wt', 'śr', 'czw', 'pt', 'sob'];
+const MONTHS = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
+const WEATHER = { 'clear-night': 'pogodnie', cloudy: 'pochmurno', fog: 'mgła', hail: 'grad', lightning: 'burza', 'lightning-rainy': 'burza z deszczem',
+  partlycloudy: 'częściowe zachmurzenie', pouring: 'ulewa', rainy: 'deszcz', snowy: 'śnieg', 'snowy-rainy': 'deszcz ze śniegiem', sunny: 'słonecznie',
+  windy: 'wietrznie', 'windy-variant': 'wietrznie', exceptional: 'nietypowo' };
+
+// ------------------------------------------------------------------ pomocnicze
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').replace(/Ł/g, 'l').toLowerCase();
+const st = (e) => (e && S.states[e]) || null;
+const sv = (e) => { const s = st(e); return s ? s.state : null; };
+const ok = (e) => { const v = sv(e); return v !== null && v !== 'unavailable' && v !== 'unknown'; };
+const num = (e) => { const s = st(e); if (!s) return NaN; const n = parseFloat(s.state); return Number.isFinite(n) ? n : NaN; };
+const attr = (e, k) => { const s = st(e); return s && s.attributes ? s.attributes[k] : undefined; };
+const dc = (e) => attr(e, 'device_class');
+const unit = (e) => attr(e, 'unit_of_measurement');
+const fname = (e) => (attr(e, 'friendly_name') || (e || '').split('.').pop() || '').trim();
+const f1 = (n, d = 1) => (Number.isFinite(n) ? n.toFixed(d).replace('.', ',').replace('-', '−') : '–');
+const pad = (n) => String(n).padStart(2, '0');
+const hhmm = (d) => pad(d.getHours()) + ':' + pad(d.getMinutes());
+const dom = (e) => (e || '').split('.')[0];
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const isOn = (e) => ['on', 'open', 'opening', 'home', 'playing', 'heat'].includes(sv(e));
+function plural(n, one, few, many) {
+  const a = Math.abs(n); if (a === 1) return one;
+  const d = a % 10; const t = a % 100;
+  return d >= 2 && d <= 4 && (t < 12 || t > 14) ? few : many;
+}
+function rel(ts) {
+  if (!ts) return '';
+  const d = new Date(ts); const s = (Date.now() - d) / 1000;
+  if (!Number.isFinite(s)) return '';
+  if (s < 45) return 'przed chwilą';
+  if (s < 3600) return Math.max(1, Math.round(s / 60)) + ' min temu';
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  if (d >= today) return 'dziś ' + hhmm(d);
+  const y = new Date(today); y.setDate(y.getDate() - 1);
+  if (d >= y) return 'wczoraj ' + hhmm(d);
+  return pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + ' ' + hhmm(d);
+}
+function dur(min) { if (!Number.isFinite(min)) return ''; const h = Math.floor(min / 60); const m = Math.round(min % 60); return h ? h + ':' + pad(m) + ' h' : m + ' min'; }
+function shortName(e, area) {
+  let n = fname(e);
+  if (area) { const a = norm(area); const nn = norm(n); if (nn.startsWith(a) && n.length > area.length + 2) n = n.slice(area.length).replace(/^[\s\-–:]+/, ''); }
+  n = n.replace(/\s+(light|swiatlo)$/i, '');
+  return n ? n.charAt(0).toUpperCase() + n.slice(1) : fname(e);
+}
+const buzz = (ms = 8) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* bez wibracji */ } };
+
+// ------------------------------------------------------------------ ikony (linie 1.7 px, styl SF Symbols)
+const I = {
+  home: '<path d="M3.5 10.2 12 3.5l8.5 6.7"/><path d="M5.5 8.8V20.5h13V8.8"/><path d="M10 20.5v-5.5h4v5.5"/>',
+  cam: '<rect x="2.5" y="6.5" width="14" height="11" rx="2.5"/><path d="m16.5 10.5 5-3v9l-5-3"/>',
+  bulb: '<path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.1V16h5v-.1c0-.8.4-1.6 1.1-2.1A6 6 0 0 0 12 3Z"/>',
+  therm: '<path d="M14 14.6V5a2 2 0 1 0-4 0v9.6a4 4 0 1 0 4 0Z"/><path d="M12 9v7"/>',
+  bolt: '<path d="M13 2.5 4.5 13.5H12l-1 8 8.5-11H12l1-8Z"/>',
+  school: '<path d="M2.5 9 12 4.5 21.5 9 12 13.5 2.5 9Z"/><path d="M6.5 11v5c0 1.4 2.5 3 5.5 3s5.5-1.6 5.5-3v-5"/><path d="M21.5 9v5"/>',
+  pulse: '<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>',
+  gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.4M12 18.8v2.4M4.2 7.5l2.1 1.2M17.7 15.3l2.1 1.2M4.2 16.5l2.1-1.2M17.7 8.7l2.1-1.2"/><circle cx="12" cy="12" r="7"/>',
+  left: '<path d="m14.5 6-6 6 6 6"/>', right: '<path d="m9.5 6 6 6-6 6"/>', up: '<path d="m6 14.5 6-6 6 6"/>', down: '<path d="m6 9.5 6 6 6-6"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>',
+  power: '<path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/>',
+  garage: '<path d="M3 20.5V9.5L12 4l9 5.5v11"/><path d="M6.5 20.5v-8h11v8"/><path d="M6.5 15h11M6.5 17.8h11"/>',
+  wash: '<rect x="4" y="3" width="16" height="18" rx="3"/><circle cx="12" cy="13" r="4.5"/><path d="M7.5 6.5h2"/><path d="M9.5 13.6c1.3-.9 3.7.9 5 0"/>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
+  film: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9.5 5 2.5-5 2.5v-5Z"/>',
+  out: '<path d="M14 3.5H6.5v17H14"/><path d="M10 12h11"/><path d="m18 9 3 3-3 3"/>',
+  flame: '<path d="M12 21c-3.6 0-6-2.4-6-5.6 0-3.4 2.6-5 3.4-8.4C11.6 8.3 13 10.4 13 12c.9-.6 1.6-1.9 1.6-3.4C16.6 10.2 18 12.6 18 15.4 18 18.6 15.6 21 12 21Z"/>',
+  drop: '<path d="M12 3.5s-6 6.4-6 10.5a6 6 0 0 0 12 0c0-4.1-6-10.5-6-10.5Z"/>',
+  walk: '<circle cx="13" cy="4.5" r="1.8"/><path d="m9 21 2.2-6.5L14 17v4"/><path d="m7 11.5 3-3.5 3.5.8 2 3.2 2.5.8"/><path d="m11.2 14.5 1-5"/>',
+  shutter: '<circle cx="12" cy="12" r="9"/>',
+  share: '<path d="M12 3.5v12"/><path d="m7.5 8 4.5-4.5L16.5 8"/><path d="M5.5 12v7.5h13V12"/>',
+  trash: '<path d="M4 6.5h16"/><path d="M9.5 6.5V4h5v2.5"/><path d="M6 6.5l1 14h10l1-14"/>',
+  expand: '<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',
+  shrink: '<path d="M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7"/>',
+  images: '<rect x="3" y="5" width="15" height="13" rx="2"/><path d="M6 21h13a2 2 0 0 0 2-2V8"/><path d="m3.5 15 4-4 3.5 3.5 2-2L17.5 17"/>',
+  play: '<path d="M7 4.5v15l12.5-7.5L7 4.5Z"/>', live: '<circle cx="12" cy="12" r="3.5"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4"/>',
+  bell: '<path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 2h-15L6 16.5Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>', alert: '<path d="M12 3.5 2.5 20h19L12 3.5Z"/><path d="M12 10v4.5"/><path d="M12 17.3v.2"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><path d="M12 7.8v.2"/>',
+  person: '<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20.5c.8-3.8 3.8-6 7.5-6s6.7 2.2 7.5 6"/>',
+  lamp: '<path d="M8 3.5h8l3 8H5l3-8Z"/><path d="M12 11.5v8"/><path d="M8.5 20.5h7"/>',
+  strip: '<rect x="2.5" y="9.5" width="19" height="5" rx="2.5"/><path d="M6.5 12h.1M10 12h.1M13.5 12h.1M17 12h.1"/>',
+  socket: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9.5 9.5v2M14.5 9.5v2M9.5 15h5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>', cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  fan: '<circle cx="12" cy="12" r="1.8"/><path d="M12 10.2c0-4 1-6.7 3.4-6.7 2 0 2.3 2.7.3 4.3L12 10.2ZM13.6 12.9c3.5 2 5.2 4.3 4 6.3-1 1.7-3.4.6-3.8-1.9l-.2-4.4ZM10.4 12.9c-3.5 2-6.4 2.4-7.6.4-1-1.8 1.3-3.3 3.6-2.3l4 1.9Z"/>',
+  zoom: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M10.5 8v5M8 10.5h5"/>',
+  wifi: '<path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.6 16a5 5 0 0 1 6.8 0"/><path d="M12 19.5v.1"/>',
+  battery: '<rect x="2.5" y="7.5" width="17" height="9" rx="2"/><path d="M21.5 10.5v3"/><path d="M5.5 10.5v3"/>',
+  update: '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/>',
+  robot: '<rect x="4.5" y="7.5" width="15" height="11" rx="3"/><path d="M12 4v3.5M9 12.5v.1M15 12.5v.1M9.5 15.5h5"/>',
+  dots: '<circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/>',
+  grid: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+  car: '<path d="M4.5 16.5v-4l2-5h11l2 5v4"/><path d="M3.5 16.5h17v2.5h-17z"/><path d="M7 13h.1M17 13h.1"/>',
+  sparkle: '<path d="M12 3.5 13.8 10l6.7 2-6.7 2L12 20.5 10.2 14l-6.7-2 6.7-2L12 3.5Z"/>',
+  cloud: '<path d="M7 18.5a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 17.6 9a4.5 4.5 0 0 1 .4 9.5H7Z"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+};
+const ic = (n, s = 22, cls = '') => `<svg class="ic ${cls}" aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${I[n] || ''}</svg>`;
+
+// ------------------------------------------------------------------ dostęp do danych (prawdziwy dom albo pokaz)
+const REAL = {
+  connect(onMsg) {
+    let ws; let timer;
+    const open = () => {
+      const u = new URL('api/ws', location.href); u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      try { ws = new WebSocket(u.href); } catch (e) { timer = setTimeout(open, 3000); return; }
+      ws.onopen = () => onMsg({ type: '_open' });
+      ws.onclose = () => { onMsg({ type: '_close' }); clearTimeout(timer); timer = setTimeout(open, 3000); };
+      ws.onmessage = (ev) => { let m; try { m = JSON.parse(ev.data); } catch (e) { return; } onMsg(m); };
+    };
+    open();
+    REAL.send = (m) => { if (!ws || ws.readyState !== 1) return false; ws.send(JSON.stringify(m)); return true; };
+  },
+  async json(path, opt) { const r = await fetch(path, opt); if (!r.ok) throw new Error(await r.text()); return r.json(); },
+  async camFrame(eid, w) {
+    const r = await fetch('api/camera/' + encodeURIComponent(eid) + '?w=' + (w || 640) + '&t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error('kamera ' + r.status);
+    return URL.createObjectURL(await r.blob());
+  },
+  live(eid, onState) {
+    // 1) HLS tam, gdzie przeglądarka umie natywnie (iPhone, iPad, Safari); 2) MJPEG; 3) klatki co sekundę
+    const wrap = document.createElement('div'); wrap.className = 'live-el';
+    let stopped = false; let tm = 0; let el = null;
+    const still = () => {
+      const img = document.createElement('img'); img.alt = ''; img.draggable = false; wrap.replaceChildren(img); el = img;
+      const tick = async () => { if (stopped) return; try { const u = await REAL.camFrame(eid, 1920); const old = img.src; img.src = u; if (old.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(old), 2000); onState('still'); } catch (e) { onState('error'); } tm = setTimeout(tick, 1000); };
+      tick();
+    };
+    const mjpeg = () => {
+      const img = document.createElement('img'); img.alt = ''; img.draggable = false; let got = false;
+      img.onload = () => { got = true; onState('live'); };
+      img.onerror = () => { if (!stopped) still(); };
+      img.src = 'api/stream/' + encodeURIComponent(eid) + '?t=' + Date.now(); wrap.replaceChildren(img); el = img;
+      tm = setTimeout(() => { if (!got && !stopped) still(); }, 6000);
+    };
+    const v = document.createElement('video');
+    if (v.canPlayType('application/vnd.apple.mpegurl')) {
+      REAL.json('api/hls/' + encodeURIComponent(eid)).then((r) => {
+        if (stopped) return; if (!r || !r.url) { mjpeg(); return; }
+        v.muted = true; v.playsInline = true; v.autoplay = true; v.setAttribute('playsinline', ''); v.src = r.url;
+        v.onplaying = () => onState('live'); v.onerror = () => { if (!stopped) mjpeg(); };
+        wrap.replaceChildren(v); el = v; v.play().catch(() => {});
+        tm = setTimeout(() => { if (v.readyState < 2 && !stopped) mjpeg(); }, 8000);
+      }).catch(() => mjpeg());
+    } else mjpeg();
+    return { el: wrap, media: () => el, stop() { stopped = true; clearTimeout(tm); if (el && el.tagName === 'IMG') el.src = ''; if (el && el.tagName === 'VIDEO') { el.pause(); el.removeAttribute('src'); el.load(); } } };
+  },
+  snapshot(eid, crop) { return REAL.json('api/snapshot/' + encodeURIComponent(eid), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(crop ? { crop } : {}) }); },
+  shots() { return REAL.json('api/shots'); },
+  shotUrl(f) { return 'api/shots/' + f.split('/').map(encodeURIComponent).join('/'); },
+  delShot(f) { return REAL.json(REAL.shotUrl(f), { method: 'DELETE' }); },
+  events(cam, limit) { return REAL.json('api/events?limit=' + (limit || 30) + (cam ? '&camera=' + encodeURIComponent(cam) : '')); },
+  eventThumb(ev) { return 'api/events/' + encodeURIComponent(ev.id) + '/thumbnail.jpg'; },
+  eventSnap(ev) { return 'api/events/' + encodeURIComponent(ev.id) + '/snapshot.jpg'; },
+  eventClip(ev) { return ev.has_clip ? 'api/events/' + encodeURIComponent(ev.id) + '/clip.mp4?camera=' + encodeURIComponent(ev.camera) : null; },
+  history(ents, hours) { return REAL.json('api/history?hours=' + hours + '&entities=' + encodeURIComponent(ents.join(','))); },
+  calendar(a, b) { return REAL.json('api/calendar?start=' + encodeURIComponent(a.toISOString()) + '&end=' + encodeURIComponent(b.toISOString())); },
+  saveSettings(data) { return REAL.json('api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }); },
+};
+const API = window.DOM_DEMO || REAL;
+
+// ------------------------------------------------------------------ połączenie i usługi
+function onMsg(m) {
+  switch (m.type) {
+    case '_open': S.connected = true; schedule(); break;
+    case '_close': S.connected = false; schedule(); break;
+    case 'hello': S.me = m.me || S.me; S.hello = true; S.ha = !!m.ha; S.version = m.version; if (!S.me.admin && adminOnly(S.view)) S.view = 'home'; schedule(); break;
+    case 'settings': S.settings = m.settings || { map: {} }; if (!S.settings.map) S.settings.map = {}; invalidate(); break;
+    case 'states': S.states = {}; (m.states || []).forEach((s) => { S.states[s.entity_id] = s; }); S.ha = true; S.loaded = true; invalidate(); loadCalendar(); onStatesLoaded(); break;
+    case 'state': {
+      const prev = S.states[m.entity_id];
+      if (m.state) S.states[m.entity_id] = m.state; else delete S.states[m.entity_id];
+      if (!prev !== !m.state) IDX = null;
+      onStateChange(m.entity_id, prev, m.state);
+      dirty = true; break;
+    }
+    case 'registry': S.reg = { areas: m.areas || [], floors: m.floors || [], entities: m.entities || [], devices: m.devices || [] }; invalidate(); break;
+    case 'result': { const p = S.pending[m.id]; delete S.pending[m.id]; if (p) p(m); break; }
+    default: break;
+  }
+}
+function call(domain, service, data, quiet) {
+  return new Promise((res) => {
+    const id = S.msgId++;
+    const sent = API.send({ type: 'call', id, domain, service, data });
+    if (!sent) { toast('Brak połączenia z domem'); res({ success: false }); return; }
+    S.pending[id] = (m) => { if (!m.success && !quiet) toast((m.error && m.error.message) || 'Nie udało się'); res(m); };
+  });
+}
+async function loadCalendar(force) {
+  if (!force && Date.now() - S.calAt < 10 * 60 * 1000) return;
+  S.calAt = Date.now();
+  const a = new Date(); a.setHours(0, 0, 0, 0); const b = new Date(a); b.setDate(b.getDate() + 7);
+  try { S.cal = await API.calendar(a, b); schedule(); } catch (e) { /* bez kalendarza */ }
+}
+async function loadHistory(key, ents, hours) {
+  if (!ents.length) return null;
+  if (S.hist[key] && Date.now() - (S.histAt[key] || 0) < 10 * 60 * 1000) return S.hist[key];
+  if (S.histAt[key] && Date.now() - S.histAt[key] < 15000) return S.hist[key] || null;
+  S.histAt[key] = Date.now();
+  try { S.hist[key] = await API.history(ents, hours); schedule(); } catch (e) { /* bez historii */ }
+  return S.hist[key] || null;
+}
+async function loadEvents(force) {
+  if (!force && Date.now() - S.eventsAt < 30000) return;
+  S.eventsAt = Date.now();
+  try { S.events = await API.events(null, 60); schedule(); } catch (e) { S.events = S.events || []; }
+}
+async function loadShots(force) {
+  if (!force && Date.now() - S.shotsAt < 30000) return;
+  S.shotsAt = Date.now();
+  try { S.shots = await API.shots(); schedule(); } catch (e) { S.shots = S.shots || []; }
+}
+
+// ------------------------------------------------------------------ toasty z cofnięciem
+let toastT = 0; let toastUndo = null;
+function toast(msg, opt = {}) {
+  const t = document.getElementById('toast');
+  toastUndo = opt.undo || null;
+  t.innerHTML = `${opt.icon ? ic(opt.icon, 18) : ''}<span>${esc(msg)}</span>${opt.undo ? '<button data-act="undo">Cofnij</button>' : ''}${opt.action ? `<button data-act="toastAct">${esc(opt.action[0])}</button>` : ''}`;
+  t.toastAction = opt.action ? opt.action[1] : null;
+  t.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => { t.classList.remove('show'); toastUndo = null; }, opt.ms || (opt.undo || opt.action ? 6000 : 2600));
+}
+function hideToast() { document.getElementById('toast').classList.remove('show'); clearTimeout(toastT); }
+
+// ------------------------------------------------------------------ łatanie DOM (bez migania kamer i bez gubienia fokusu)
+function syncAttrs(a, b, keep) {
+  for (const at of Array.from(a.attributes)) if (!b.hasAttribute(at.name) && !(keep && (at.name === 'src' || at.name === 'style'))) a.removeAttribute(at.name);
+  for (const at of Array.from(b.attributes)) { if (keep && (at.name === 'src' || at.name === 'style')) continue; if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value); }
+}
+function morph(a, b) {
+  if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) { a.replaceWith(b); return; }
+  if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+  if (a.getAttribute('data-key') !== b.getAttribute('data-key')) { a.replaceWith(b); return; }
+  if (a.hasAttribute('data-keep')) { syncAttrs(a, b, true); return; }
+  if (a.hasAttribute('data-live') && S.drag && !S.bypass && a.contains(S.drag.el)) return;
+  syncAttrs(a, b, false);
+  if (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') { if (a !== document.activeElement && a.value !== b.value) a.value = b.value; a.checked = b.checked; }
+  if (a.tagName === 'SELECT' && a === document.activeElement) return;
+  const ac = Array.from(a.childNodes); const bc = Array.from(b.childNodes);
+  for (let i = 0; i < bc.length; i++) { if (i < ac.length) morph(ac[i], bc[i]); else a.appendChild(bc[i]); }
+  for (let i = bc.length; i < ac.length; i++) ac[i].remove();
+  if (a.tagName === 'SELECT') { const sel = b.querySelector('option[selected]'); a.value = sel ? sel.value : (a.options[0] ? a.options[0].value : ''); }
+}
+const TPL = document.createElement('template');
+function patch(el, html) {
+  TPL.innerHTML = html;
+  const nb = TPL.content;
+  const ac = Array.from(el.childNodes); const bc = Array.from(nb.childNodes);
+  for (let i = 0; i < bc.length; i++) { if (i < ac.length) morph(ac[i], bc[i]); else el.appendChild(bc[i]); }
+  for (let i = bc.length; i < ac.length; i++) ac[i].remove();
+}
+
+// ------------------------------------------------------------------ render i harmonogram
+let rq = 0; let dirty = false; let lastFull = 0;
+function invalidate() { IDX = null; schedule(); }
+function schedule() { if (rq) return; rq = requestAnimationFrame(() => { rq = 0; render(); }); }
+setInterval(() => { if (dirty && Date.now() - lastFull > 600) { dirty = false; schedule(); } }, 350);
+setInterval(() => { IDX = null; schedule(); }, 60000);
+function adminOnly(v) { const x = VIEWS.find((z) => z[0] === v); return !!(x && x[3]); }
+function go(v) {
+  if (!VIEWS.find((x) => x[0] === v)) v = 'home';
+  if (adminOnly(v) && !S.me.admin) v = 'home';
+  S.view = v; LS.set('view', v); S.sheet = null; buzz(5);
+  const m = document.getElementById('main'); if (m) m.scrollTop = 0;
+  schedule(); setTimeout(camRefresh, 60);
+}

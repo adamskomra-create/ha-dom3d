@@ -1,7 +1,7 @@
 name: Dom
-version: "0.1.6"
+version: "0.2.0"
 slug: dom_panel
-description: Prosty panel domu dla rodziny i admina - motywy Jasny i Kineskop
+description: Panel domu w stylu Tesla i Apple - kamery, światła, ogrzewanie, energia, szkoła
 url: https://github.com/adamskomra-create/ha-dom3d
 arch:
   - aarch64
@@ -18,4 +18,6 @@ homeassistant_api: true
 hassio_api: true
 map:
   - type: homeassistant_config
+    read_only: false
+  - type: media
     read_only: false

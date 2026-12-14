@@ -1,0 +1,370 @@
+// ------------------------------------------------------------------ układ: tablet (Tesla) i telefon (Apple)
+function greet() { const h = new Date().getHours(); return h < 5 ? 'Dobranoc' : h < 12 ? 'Dzień dobry' : h < 18 ? 'Cześć' : 'Dobry wieczór'; }
+function dateLine(d = new Date()) { return DAYS[d.getDay()] + ', ' + d.getDate() + ' ' + MONTHS[d.getMonth()]; }
+function topBar() {
+  const X = index(); const w = weather(); const out = outside(); const iss = issues();
+  const people = X.persons.map((p) => { const home = sv(p) === 'home'; const n = fname(p); return `<span class="av ${home ? '' : 'away'}" title="${esc(n)}: ${home ? 'w domu' : 'poza domem'}" aria-label="${esc(n)}: ${home ? 'w domu' : 'poza domem'}">${esc(n.slice(0, 1).toUpperCase())}</span>`; }).join('');
+  const d = new Date();
+  return `<header class="top">
+    <div class="tb-l"><b class="tb-time">${hhmm(d)}</b><span>${esc(dateLine(d))}</span></div>
+    <div class="tb-c">${iss.slice(0, 2).map((x) => `<button class="pill ${x.lv}" ${x.act ? `data-act="${esc(x.act)}"` : ''}>${ic(x.icon, 16)}<span>${esc(x.t)}</span></button>`).join('')}</div>
+    <div class="tb-r">${Number.isFinite(out) ? `<span class="tb-w">${ic(w && /sun|clear/.test(w.key || '') ? (isNight() ? 'moon' : 'sun') : 'cloud', 18)}${f1(out, 0)}°${w ? ' · ' + esc(w.cond) : ''}</span>` : ''}<span class="avs">${people}</span>
+      <button class="tb-btn" data-act="go:settings" aria-label="Ustawienia">${ic('gear', 20)}</button></div>
+  </header>`;
+}
+function sideHero() {
+  const h = houseTemp(); const out = outside(); const iss = issues(); const on = lightsOn().length; const g = garage();
+  const status = iss.length ? `<button class="status ${iss[0].lv}" ${iss[0].act ? `data-act="${esc(iss[0].act)}"` : ''}>${ic(iss[0].icon, 16)}<span>${esc(iss[0].t)}</span></button>` : `<span class="status ok">${ic('check', 16)}<span>Wszystko w porządku</span></span>`;
+  const sc = scenes();
+  return `<aside class="side">
+    <div class="side-head">
+      <div class="tbig" aria-label="W domu ${f1(h.t)} stopni">${Number.isFinite(h.t) ? f1(h.t) : '–'}<sup>°</sup></div>
+      <div class="tsub">w domu${Number.isFinite(out) ? ` · ${f1(out, 0)}° na zewnątrz` : ''}</div>
+      ${status}
+    </div>
+    ${hero(false)}
+    <div class="quick">
+      <button class="qb ${on ? 'on' : ''}" data-act="allOff" ${on ? '' : 'disabled'}><span class="qi">${ic('bulb', 24)}</span><span>${on ? 'Wyłącz ' + on : 'Światła wył.'}</span></button>
+      ${g ? `<button class="qb ${g.open ? 'warn' : ''}" data-act="gate"><span class="qi">${ic('garage', 24)}</span><span>Brama</span></button>` : ''}
+      ${sc.slice(0, 2).map(([k, label, icon]) => `<button class="qb" data-act="sheet:${k}"><span class="qi">${ic(icon, 24)}</span><span>${esc(label)}</span></button>`).join('')}
+    </div>
+  </aside>`;
+}
+function dock() {
+  const t = heatTarget();
+  const apps = VIEWS.filter((v) => v[0] !== 'settings' && (!v[3] || S.me.admin));
+  return `<nav class="dock" aria-label="Widoki">
+    <div class="dock-cl">${t ? `<button class="dk-arr" data-act="tgt:-1" aria-label="Obniż cel ogrzewania">${ic('left', 26)}</button>
+      <button class="dk-t" data-act="go:climate"><b>${f1(t.val)}°</b><span>ogrzewanie</span></button>
+      <button class="dk-arr" data-act="tgt:1" aria-label="Podnieś cel ogrzewania">${ic('right', 26)}</button>` : ''}</div>
+    <div class="dock-apps">${apps.map(([v, label, icon]) => `<button class="dk ${S.view === v ? 'on' : ''}" data-act="go:${v}" aria-current="${S.view === v ? 'page' : 'false'}">${ic(icon, 26)}<span>${esc(label)}</span>${v === 'cams' && anyDetect() ? '<i class="badge"></i>' : ''}${v === 'school' && school().unread > 0 ? '<i class="badge"></i>' : ''}</button>`).join('')}</div>
+    <div class="dock-r"><button class="dk ${S.view === 'settings' ? 'on' : ''}" data-act="go:settings" aria-label="Ustawienia">${ic('gear', 24)}</button></div>
+  </nav>`;
+}
+function tabBar() {
+  const main = ['home', 'cams', 'lights', 'climate'];
+  const more = !main.includes(S.view);
+  return `<nav class="tabbar" aria-label="Widoki">${main.map((v) => { const x = VIEWS.find((z) => z[0] === v); return `<button class="tab ${S.view === v ? 'on' : ''}" data-act="go:${v}" aria-current="${S.view === v ? 'page' : 'false'}">${ic(x[2], 24)}<span>${x[1]}</span>${v === 'cams' && anyDetect() ? '<i class="badge"></i>' : ''}</button>`; }).join('')}
+    <button class="tab ${more ? 'on' : ''}" data-act="sheet:more">${ic('grid', 24)}<span>${more ? esc((VIEWS.find((z) => z[0] === S.view) || [, 'Więcej'])[1]) : 'Więcej'}</span>${school().unread > 0 ? '<i class="badge"></i>' : ''}</button></nav>`;
+}
+function anyDetect() { const X = index(); return Object.values(X.camObj).some((l) => l.some((e) => sv(e) === 'on')); }
+function layout() {
+  const wide = innerWidth >= 900 && innerHeight >= 560;
+  document.documentElement.classList.toggle('wide', wide);
+  if (!S.loaded) return `<div class="boot"><div class="boot-in">${ic('home', 34)}<b>Dom</b><span>${S.connected ? 'Wczytuję dom…' : 'Łączę z domem…'}</span></div></div>`;
+  const v = viewHtml(wide);
+  if (wide) return `${topBar()}${sideHero()}<main id="main" class="main" data-view="${S.view}">${v}</main>${dock()}`;
+  return `<main id="main" class="main phone" data-view="${S.view}">${v}</main>${tabBar()}`;
+}
+function viewHtml(wide) {
+  switch (S.view) {
+    case 'cams': return viewCams(wide);
+    case 'lights': return viewLights(wide);
+    case 'climate': return viewClimate(wide);
+    case 'energy': return viewEnergy(wide);
+    case 'school': return viewSchool(wide);
+    case 'system': return S.me.admin ? viewSystem(wide) : viewHome(wide);
+    case 'settings': return viewSettings(wide);
+    default: return viewHome(wide);
+  }
+}
+
+// ------------------------------------------------------------------ Dom
+function viewHome(wide) {
+  const X = index(); const cams = X.cameras;
+  const iss = issues();
+  const head = wide ? `<header class="vh"><div><h1>${greet()}${S.me.name ? ', ' + esc(S.me.name.split(' ')[0]) : ''}</h1></div></header>${statusChips()}`
+    : `<header class="lt"><div><span class="eyebrow">${esc(dateLine())} · ${hhmm(new Date())}</span><h1>Dom</h1></div><button class="lt-btn" data-act="go:settings" aria-label="Ustawienia">${ic('gear', 22)}</button></header>
+       ${iss.length ? `<button class="banner ${iss[0].lv}" ${iss[0].act ? `data-act="${esc(iss[0].act)}"` : ''}>${ic(iss[0].icon, 18)}<span>${esc(iss[0].t)}</span>${ic('right', 16)}</button>` : ''}
+       ${statusChips()}
+       <section class="card hero-card"><div class="hc-t"><div><b class="hc-big">${f1(houseTemp().t)}°</b><span>w domu · ${f1(outside(), 0)}° na zewnątrz</span></div></div>${hero(true)}
+       <div class="quick">${quickBtns()}</div></section>`;
+  const camsHtml = cams.length ? `<section class="w-cams ${cams.length === 1 ? 'one' : ''}">${cams.slice(0, wide ? 2 : 3).map((c, i) => camTile(c, !wide && i === 0)).join('')}</section>` : '';
+  return `<div class="view home">${head}
+    ${camsHtml}
+    <div class="widgets">
+      ${wClimate()}${wWasher()}
+      ${wLightsOn()}
+      ${wSchool()}
+      ${wEnergy()}${wCalendar()}
+    </div></div>`;
+}
+function quickBtns() {
+  const on = lightsOn().length; const g = garage();
+  return `<button class="qb ${on ? 'on' : ''}" data-act="allOff" ${on ? '' : 'disabled'}><span class="qi">${ic('bulb', 22)}</span><span>${on ? 'Wyłącz ' + on : 'Wyłączone'}</span></button>
+    ${g ? `<button class="qb ${g.open ? 'warn' : ''}" data-act="gate"><span class="qi">${ic('garage', 22)}</span><span>Brama</span></button>` : ''}
+    ${scenes().slice(0, 2).map(([k, label, icon]) => `<button class="qb" data-act="sheet:${k}"><span class="qi">${ic(icon, 22)}</span><span>${esc(label)}</span></button>`).join('')}`;
+}
+function wClimate() {
+  const t = heatTarget(); const h = houseTemp(); const R = index().roles;
+  const comp = R.hp_compressor ? sv(R.hp_compressor) === 'on' : null;
+  const pw = R.hp_power ? num(R.hp_power) : NaN;
+  const mode = R.heat_mode ? sv(R.heat_mode) : null;
+  return `<section class="card w-climate" data-act="go:climate">
+    <div class="w-h">${ic('therm', 18)}<span>Klimat</span>${comp !== null ? `<span class="tag ${comp ? 'heat' : ''}">${comp ? ic('fan', 14, 'spin') + 'pompa pracuje' : 'pompa stoi'}</span>` : ''}</div>
+    <div class="w-climate-b"><div><b class="big">${f1(h.t)}°</b><span class="sub">${mode ? esc(mode) : 'w domu'}${Number.isFinite(pw) && comp ? ' · ' + f1(unit(R.hp_power) === 'W' ? pw / 1000 : pw) + ' kW' : ''}</span></div>
+    ${t ? `<div class="stepper" data-stop><button data-act="tgt:-1" aria-label="Obniż cel">${ic('minus', 20)}</button><div><span>cel</span><b>${f1(t.val)}°</b></div><button data-act="tgt:1" aria-label="Podnieś cel">${ic('plus', 20)}</button></div>` : ''}</div>
+  </section>`;
+}
+function wWasher() {
+  const w = washer(); if (!w) return '';
+  const p = w.running ? (Number.isFinite(w.prog) ? w.prog : 50) : (w.done ? 100 : 0);
+  return `<section class="card w-wash ${w.running ? 'run' : ''} ${w.done ? 'done' : ''}" data-act="washer">
+    <div class="w-h">${ic('wash', 18)}<span>Pralka</span></div>
+    <div class="w-wash-b">${ring(p, 58, 6)}<div><b>${w.running ? (w.left !== null ? dur(w.left) : 'pierze') : esc(w.label.charAt(0).toUpperCase() + w.label.slice(1))}</b>
+      <span class="sub">${w.running ? (w.fin ? 'koniec o ' + hhmm(w.fin) : esc(w.label)) : w.done ? 'skończyła ' + esc(rel(w.since)) : 'nic się nie pierze'}</span></div></div>
+  </section>`;
+}
+function wLightsOn() {
+  const X = index(); const on = lightsOn();
+  const areaName = (e) => { const a = X.areaOf(e); return a && X.areas[a] ? X.areas[a].name : ''; };
+  return `<section class="card w-lights span2">
+    <div class="w-h">${ic('bulb', 18)}<span>${on.length ? 'Włączone światła' : 'Światła'}</span><button class="link" data-act="go:lights">Wszystkie ${ic('right', 14)}</button></div>
+    ${on.length ? `<div class="tiles mini">${on.slice(0, 8).map((e) => lightTile(e, areaName(e), true)).join('')}</div>` : `<p class="muted">Wszystkie światła są wyłączone.</p>`}
+  </section>`;
+}
+function wSchool() {
+  const sc = school(); if (!sc.kids.length) return '';
+  const rows = sc.kids.map((k) => {
+    const d = k.day;
+    let line = '';
+    if (k.cur) line = `teraz: <b>${esc(k.cur.subject)}</b> do ${esc(k.cur.end)}`;
+    else if (d && d.count) line = `${k.isToday ? 'dziś' : esc(d.label || 'jutro')}: ${d.count} ${plural(d.count, 'lekcja', 'lekcje', 'lekcji')}${d.start ? ', ' + esc(d.start) + '-' + esc(d.end) : ''}`;
+    else line = 'brak lekcji';
+    const ex = k.exams[0];
+    const ch = k.changes[0];
+    return `<div class="kid"><span class="av lg">${esc(k.name.slice(0, 1))}</span><div class="kid-b"><b>${esc(k.name)}</b><span class="sub">${line}</span>
+      ${ex ? `<span class="tag ${ex.days_left <= 1 ? 'warn' : ''}">${ic('alert', 13)}${esc(ex.title || ex.kind)} · ${ex.days_left === 0 ? 'dziś' : ex.days_left === 1 ? 'jutro' : 'za ' + ex.days_left + ' dni'}</span>` : ''}
+      ${ch ? `<span class="tag">${esc(ch.subject)}: ${esc(ch.kind)}</span>` : ''}</div></div>`;
+  }).join('');
+  return `<section class="card w-school span2" data-act="go:school"><div class="w-h">${ic('school', 18)}<span>Szkoła</span>${sc.unread > 0 ? `<span class="tag info">${sc.unread} ${plural(sc.unread, 'nowa wiadomość', 'nowe wiadomości', 'nowych wiadomości')}</span>` : ''}</div><div class="kids">${rows}</div></section>`;
+}
+function wEnergy() {
+  const R = index().roles; const c = g12w(); const n = nextZone();
+  const pe = R.power || R.hp_power; const pw = pe ? num(pe) : NaN; const kw = pe && unit(pe) === 'W' ? pw / 1000 : pw;
+  const price = num(c ? R.price_cheap : R.price_peak);
+  return `<section class="card w-energy" data-act="go:energy"><div class="w-h">${ic('bolt', 18)}<span>Energia</span></div>
+    <b class="zone ${c ? 'cheap' : 'peak'}">${c ? 'Tania strefa' : 'Droga strefa'}</b>
+    <span class="sub">${n ? (c ? 'do ' : 'tania od ') + whenText(n.at) : ''}${Number.isFinite(price) ? ' · ' + f1(price, 2) + ' zł/kWh' : ''}</span>
+    ${Number.isFinite(kw) ? `<span class="sub">${R.power ? 'dom' : 'pompa'}: ${f1(kw, 2)} kW</span>` : ''}
+    ${zoneStrip(true)}</section>`;
+}
+function zoneStrip(mini) {
+  const d = new Date(); const cells = [];
+  for (let q = 0; q < 96; q++) { const t = new Date(d); t.setHours(0, q * 15, 0, 0); cells.push(g12w(t)); }
+  const nowP = (d.getHours() * 60 + d.getMinutes()) / 1440 * 100;
+  let segs = ''; let s = 0;
+  for (let q = 1; q <= 96; q++) { if (q === 96 || cells[q] !== cells[s]) { segs += `<i class="${cells[s] ? 'c' : 'p'}" style="left:${(s / 96 * 100).toFixed(2)}%;width:${((q - s) / 96 * 100).toFixed(2)}%"></i>`; s = q; } }
+  return `<div class="zstrip ${mini ? 'mini' : ''}" aria-hidden="${mini}">${segs}<b class="znow" style="left:${nowP.toFixed(2)}%"></b>${mini ? '' : '<div class="zlab"><span>0</span><span>6</span><span>13</span><span>15</span><span>22</span><span>24</span></div>'}</div>`;
+}
+function wCalendar() {
+  const today = calDay(0); const tom = calDay(1);
+  if (!today.length && !tom.length) return '';
+  const row = (e) => `<div class="ev"><span class="ev-t">${e.allDay ? 'cały dzień' : hhmm(new Date(e.start))}</span><span>${esc(e.summary)}</span><span class="sub">${esc(e.name || '')}</span></div>`;
+  return `<section class="card w-cal"><div class="w-h">${ic('cal', 18)}<span>Kalendarz</span></div>
+    ${today.length ? '<span class="eyebrow">dziś</span>' + today.slice(0, 3).map(row).join('') : ''}${tom.length ? '<span class="eyebrow">jutro</span>' + tom.slice(0, 3).map(row).join('') : ''}</section>`;
+}
+
+// ------------------------------------------------------------------ Kamery
+function viewCams(wide) {
+  const X = index(); loadEvents(); loadShots();
+  const evs = (S.events || []).slice(0, wide ? 12 : 9);
+  const shots = (S.shots || []).slice(0, wide ? 12 : 9);
+  return `<div class="view cams">${viewHead('Kamery', `${X.cameras.length} ${plural(X.cameras.length, 'kamera', 'kamery', 'kamer')} · dotknij, żeby otworzyć na pełnym ekranie`)}
+    <section class="cam-grid ${X.cameras.length === 1 ? 'one' : ''}">${X.cameras.map((c) => camTile(c, false)).join('') || empty('Brak kamer w Home Assistant.', 'cam')}</section>
+    ${sectionHead('Zdarzenia', evs.length ? '<span class="sub">wykryte przez Frigate</span>' : '')}
+    ${evs.length ? `<div class="ev-grid">${evs.map((e) => `<button class="evt" data-act="event:${esc(e.id)}"><img loading="lazy" alt="" src="${esc(API.eventThumb(e))}"><span><b>${esc(OBJ[e.label] || e.label)}</b> · ${esc(camName('camera.' + e.camera))}</span><span class="sub">${esc(rel(e.start * 1000))}</span></button>`).join('')}</div>` : empty('Brak zdarzeń z ostatnich godzin.', 'walk')}
+    ${sectionHead('Zrzuty', shots.length ? `<span class="sub">zapisane w HA › Media › dom-panel</span>` : '')}
+    ${shots.length ? `<div class="shot-grid">${shots.map((s) => `<button class="shot" data-act="shot:${esc(s.file)}"><img loading="lazy" alt="" src="${esc(s.thumb || API.shotUrl(s.file))}"><span>${esc(camName('camera.' + s.camera))} · ${esc(rel(s.ts * 1000))}</span></button>`).join('')}</div>` : empty('Zrób zrzut przyciskiem migawki w podglądzie kamery.', 'images')}
+  </div>`;
+}
+
+// ------------------------------------------------------------------ Światła
+function viewLights(wide) {
+  const X = index(); const on = lightsOn();
+  const floors = X.floors.filter((f) => f.id && X.rooms.some((r) => r.floor === f.id && r.lights.length));
+  const fsel = S.lightFloor;
+  const rooms = X.rooms.filter((r) => r.lights.length && (fsel === 'all' || r.floor === fsel));
+  const assigned = new Set(X.rooms.flatMap((r) => r.lights));
+  const rest = fsel === 'all' ? X.lights.filter((e) => !assigned.has(e)) : [];
+  const fl = (id) => (X.floorOf(id) || {}).name || '';
+  const roomHtml = (r) => {
+    const t = roomTemp(r); const m = roomMotion(r); const ron = lightsOn(r.lights).length;
+    return `<section class="room" data-key="room-${esc(r.id)}">
+      <div class="room-h"><div><h3>${esc(r.name)}</h3><span class="sub">${Number.isFinite(t) ? f1(t) + '°' : ''}${r.motion.length ? ` · ${m.now ? '<b class="okc">ruch teraz</b>' : 'ruch ' + esc(rel(m.last))}` : ''}</span></div>
+        <div class="room-a">${r.auto && S.me.admin ? `<button class="tag-btn ${sv(r.auto) === 'on' ? 'on' : ''}" data-act="autoToggle:${esc(r.auto)}" aria-pressed="${sv(r.auto) === 'on'}" title="${esc(fname(r.auto))}">${ic('walk', 14)}Na ruch ${sv(r.auto) === 'on' ? 'wł.' : 'wył.'}</button>` : ''}
+        ${r.lights.length > 1 ? `<button class="tag-btn ${ron ? 'on' : ''}" data-act="room:${esc(r.id)}">${ron ? 'Wyłącz ' + ron : 'Włącz wszystkie'}</button>` : ''}</div></div>
+      <div class="tiles">${r.lights.map((e) => lightTile(e, r.name)).join('')}</div></section>`;
+  };
+  let sections = '';
+  if (fsel === 'all' && floors.length > 1) {
+    floors.forEach((f) => { const rs = rooms.filter((r) => r.floor === f.id); if (rs.length) sections += `<h2 class="fl-h">${esc(f.name)}</h2>` + rs.map(roomHtml).join(''); });
+    const nf = rooms.filter((r) => !floors.some((f) => f.id === r.floor)); if (nf.length) sections += `<h2 class="fl-h">Inne</h2>` + nf.map(roomHtml).join('');
+  } else sections = rooms.map(roomHtml).join('');
+
+  return `<div class="view lights">${viewHead('Światła', on.length ? `${on.length} z ${X.lights.length} włączone` : `wszystkie wyłączone · ${X.lights.length} w domu`, on.length ? `<button class="btn" data-act="allOff">${ic('power', 18)}Wyłącz wszystkie</button>` : '')}
+    ${floors.length > 1 ? seg([['all', 'Wszystkie'], ...floors.map((f) => [f.id, f.name])], fsel, 'lfloor:', 'Piętro') : ''}
+    ${sections}
+    ${rest.length ? `<section class="room"><div class="room-h"><div><h3>Bez pokoju</h3><span class="sub">przypisz obszar w HA, a trafią do pokoju</span></div></div><div class="tiles">${rest.map((e) => lightTile(e, '')).join('')}</div></section>` : ''}
+    <p class="hint">${ic('info', 16)}Dotknij, żeby włączyć lub wyłączyć. Przytrzymaj, żeby ustawić jasność i barwę.</p>
+  </div>`;
+}
+
+// ------------------------------------------------------------------ Klimat
+function viewClimate(wide) {
+  const X = index(); const R = X.roles; const t = heatTarget(); const h = houseTemp();
+  const modeE = R.heat_mode; const opts = modeE ? (attr(modeE, 'options') || []) : [];
+  const t1 = Date.now(); const t0 = t1 - 24 * 3600e3;
+  const tempEnts = [...new Set(X.rooms.filter((r) => r.comfort).flatMap((r) => r.temps))];
+  const histEnts = tempEnts.length ? tempEnts : (R.temp_avg ? [R.temp_avg] : []);
+  const hist = S.hist.heat; if (!hist && histEnts.length) loadHistory('heat', histEnts.concat(R.temp_out ? [R.temp_out] : []), 24);
+  let series = [];
+  if (hist) {
+    const per = histEnts.map((e) => resample(seriesFrom(hist, e), t0, t1, 20)).filter((s) => s.length);
+    if (per.length) {
+      const pts = per[0].map((p, i) => [p[0], per.map((s) => (s[i] || s[s.length - 1])[1]).reduce((a, b) => a + b, 0) / per.length]);
+      series.push({ name: 'w domu', pts, color: 'var(--heat)' });
+    }
+  }
+  const comp = R.hp_compressor ? sv(R.hp_compressor) === 'on' : null;
+  const press = num(R.hp_pressure);
+  const kv = [['Na zewnątrz', f1(outside()) + '°', 'cloud'], ['Zasilanie', R.hp_flow ? f1(num(R.hp_flow)) + '°' : '–'], ['Powrót', R.hp_return ? f1(num(R.hp_return)) + '°' : '–'],
+    ['Ciepła woda', R.hp_dhw ? f1(num(R.hp_dhw), 0) + '°' : '–'], ['Moc', R.hp_power ? f1(unit(R.hp_power) === 'W' ? num(R.hp_power) / 1000 : num(R.hp_power), 2) + ' kW' : '–'], ['Ciśnienie', Number.isFinite(press) ? f1(press) + ' bar' : 'brak czujnika']];
+  const err = R.hp_error ? sv(R.hp_error) : null; const errAge = R.hp_error && st(R.hp_error) ? Date.now() - new Date(st(R.hp_error).last_changed) : Infinity;
+  const showErr = err && !/^(0|ok|brak|none|-+)?$/i.test(String(err).trim()) && errAge < 24 * 3600e3;
+  const rooms = X.rooms.filter((r) => r.temps.length).map((r) => ({ r, t: roomTemp(r), h: roomHum(r) })).sort((a, b) => (Number.isFinite(a.t) ? a.t : 99) - (Number.isFinite(b.t) ? b.t : 99));
+  const lo = 15; const hi = 26;
+  return `<div class="view climate">${viewHead('Klimat', `${Number.isFinite(h.t) ? f1(h.t) + '° w domu' : 'brak odczytu'} · ${f1(outside(), 0)}° na zewnątrz`)}
+    <div class="cl-grid">
+      <section class="card cl-dial">
+        ${t ? dial(t, h.t, wide ? 300 : 270) : empty('Brak encji celu ogrzewania.', 'therm')}
+        ${t ? `<div class="stepper big"><button data-act="tgt:-1" aria-label="Obniż cel o pół stopnia">${ic('minus', 24)}</button><button data-act="tgt:1" aria-label="Podnieś cel o pół stopnia">${ic('plus', 24)}</button></div>` : ''}
+        ${opts.length ? (S.me.admin ? `<div class="modes">${opts.map((o) => `<button class="mode ${o === sv(modeE) ? 'on' : ''}" data-act="mode:${esc(o)}" aria-pressed="${o === sv(modeE)}">${esc(o)}</button>`).join('')}</div>` : `<span class="tag">tryb: ${esc(sv(modeE))}</span>`) : ''}
+      </section>
+      <section class="card cl-rooms"><div class="w-h">${ic('home', 18)}<span>Pokoje</span></div>
+        <div class="rlist">${rooms.map(({ r, t: tt, h: hh }) => `<div class="rrow ${r.comfort ? '' : 'out'}"><span class="rn">${esc(r.name)}</span>
+          <div class="rbar"><i style="width:${Number.isFinite(tt) ? clamp((tt - lo) / (hi - lo) * 100, 3, 100).toFixed(0) : 0}%" class="${t && Number.isFinite(tt) && r.comfort && tt < t.val - 0.5 ? 'cold' : ''}"></i>${t ? `<b style="left:${clamp((t.val - lo) / (hi - lo) * 100, 0, 100).toFixed(1)}%"></b>` : ''}</div>
+          <span class="rv">${Number.isFinite(tt) ? f1(tt) + '°' : '<span class="muted">brak</span>'}</span><span class="rh">${Number.isFinite(hh) ? ic('drop', 13) + f1(hh, 0) + '%' : ''}</span></div>`).join('') || empty('Brak czujników w pokojach.')}</div>
+        ${t ? '<span class="sub legend-i"><b class="lg-mark"></b>pionowa kreska = cel</span>' : ''}</section>
+      <section class="card cl-hp"><div class="w-h">${ic('fan', 18, comp ? 'spin' : '')}<span>Pompa ciepła</span>${comp !== null ? `<span class="tag ${comp ? 'heat' : ''}">${comp ? 'sprężarka pracuje' : 'sprężarka stoi'}</span>` : ''}</div>
+        <div class="kv">${kv.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
+        ${showErr ? `<div class="banner warn">${ic('alert', 16)}<span>Kod błędu pompy: ${esc(err)} · ${esc(rel(st(R.hp_error).last_changed))}</span></div>` : ''}</section>
+      <section class="card cl-chart span2"><div class="w-h">${ic('clock', 18)}<span>Ostatnie 24 godziny</span><span class="legend"><span><i style="background:var(--heat)"></i>w domu</span>${t ? '<span><i class="dash"></i>cel</span>' : ''}<span><i class="bandk"></i>tania strefa</span></span></div>
+        ${hist ? lineChart(series, { t0, t1, ref: t ? t.val : NaN, refLabel: t ? 'cel ' + f1(t.val) + '°' : '', bands: cheapBands(t0, t1), unit: '°', label: 'Temperatura w domu przez 24 godziny', extraY: t ? [t.val] : [], area: true }) : '<p class="empty">Ładuję historię…</p>'}</section>
+    </div></div>`;
+}
+
+// ------------------------------------------------------------------ Energia
+function viewEnergy(wide) {
+  const X = index(); const R = X.roles;
+  const t1 = Date.now(); const t0 = t1 - 24 * 3600e3;
+  const pe = R.power || R.hp_power;
+  const hist = pe ? S.hist['p_' + pe] : null; if (pe && !hist) loadHistory('p_' + pe, [pe], 24);
+  const kw = (e, v) => (unit(e) === 'W' ? v / 1000 : v);
+  const pts = hist ? seriesFrom(hist, pe).map((p) => [p[0], kw(pe, p[1])]) : [];
+  let cheapKWh = 0; let peakKWh = 0;
+  for (let i = 1; i < pts.length; i++) { const dt = (pts[i][0] - pts[i - 1][0]) / 3600000; const e = pts[i - 1][1] * dt; if (g12w(new Date(pts[i - 1][0]))) cheapKWh += e; else peakKWh += e; }
+  const pc = num(R.price_cheap); const pp = num(R.price_peak);
+  const cost = Number.isFinite(pc) && Number.isFinite(pp) ? cheapKWh * pc + peakKWh * pp : NaN;
+  const consumers = Object.keys(S.states).filter((e) => e.startsWith('sensor.') && dc(e) === 'power' && ok(e) && !X.skip(e))
+    .map((e) => [e, kw(e, num(e))]).filter((x) => Number.isFinite(x[1]) && x[1] > 0.001).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const maxC = consumers.length ? consumers[0][1] : 1;
+  const c = g12w(); const n = nextZone(); const price = c ? pc : pp;
+  return `<div class="view energy">${viewHead('Energia', 'taryfa G12w · weekendy w całości tanie')}
+    <div class="stats">
+      <div class="stat"><span>Teraz</span><b class="${c ? 'cheapc' : 'peakc'}">${c ? 'tania' : 'droga'}</b><span class="sub">${n ? (c ? 'do ' : 'tania od ') + whenText(n.at) : ''}</span></div>
+      <div class="stat"><span>Cena kWh</span><b>${Number.isFinite(price) ? f1(price, 2) : '–'}<small> zł</small></b><span class="sub">ceny z HA</span></div>
+      <div class="stat"><span>${R.power ? 'Dom' : 'Pompa ciepła'}</span><b>${pe ? f1(kw(pe, num(pe)), 2) : '–'}<small> kW</small></b><span class="sub">pobór teraz</span></div>
+      <div class="stat"><span>24 h</span><b>${Number.isFinite(cost) ? f1(cost, 2) : '–'}<small> zł</small></b><span class="sub">${f1(cheapKWh + peakKWh, 1)} kWh</span></div>
+    </div>
+    <section class="card"><div class="w-h">${ic('clock', 18)}<span>Strefy dziś</span><span class="legend"><span><i class="zc"></i>tania</span><span><i class="zp"></i>droga</span></span></div>${zoneStrip(false)}</section>
+    <section class="card"><div class="w-h">${ic('bolt', 18)}<span>${pe ? esc(R.power ? 'Pobór domu' : 'Pobór pompy ciepła') : 'Pobór'} · 24 h</span></div>
+      ${pe ? (hist ? lineChart([{ name: 'moc', pts, color: 'var(--acc)' }], { t0, t1, bands: cheapBands(t0, t1), unit: ' kW', dec: 1, tipDec: 2, label: 'Moc w ostatnich 24 godzinach', zero: true, pad: 0.2, minSpan: 1, area: true }) : '<p class="empty">Ładuję historię…</p>') : empty('Brak czujnika mocy - ustaw go w Ustawieniach.', 'bolt')}
+      <div class="split"><div><span class="sub">w taniej strefie</span><b>${f1(cheapKWh, 1)} kWh</b></div><div><span class="sub">w drogiej strefie</span><b>${f1(peakKWh, 1)} kWh</b></div></div></section>
+    <section class="card"><div class="w-h">${ic('socket', 18)}<span>Kto teraz bierze prąd</span></div>
+      <div class="bars">${consumers.map(([e, v]) => `<div class="brow"><span>${esc(fname(e))}</span><div class="bbar"><i style="width:${(v / maxC * 100).toFixed(0)}%"></i></div><b>${v < 1 ? f1(v * 1000, 0) + ' W' : f1(v, 2) + ' kW'}</b></div>`).join('') || empty('Żaden czujnik mocy nie pokazuje teraz poboru.')}</div></section>
+  </div>`;
+}
+
+// ------------------------------------------------------------------ Szkoła
+function viewSchool(wide) {
+  const sc = school();
+  if (!sc.kids.length) return `<div class="view">${viewHead('Szkoła')}${empty('Brak danych z dziennika (mobiDziennik).', 'school')}</div>`;
+  const now = new Date();
+  const kid = (k) => {
+    const d = k.day;
+    const ls = k.lessons.length ? k.lessons.map((l) => {
+      const ch = k.changes.find((c) => c.subject === l.subject && (!d || c.date === d.date));
+      const isCur = k.cur === l; const past = k.isToday && l.end && new Date(d.date + 'T' + l.end) < now;
+      return `<div class="lesson ${isCur ? 'cur' : ''} ${past ? 'past' : ''} ${ch ? 'chg' : ''}"><span class="lt-t">${esc(l.start || '')}<small>${esc(l.end || '')}</small></span><span class="lt-s"><b>${esc(l.subject)}</b>${l.room ? `<small>${/^\d/.test(l.room) ? 'sala ' : ''}${esc(l.room)}</small>` : ''}</span>${ch ? `<span class="tag warn">${esc(ch.kind)}</span>` : isCur ? '<span class="tag acc">teraz</span>' : ''}</div>`;
+    }).join('') : (d && d.count ? `<p class="muted">${d.count} ${plural(d.count, 'lekcja', 'lekcje', 'lekcji')}, ${esc(d.start)}-${esc(d.end)}</p>` : '<p class="muted">Brak lekcji.</p>');
+    return `<section class="card kidc">
+      <div class="kid-hd"><span class="av lg">${esc(k.name.slice(0, 1))}</span><div><h3>${esc(k.name)}</h3><span class="sub">${esc(k.where || '')}</span></div><span class="tag">${k.isToday ? 'dziś' : esc((d && d.label) || 'następny dzień')}</span></div>
+      <div class="lessons">${ls}</div>
+      ${k.exams.length ? `<div class="sub-h">Sprawdziany i kartkówki</div>${k.exams.map((x) => `<div class="exam ${x.days_left <= 1 ? 'soon' : ''}"><b>${esc(x.title || x.kind)}</b><span class="sub">${esc(x.label || '')} · ${x.days_left === 0 ? 'dziś' : x.days_left === 1 ? 'jutro' : 'za ' + x.days_left + ' dni'}</span></div>`).join('')}` : ''}
+      ${k.grades.length ? `<div class="sub-h">Ostatnie oceny</div><div class="grades">${k.grades.map((g) => `<span class="grade"><b>${esc(g.grade || g.value || '')}</b>${esc(g.subject || '')}</span>`).join('')}</div>` : ''}
+      ${k.hw ? `<div class="sub-h">Zadania domowe</div><p class="muted">${k.hw} do zrobienia</p>` : ''}
+    </section>`;
+  };
+  return `<div class="view school">${viewHead('Szkoła', 'mobiDziennik', sc.unread > 0 ? `<span class="tag info">${ic('bell', 14)}${sc.unread} ${plural(sc.unread, 'nowa wiadomość', 'nowe wiadomości', 'nowych wiadomości')}</span>` : '')}
+    <div class="kid-grid">${sc.kids.map(kid).join('')}</div></div>`;
+}
+
+// ------------------------------------------------------------------ System (admin)
+function viewSystem(wide) {
+  const X = index(); const ids = Object.keys(S.states);
+  const unav = ids.filter((e) => sv(e) === 'unavailable' && !X.skip(e) && !/^(update|button|scene|event|image|notify|tts|stt|conversation|ai_task)\./.test(e));
+  const lowBat = ids.filter((e) => !X.skip(e) && ((e.startsWith('sensor.') && dc(e) === 'battery' && num(e) < 25) || (e.startsWith('binary_sensor.') && dc(e) === 'battery' && sv(e) === 'on')));
+  const upd = ids.filter((e) => e.startsWith('update.') && sv(e) === 'on');
+  const autos = ids.filter((e) => e.startsWith('automation.')).sort((a, b) => String(attr(b, 'last_triggered') || '').localeCompare(String(attr(a, 'last_triggered') || '')));
+  const deadTemps = X.rooms.flatMap((r) => r.temps.filter((e) => !ok(e)).map((e) => [e, r.name]));
+  const stat = (n, label, tone, icon) => `<div class="stat ${n && tone ? tone : ''}">${ic(icon, 20)}<b>${n}</b><span>${label}</span></div>`;
+  return `<div class="view system">${viewHead('System', `Home Assistant · ${ids.length} encji · Dom ${esc(S.version || '')}`)}
+    <div class="stats">${stat(unav.length, 'niedostępnych', 'warn', 'wifi')}${stat(lowBat.length, 'słabych baterii', 'warn', 'battery')}${stat(upd.length, plural(upd.length, 'aktualizacja', 'aktualizacje', 'aktualizacji'), 'info', 'update')}${stat(autos.filter((e) => sv(e) === 'on').length, 'automatyzacji wł.', '', 'robot')}</div>
+    <div class="sys-grid">
+      <section class="card"><div class="w-h">${ic('battery', 18)}<span>Baterie do wymiany</span></div>
+        <div class="list">${lowBat.slice(0, 10).map((e) => `<div class="li"><span>${esc(fname(e))}</span><b class="warnc">${e.startsWith('sensor.') ? f1(num(e), 0) + '%' : 'słaba'}</b></div>`).join('') || '<p class="muted">Wszystkie baterie w porządku.</p>'}</div></section>
+      <section class="card"><div class="w-h">${ic('therm', 18)}<span>Czujniki temperatury</span></div>
+        <div class="list">${deadTemps.slice(0, 10).map(([e, r]) => `<div class="li"><span>${esc(r)} <small class="muted">${esc(e)}</small></span><b class="warnc">nie odpowiada</b></div>`).join('') || '<p class="muted">Wszystkie odpowiadają.</p>'}</div></section>
+      <section class="card"><div class="w-h">${ic('update', 18)}<span>Aktualizacje</span></div>
+        <div class="list">${upd.slice(0, 10).map((e) => `<div class="li"><span>${esc(fname(e).replace(/ (update|aktualizacja)$/i, ''))}</span><b>${esc(attr(e, 'latest_version') || '')}</b></div>`).join('') || '<p class="muted">Wszystko aktualne.</p>'}</div></section>
+      <section class="card"><div class="w-h">${ic('wifi', 18)}<span>Niedostępne encje</span></div>
+        <div class="list">${unav.slice(0, 10).map((e) => `<div class="li"><span>${esc(fname(e))} <small class="muted">${esc(e)}</small></span></div>`).join('') || '<p class="muted">Wszystko odpowiada.</p>'}${unav.length > 10 ? `<p class="muted">i ${unav.length - 10} więcej</p>` : ''}</div></section>
+      <section class="card span2"><div class="w-h">${ic('robot', 18)}<span>Automatyzacje</span><span class="sub">ostatnio uruchomione na górze</span></div>
+        <div class="list">${autos.slice(0, 14).map((e) => `<div class="li"><span>${esc(fname(e))}<small class="muted">${attr(e, 'last_triggered') ? ' · ' + esc(rel(attr(e, 'last_triggered'))) : ' · nigdy'}</small></span>${sw(sv(e) === 'on', 'autoToggle:' + e, fname(e))}</div>`).join('') || '<p class="muted">Brak automatyzacji.</p>'}</div></section>
+    </div></div>`;
+}
+
+// ------------------------------------------------------------------ Ustawienia
+const ROLE_LABELS = [
+  ['temp_avg', 'Średnia temperatura domu', 'sensor'], ['temp_out', 'Temperatura na zewnątrz', 'sensor'], ['heat_target', 'Cel ogrzewania', 'input_number'],
+  ['climate', 'Termostat', 'climate'], ['heat_mode', 'Tryb ogrzewania', 'input_select'], ['washer_state', 'Pralka: stan', 'sensor'],
+  ['washer_finish', 'Pralka: koniec programu', 'sensor'], ['washer_progress', 'Pralka: postęp %', 'sensor'], ['garage', 'Brama garażowa', 'cover'],
+  ['camera', 'Kamera przy bramie (alert)', 'camera'], ['weather', 'Pogoda', 'weather'], ['power', 'Moc całego domu', 'sensor'], ['hp_power', 'Moc pompy', 'sensor'],
+  ['hp_flow', 'Pompa: zasilanie', 'sensor'], ['hp_return', 'Pompa: powrót', 'sensor'], ['hp_dhw', 'Pompa: ciepła woda', 'sensor'], ['hp_pressure', 'Pompa: ciśnienie', 'sensor'],
+  ['hp_error', 'Pompa: kod błędu', 'sensor'], ['hp_compressor', 'Pompa: sprężarka', 'binary_sensor'], ['price_cheap', 'Cena kWh tania', 'input_number'],
+  ['price_peak', 'Cena kWh droga', 'input_number'], ['scene_away', 'Scena: Wychodzę', 'scene|script'], ['scene_night', 'Scena: Dobranoc', 'scene|script'], ['scene_film', 'Scena: Film', 'scene|script'],
+];
+function viewSettings(wide) {
+  const X = index(); const map = S.settings.map || {}; const D = S.dev;
+  const lists = {};
+  ROLE_LABELS.forEach(([, , d]) => { if (!lists[d]) { const re = new RegExp('^(' + d + ')\\.'); lists[d] = Object.keys(S.states).filter((e) => re.test(e)).sort(); } });
+  const row = (label, sub, ctl) => `<div class="set"><div><b>${label}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</div>${ctl}</div>`;
+  return `<div class="view settings">${viewHead('Ustawienia', 'Ten ekran zapamiętuje swoje ustawienia osobno.')}
+    <section class="card set-card"><div class="w-h">${ic('sun', 18)}<span>Wygląd</span></div>
+      ${row('Kolory', 'Auto: jasny w dzień, ciemny 22:00-6:30', seg([['auto', 'Auto'], ['light', 'Jasny'], ['dark', 'Ciemny']], D.theme, 'theme:', 'Kolory'))}
+    </section>
+    <section class="card set-card"><div class="w-h">${ic('grid', 18)}<span>Tablet na ścianie</span></div>
+      ${row('To jest tablet na ścianie', 'Włącza wygaszacz, alert z bramy i nocne przyciemnianie', sw(D.kiosk, 'dev:kiosk', 'Tablet na ścianie'))}
+      ${row('Wygaszacz', 'Zegar, pogoda i plan dnia po chwili bez dotyku', sw(D.saver, 'dev:saver', 'Wygaszacz'))}
+      ${D.saver ? row('Po jakim czasie', '', seg([[1, '1 min'], [2, '2 min'], [5, '5 min'], [10, '10 min']], D.saverMin, 'saverMin:', 'Czas')) : ''}
+      ${row('Ktoś przy bramie', 'Kamera na pełny ekran, gdy Frigate wykryje osobę lub auto', sw(D.gate, 'dev:gate', 'Alert z bramy'))}
+      ${row('Nocą przyciemniony ekran', '22:00-6:30', sw(D.dim, 'dev:dim', 'Nocne przyciemnianie'))}
+      <div class="set-a"><button class="btn ghost" data-act="saverNow">${ic('moon', 18)}Pokaż wygaszacz teraz</button><button class="btn ghost" data-act="gateTest">${ic('cam', 18)}Sprawdź alert z bramy</button></div>
+    </section>
+    ${S.me.admin ? `<section class="card set-card"><div class="w-h">${ic('pulse', 18)}<span>Encje dla panelu</span><span class="sub">puste = wykrywanie automatyczne</span></div>
+      <div class="roles">${ROLE_LABELS.map(([k, label, d]) => `<label class="role"><span>${esc(label)}</span><select data-role="${k}"><option value="">auto: ${esc(X.roles[k] && !map[k] ? X.roles[k] : (map[k] ? '-' : 'nie znaleziono'))}</option>${lists[d].map((e) => `<option value="${esc(e)}" ${map[k] === e ? 'selected' : ''}>${esc(fname(e))} · ${esc(e)}</option>`).join('')}</select></label>`).join('')}</div>
+      <div class="set-a"><button class="btn" data-act="saveRoles">${ic('check', 18)}Zapisz dla wszystkich</button></div></section>` : ''}
+    <p class="hint">${ic('info', 16)}${esc(S.me.name || 'Użytkownik')} · ${S.me.admin ? 'administrator' : 'rodzina'} · Dom ${esc(S.version || '')} · ${S.connected ? 'połączono' : 'brak połączenia'}</p>
+  </div>`;
+}

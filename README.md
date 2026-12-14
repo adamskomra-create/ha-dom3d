@@ -6,7 +6,7 @@ Repozytorium zawiera **dodatek** (add-on) z panelem w menu bocznym HA i **kartę
 
 > Dane Twojego domu (plan, modele, encje) zostają w Home Assistant. Repo zawiera tylko kod aplikacji.
 
-W tym samym repozytorium jest drugi dodatek: **Dom** - prosty panel dla rodziny (Start, Pokoje, Kamery, tryb nocny) i admina (Ciepło, Energia, Światło i pokoje, System), z motywami Jasny i Kineskop. Opis: [dom-panel/DOCS.md](dom-panel/DOCS.md).
+W tym samym repozytorium jest drugi dodatek: **Dom** - panel domu w stylu Tesla i Apple (kamery na pełnym ekranie ze zrzutami, światła, klimat, energia, szkoła, wygaszacz tabletu). Opis: [dom-panel/DOCS.md](dom-panel/DOCS.md).
 
 ## Instalacja
 

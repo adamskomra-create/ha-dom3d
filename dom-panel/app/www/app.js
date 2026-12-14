@@ -1,24 +1,42 @@
-/* Dom - panel rodziny i admina dla Home Assistant. Motywy: a = Jasny, b = Kineskop. */
+/* Dom - panel domu dla Home Assistant. Zbudowane z src/*.js - nie edytuj ręcznie. */
 (() => {
 'use strict';
 
-const $app = document.getElementById('app');
-const body = document.body;
-const LS = {
-  get(k, d) { try { const v = localStorage.getItem('dom.' + k); return v === null ? d : v; } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem('dom.' + k, v); } catch (e) { /* tryb prywatny */ } },
-};
+// ==== src/00-core.js
+/* Dom 0.2 - panel domu dla Home Assistant. Styl: Tesla x Apple. Jasny w dzień, ciemny nocą. */
+
+const $root = document.getElementById('root');
+const $sheet = document.getElementById('sheet');
 const qs = new URLSearchParams(location.search);
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('dom2.' + k); return v === null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('dom2.' + k, v); } catch (e) { /* tryb prywatny */ } },
+};
+const TOUCH = matchMedia('(pointer:coarse)').matches;
+const BIG = Math.min(screen.width, screen.height) >= 600;
+const KIOSK_DEFAULT = qs.get('kiosk') === '1' || (TOUCH && BIG);
+
 const S = {
   states: {}, reg: { areas: [], floors: [], entities: [], devices: [] }, settings: { map: {} },
   me: { admin: false, name: '' }, hello: false, ha: false, connected: false, loaded: false,
-  view: qs.get('view') || LS.get('view', 'start'), theme: qs.get('theme') || LS.get('theme', 'a'),
-  floor: LS.get('floor', null), cal: [], calAt: 0, hist: {}, histAt: {}, armed: null, nightOff: 0,
-  camTick: Date.now(), pending: {}, msgId: 1, fx: LS.get('fx', '1') === '1',
+  view: qs.get('view') || LS.get('view', 'home'), lightFloor: LS.get('lfloor', 'all'), sheet: null,
+  dev: {
+    theme: LS.get('theme', 'auto'),
+    kiosk: LS.get('kiosk', KIOSK_DEFAULT ? '1' : '0') === '1',
+    saver: LS.get('saver', KIOSK_DEFAULT ? '1' : '0') === '1',
+    saverMin: +LS.get('saverMin', '2'),
+    gate: LS.get('gate', KIOSK_DEFAULT ? '1' : '0') === '1',
+    dim: LS.get('dim', KIOSK_DEFAULT ? '1' : '0') === '1',
+  },
+  cal: [], calAt: 0, hist: {}, histAt: {}, events: [], eventsAt: 0, shots: [], shotsAt: 0,
+  drag: null, held: 0, pending: {}, msgId: 1, saver: false, lastInput: Date.now(),
 };
-const FAMILY_VIEWS = ['start', 'rooms', 'cams'];
-const ADMIN_VIEWS = ['a_heat', 'a_energy', 'a_lights', 'a_system', 'a_settings'];
+const VIEWS = [
+  ['home', 'Dom', 'home'], ['cams', 'Kamery', 'cam'], ['lights', 'Światła', 'bulb'], ['climate', 'Klimat', 'therm'],
+  ['energy', 'Energia', 'bolt'], ['school', 'Szkoła', 'school'], ['system', 'System', 'pulse', true], ['settings', 'Ustawienia', 'gear'],
+];
 const DAYS = ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota'];
+const DAYS3 = ['nd', 'pon', 'wt', 'śr', 'czw', 'pt', 'sob'];
 const MONTHS = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
 const WEATHER = { 'clear-night': 'pogodnie', cloudy: 'pochmurno', fog: 'mgła', hail: 'grad', lightning: 'burza', 'lightning-rainy': 'burza z deszczem',
   partlycloudy: 'częściowe zachmurzenie', pouring: 'ulewa', rainy: 'deszcz', snowy: 'śnieg', 'snowy-rainy': 'deszcz ze śniegiem', sunny: 'słonecznie',
@@ -35,107 +53,267 @@ const attr = (e, k) => { const s = st(e); return s && s.attributes ? s.attribute
 const dc = (e) => attr(e, 'device_class');
 const unit = (e) => attr(e, 'unit_of_measurement');
 const fname = (e) => (attr(e, 'friendly_name') || (e || '').split('.').pop() || '').trim();
-const f1 = (n, d = 1) => (Number.isFinite(n) ? n.toFixed(d).replace('.', ',') : '–');
+const f1 = (n, d = 1) => (Number.isFinite(n) ? n.toFixed(d).replace('.', ',').replace('-', '−') : '–');
 const pad = (n) => String(n).padStart(2, '0');
 const hhmm = (d) => pad(d.getHours()) + ':' + pad(d.getMinutes());
 const dom = (e) => (e || '').split('.')[0];
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const isOn = (e) => ['on', 'open', 'opening', 'home', 'playing', 'heat'].includes(sv(e));
+function plural(n, one, few, many) {
+  const a = Math.abs(n); if (a === 1) return one;
+  const d = a % 10; const t = a % 100;
+  return d >= 2 && d <= 4 && (t < 12 || t > 14) ? few : many;
+}
 function rel(ts) {
   if (!ts) return '';
   const d = new Date(ts); const s = (Date.now() - d) / 1000;
   if (!Number.isFinite(s)) return '';
-  if (s < 60) return 'teraz';
-  if (s < 3600) return Math.round(s / 60) + ' min temu';
+  if (s < 45) return 'przed chwilą';
+  if (s < 3600) return Math.max(1, Math.round(s / 60)) + ' min temu';
   const today = new Date(); today.setHours(0, 0, 0, 0);
-  if (d >= today) return Math.round(s / 3600) + ' h temu';
+  if (d >= today) return 'dziś ' + hhmm(d);
   const y = new Date(today); y.setDate(y.getDate() - 1);
   if (d >= y) return 'wczoraj ' + hhmm(d);
   return pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + ' ' + hhmm(d);
 }
+function dur(min) { if (!Number.isFinite(min)) return ''; const h = Math.floor(min / 60); const m = Math.round(min % 60); return h ? h + ':' + pad(m) + ' h' : m + ' min'; }
 function shortName(e, area) {
   let n = fname(e);
-  if (area) { const a = norm(area); const nn = norm(n); if (nn.startsWith(a)) n = n.slice(area.length).replace(/^[\s\-–:]+/, ''); }
-  return n || fname(e);
+  if (area) { const a = norm(area); const nn = norm(n); if (nn.startsWith(a) && n.length > area.length + 2) n = n.slice(area.length).replace(/^[\s\-–:]+/, ''); }
+  n = n.replace(/\s+(light|swiatlo)$/i, '');
+  return n ? n.charAt(0).toUpperCase() + n.slice(1) : fname(e);
 }
+const buzz = (ms = 8) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* bez wibracji */ } };
 
+// ------------------------------------------------------------------ ikony (linie 1.7 px, styl SF Symbols)
 const I = {
-  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
-  therm: '<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0Z"/>',
-  book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15Z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20"/>',
-  wash: '<rect x="4" y="3" width="16" height="18" rx="3"/><circle cx="12" cy="13" r="4.5"/><path d="M7.5 6.5h2"/>',
-  garage: '<path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-8h10v8"/><path d="M7 16h10"/>',
-  bulb: '<path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3Z"/>',
-  cam: '<rect x="3" y="7" width="13" height="10" rx="2"/><path d="m16 11 5-3v8l-5-3"/>',
-  cloud: '<path d="M7 18a4 4 0 0 1-.6-8A5.5 5.5 0 0 1 17 9.5a3.5 3.5 0 0 1 .5 8.5H7Z"/>',
+  home: '<path d="M3.5 10.2 12 3.5l8.5 6.7"/><path d="M5.5 8.8V20.5h13V8.8"/><path d="M10 20.5v-5.5h4v5.5"/>',
+  cam: '<rect x="2.5" y="6.5" width="14" height="11" rx="2.5"/><path d="m16.5 10.5 5-3v9l-5-3"/>',
+  bulb: '<path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.1V16h5v-.1c0-.8.4-1.6 1.1-2.1A6 6 0 0 0 12 3Z"/>',
+  therm: '<path d="M14 14.6V5a2 2 0 1 0-4 0v9.6a4 4 0 1 0 4 0Z"/><path d="M12 9v7"/>',
+  bolt: '<path d="M13 2.5 4.5 13.5H12l-1 8 8.5-11H12l1-8Z"/>',
+  school: '<path d="M2.5 9 12 4.5 21.5 9 12 13.5 2.5 9Z"/><path d="M6.5 11v5c0 1.4 2.5 3 5.5 3s5.5-1.6 5.5-3v-5"/><path d="M21.5 9v5"/>',
+  pulse: '<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>',
+  gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.4M12 18.8v2.4M4.2 7.5l2.1 1.2M17.7 15.3l2.1 1.2M4.2 16.5l2.1-1.2M17.7 8.7l2.1-1.2"/><circle cx="12" cy="12" r="7"/>',
+  left: '<path d="m14.5 6-6 6 6 6"/>', right: '<path d="m9.5 6 6 6-6 6"/>', up: '<path d="m6 14.5 6-6 6 6"/>', down: '<path d="m6 9.5 6 6 6-6"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>',
+  power: '<path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/>',
+  garage: '<path d="M3 20.5V9.5L12 4l9 5.5v11"/><path d="M6.5 20.5v-8h11v8"/><path d="M6.5 15h11M6.5 17.8h11"/>',
+  wash: '<rect x="4" y="3" width="16" height="18" rx="3"/><circle cx="12" cy="13" r="4.5"/><path d="M7.5 6.5h2"/><path d="M9.5 13.6c1.3-.9 3.7.9 5 0"/>',
   moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/>',
-  out: '<path d="M14 3H6v18h8"/><path d="M10 12h11"/><path d="m18 9 3 3-3 3"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
   film: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9.5 5 2.5-5 2.5v-5Z"/>',
-  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
-  palette: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M12 3a9 9 0 0 1 0 18" fill="currentColor"/>',
-  back: '<path d="m15 18-6-6 6-6"/>',
+  out: '<path d="M14 3.5H6.5v17H14"/><path d="M10 12h11"/><path d="m18 9 3 3-3 3"/>',
+  flame: '<path d="M12 21c-3.6 0-6-2.4-6-5.6 0-3.4 2.6-5 3.4-8.4C11.6 8.3 13 10.4 13 12c.9-.6 1.6-1.9 1.6-3.4C16.6 10.2 18 12.6 18 15.4 18 18.6 15.6 21 12 21Z"/>',
+  drop: '<path d="M12 3.5s-6 6.4-6 10.5a6 6 0 0 0 12 0c0-4.1-6-10.5-6-10.5Z"/>',
+  walk: '<circle cx="13" cy="4.5" r="1.8"/><path d="m9 21 2.2-6.5L14 17v4"/><path d="m7 11.5 3-3.5 3.5.8 2 3.2 2.5.8"/><path d="m11.2 14.5 1-5"/>',
+  shutter: '<circle cx="12" cy="12" r="9"/>',
+  share: '<path d="M12 3.5v12"/><path d="m7.5 8 4.5-4.5L16.5 8"/><path d="M5.5 12v7.5h13V12"/>',
+  trash: '<path d="M4 6.5h16"/><path d="M9.5 6.5V4h5v2.5"/><path d="M6 6.5l1 14h10l1-14"/>',
+  expand: '<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',
+  shrink: '<path d="M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7"/>',
+  images: '<rect x="3" y="5" width="15" height="13" rx="2"/><path d="M6 21h13a2 2 0 0 0 2-2V8"/><path d="m3.5 15 4-4 3.5 3.5 2-2L17.5 17"/>',
+  play: '<path d="M7 4.5v15l12.5-7.5L7 4.5Z"/>', live: '<circle cx="12" cy="12" r="3.5"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4"/>',
+  bell: '<path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 2h-15L6 16.5Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>', alert: '<path d="M12 3.5 2.5 20h19L12 3.5Z"/><path d="M12 10v4.5"/><path d="M12 17.3v.2"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><path d="M12 7.8v.2"/>',
+  person: '<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20.5c.8-3.8 3.8-6 7.5-6s6.7 2.2 7.5 6"/>',
+  lamp: '<path d="M8 3.5h8l3 8H5l3-8Z"/><path d="M12 11.5v8"/><path d="M8.5 20.5h7"/>',
+  strip: '<rect x="2.5" y="9.5" width="19" height="5" rx="2.5"/><path d="M6.5 12h.1M10 12h.1M13.5 12h.1M17 12h.1"/>',
+  socket: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9.5 9.5v2M14.5 9.5v2M9.5 15h5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>', cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  fan: '<circle cx="12" cy="12" r="1.8"/><path d="M12 10.2c0-4 1-6.7 3.4-6.7 2 0 2.3 2.7.3 4.3L12 10.2ZM13.6 12.9c3.5 2 5.2 4.3 4 6.3-1 1.7-3.4.6-3.8-1.9l-.2-4.4ZM10.4 12.9c-3.5 2-6.4 2.4-7.6.4-1-1.8 1.3-3.3 3.6-2.3l4 1.9Z"/>',
+  zoom: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M10.5 8v5M8 10.5h5"/>',
+  wifi: '<path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.6 16a5 5 0 0 1 6.8 0"/><path d="M12 19.5v.1"/>',
+  battery: '<rect x="2.5" y="7.5" width="17" height="9" rx="2"/><path d="M21.5 10.5v3"/><path d="M5.5 10.5v3"/>',
+  update: '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/>',
+  robot: '<rect x="4.5" y="7.5" width="15" height="11" rx="3"/><path d="M12 4v3.5M9 12.5v.1M15 12.5v.1M9.5 15.5h5"/>',
+  dots: '<circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/>',
+  grid: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+  car: '<path d="M4.5 16.5v-4l2-5h11l2 5v4"/><path d="M3.5 16.5h17v2.5h-17z"/><path d="M7 13h.1M17 13h.1"/>',
+  sparkle: '<path d="M12 3.5 13.8 10l6.7 2-6.7 2L12 20.5 10.2 14l-6.7-2 6.7-2L12 3.5Z"/>',
+  cloud: '<path d="M7 18.5a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 17.6 9a4.5 4.5 0 0 1 .4 9.5H7Z"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
 };
-const CAM = {};
-const camSrc = (e) => CAM[e] || ('api/camera/' + encodeURIComponent(e) + '?t=' + S.camTick);
-const ic = (n, s = 20) => `<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${I[n] || ''}</svg>`;
+const ic = (n, s = 22, cls = '') => `<svg class="ic ${cls}" aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${I[n] || ''}</svg>`;
 
-function toast(msg) {
-  const t = document.getElementById('toast');
-  t.textContent = msg; t.classList.add('show');
-  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2800);
-}
+// ------------------------------------------------------------------ dostęp do danych (prawdziwy dom albo pokaz)
+const REAL = {
+  connect(onMsg) {
+    let ws; let timer;
+    const open = () => {
+      const u = new URL('api/ws', location.href); u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      try { ws = new WebSocket(u.href); } catch (e) { timer = setTimeout(open, 3000); return; }
+      ws.onopen = () => onMsg({ type: '_open' });
+      ws.onclose = () => { onMsg({ type: '_close' }); clearTimeout(timer); timer = setTimeout(open, 3000); };
+      ws.onmessage = (ev) => { let m; try { m = JSON.parse(ev.data); } catch (e) { return; } onMsg(m); };
+    };
+    open();
+    REAL.send = (m) => { if (!ws || ws.readyState !== 1) return false; ws.send(JSON.stringify(m)); return true; };
+  },
+  async json(path, opt) { const r = await fetch(path, opt); if (!r.ok) throw new Error(await r.text()); return r.json(); },
+  async camFrame(eid, w) {
+    const r = await fetch('api/camera/' + encodeURIComponent(eid) + '?w=' + (w || 640) + '&t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error('kamera ' + r.status);
+    return URL.createObjectURL(await r.blob());
+  },
+  live(eid, onState) {
+    // 1) HLS tam, gdzie przeglądarka umie natywnie (iPhone, iPad, Safari); 2) MJPEG; 3) klatki co sekundę
+    const wrap = document.createElement('div'); wrap.className = 'live-el';
+    let stopped = false; let tm = 0; let el = null;
+    const still = () => {
+      const img = document.createElement('img'); img.alt = ''; img.draggable = false; wrap.replaceChildren(img); el = img;
+      const tick = async () => { if (stopped) return; try { const u = await REAL.camFrame(eid, 1920); const old = img.src; img.src = u; if (old.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(old), 2000); onState('still'); } catch (e) { onState('error'); } tm = setTimeout(tick, 1000); };
+      tick();
+    };
+    const mjpeg = () => {
+      const img = document.createElement('img'); img.alt = ''; img.draggable = false; let got = false;
+      img.onload = () => { got = true; onState('live'); };
+      img.onerror = () => { if (!stopped) still(); };
+      img.src = 'api/stream/' + encodeURIComponent(eid) + '?t=' + Date.now(); wrap.replaceChildren(img); el = img;
+      tm = setTimeout(() => { if (!got && !stopped) still(); }, 6000);
+    };
+    const v = document.createElement('video');
+    if (v.canPlayType('application/vnd.apple.mpegurl')) {
+      REAL.json('api/hls/' + encodeURIComponent(eid)).then((r) => {
+        if (stopped) return; if (!r || !r.url) { mjpeg(); return; }
+        v.muted = true; v.playsInline = true; v.autoplay = true; v.setAttribute('playsinline', ''); v.src = r.url;
+        v.onplaying = () => onState('live'); v.onerror = () => { if (!stopped) mjpeg(); };
+        wrap.replaceChildren(v); el = v; v.play().catch(() => {});
+        tm = setTimeout(() => { if (v.readyState < 2 && !stopped) mjpeg(); }, 8000);
+      }).catch(() => mjpeg());
+    } else mjpeg();
+    return { el: wrap, media: () => el, stop() { stopped = true; clearTimeout(tm); if (el && el.tagName === 'IMG') el.src = ''; if (el && el.tagName === 'VIDEO') { el.pause(); el.removeAttribute('src'); el.load(); } } };
+  },
+  snapshot(eid, crop) { return REAL.json('api/snapshot/' + encodeURIComponent(eid), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(crop ? { crop } : {}) }); },
+  shots() { return REAL.json('api/shots'); },
+  shotUrl(f) { return 'api/shots/' + f.split('/').map(encodeURIComponent).join('/'); },
+  delShot(f) { return REAL.json(REAL.shotUrl(f), { method: 'DELETE' }); },
+  events(cam, limit) { return REAL.json('api/events?limit=' + (limit || 30) + (cam ? '&camera=' + encodeURIComponent(cam) : '')); },
+  eventThumb(ev) { return 'api/events/' + encodeURIComponent(ev.id) + '/thumbnail.jpg'; },
+  eventSnap(ev) { return 'api/events/' + encodeURIComponent(ev.id) + '/snapshot.jpg'; },
+  eventClip(ev) { return ev.has_clip ? 'api/events/' + encodeURIComponent(ev.id) + '/clip.mp4?camera=' + encodeURIComponent(ev.camera) : null; },
+  history(ents, hours) { return REAL.json('api/history?hours=' + hours + '&entities=' + encodeURIComponent(ents.join(','))); },
+  calendar(a, b) { return REAL.json('api/calendar?start=' + encodeURIComponent(a.toISOString()) + '&end=' + encodeURIComponent(b.toISOString())); },
+  saveSettings(data) { return REAL.json('api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }); },
+};
+const API = window.DOM_DEMO || REAL;
 
-// ------------------------------------------------------------------ połączenie
-let ws; let wsTimer;
-function connect() {
-  const u = new URL('api/ws', location.href);
-  u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  try { ws = new WebSocket(u.href); } catch (e) { wsTimer = setTimeout(connect, 3000); return; }
-  ws.onopen = () => { S.connected = true; schedule(); };
-  ws.onclose = () => { S.connected = false; schedule(); clearTimeout(wsTimer); wsTimer = setTimeout(connect, 3000); };
-  ws.onmessage = (ev) => {
-    let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
-    switch (m.type) {
-      case 'hello': S.me = m.me || S.me; S.hello = true; S.ha = !!m.ha; if (!S.me.admin && S.view.startsWith('a_')) S.view = 'start'; schedule(); break;
-      case 'settings': S.settings = m.settings || { map: {} }; if (!S.settings.map) S.settings.map = {}; invalidate(); break;
-      case 'states': S.states = {}; (m.states || []).forEach((s) => { S.states[s.entity_id] = s; }); S.ha = true; S.loaded = true; invalidate(); loadCalendar(); break;
-      case 'state': if (m.state) S.states[m.entity_id] = m.state; else delete S.states[m.entity_id]; IDX = null; dirty = true; break;
-      case 'registry': S.reg = { areas: m.areas || [], floors: m.floors || [], entities: m.entities || [], devices: m.devices || [] }; invalidate(); break;
-      case 'result': { const p = S.pending[m.id]; delete S.pending[m.id]; if (p) p(m); if (!m.success) toast((m.error && m.error.message) || 'Nie udało się'); break; }
-      default: break;
+// ------------------------------------------------------------------ połączenie i usługi
+function onMsg(m) {
+  switch (m.type) {
+    case '_open': S.connected = true; schedule(); break;
+    case '_close': S.connected = false; schedule(); break;
+    case 'hello': S.me = m.me || S.me; S.hello = true; S.ha = !!m.ha; S.version = m.version; if (!S.me.admin && adminOnly(S.view)) S.view = 'home'; schedule(); break;
+    case 'settings': S.settings = m.settings || { map: {} }; if (!S.settings.map) S.settings.map = {}; invalidate(); break;
+    case 'states': S.states = {}; (m.states || []).forEach((s) => { S.states[s.entity_id] = s; }); S.ha = true; S.loaded = true; invalidate(); loadCalendar(); onStatesLoaded(); break;
+    case 'state': {
+      const prev = S.states[m.entity_id];
+      if (m.state) S.states[m.entity_id] = m.state; else delete S.states[m.entity_id];
+      if (!prev !== !m.state) IDX = null;
+      onStateChange(m.entity_id, prev, m.state);
+      dirty = true; break;
     }
-  };
+    case 'registry': S.reg = { areas: m.areas || [], floors: m.floors || [], entities: m.entities || [], devices: m.devices || [] }; invalidate(); break;
+    case 'result': { const p = S.pending[m.id]; delete S.pending[m.id]; if (p) p(m); break; }
+    default: break;
+  }
 }
-function call(domain, service, data) {
+function call(domain, service, data, quiet) {
   return new Promise((res) => {
-    if (!ws || ws.readyState !== 1) { toast('Brak połączenia z domem'); res({ success: false }); return; }
-    const id = S.msgId++; S.pending[id] = res;
-    ws.send(JSON.stringify({ type: 'call', id, domain, service, data }));
+    const id = S.msgId++;
+    const sent = API.send({ type: 'call', id, domain, service, data });
+    if (!sent) { toast('Brak połączenia z domem'); res({ success: false }); return; }
+    S.pending[id] = (m) => { if (!m.success && !quiet) toast((m.error && m.error.message) || 'Nie udało się'); res(m); };
   });
 }
 async function loadCalendar(force) {
   if (!force && Date.now() - S.calAt < 10 * 60 * 1000) return;
   S.calAt = Date.now();
-  const a = new Date(); a.setHours(0, 0, 0, 0); const b = new Date(a); b.setDate(b.getDate() + 2);
-  try {
-    const r = await fetch('api/calendar?start=' + encodeURIComponent(a.toISOString()) + '&end=' + encodeURIComponent(b.toISOString()));
-    if (r.ok) { S.cal = await r.json(); schedule(); }
-  } catch (e) { /* bez kalendarza */ }
+  const a = new Date(); a.setHours(0, 0, 0, 0); const b = new Date(a); b.setDate(b.getDate() + 7);
+  try { S.cal = await API.calendar(a, b); schedule(); } catch (e) { /* bez kalendarza */ }
 }
 async function loadHistory(key, ents, hours) {
   if (!ents.length) return null;
   if (S.hist[key] && Date.now() - (S.histAt[key] || 0) < 10 * 60 * 1000) return S.hist[key];
+  if (S.histAt[key] && Date.now() - S.histAt[key] < 15000) return S.hist[key] || null;
   S.histAt[key] = Date.now();
-  try {
-    const r = await fetch('api/history?hours=' + hours + '&entities=' + encodeURIComponent(ents.join(',')));
-    if (r.ok) { S.hist[key] = await r.json(); schedule(); }
-  } catch (e) { /* bez historii */ }
+  try { S.hist[key] = await API.history(ents, hours); schedule(); } catch (e) { /* bez historii */ }
   return S.hist[key] || null;
 }
+async function loadEvents(force) {
+  if (!force && Date.now() - S.eventsAt < 30000) return;
+  S.eventsAt = Date.now();
+  try { S.events = await API.events(null, 60); schedule(); } catch (e) { S.events = S.events || []; }
+}
+async function loadShots(force) {
+  if (!force && Date.now() - S.shotsAt < 30000) return;
+  S.shotsAt = Date.now();
+  try { S.shots = await API.shots(); schedule(); } catch (e) { S.shots = S.shots || []; }
+}
 
-// ------------------------------------------------------------------ indeks domu
+// ------------------------------------------------------------------ toasty z cofnięciem
+let toastT = 0; let toastUndo = null;
+function toast(msg, opt = {}) {
+  const t = document.getElementById('toast');
+  toastUndo = opt.undo || null;
+  t.innerHTML = `${opt.icon ? ic(opt.icon, 18) : ''}<span>${esc(msg)}</span>${opt.undo ? '<button data-act="undo">Cofnij</button>' : ''}${opt.action ? `<button data-act="toastAct">${esc(opt.action[0])}</button>` : ''}`;
+  t.toastAction = opt.action ? opt.action[1] : null;
+  t.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => { t.classList.remove('show'); toastUndo = null; }, opt.ms || (opt.undo || opt.action ? 6000 : 2600));
+}
+function hideToast() { document.getElementById('toast').classList.remove('show'); clearTimeout(toastT); }
+
+// ------------------------------------------------------------------ łatanie DOM (bez migania kamer i bez gubienia fokusu)
+function syncAttrs(a, b, keep) {
+  for (const at of Array.from(a.attributes)) if (!b.hasAttribute(at.name) && !(keep && (at.name === 'src' || at.name === 'style'))) a.removeAttribute(at.name);
+  for (const at of Array.from(b.attributes)) { if (keep && (at.name === 'src' || at.name === 'style')) continue; if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value); }
+}
+function morph(a, b) {
+  if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) { a.replaceWith(b); return; }
+  if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+  if (a.getAttribute('data-key') !== b.getAttribute('data-key')) { a.replaceWith(b); return; }
+  if (a.hasAttribute('data-keep')) { syncAttrs(a, b, true); return; }
+  if (a.hasAttribute('data-live') && S.drag && !S.bypass && a.contains(S.drag.el)) return;
+  syncAttrs(a, b, false);
+  if (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') { if (a !== document.activeElement && a.value !== b.value) a.value = b.value; a.checked = b.checked; }
+  if (a.tagName === 'SELECT' && a === document.activeElement) return;
+  const ac = Array.from(a.childNodes); const bc = Array.from(b.childNodes);
+  for (let i = 0; i < bc.length; i++) { if (i < ac.length) morph(ac[i], bc[i]); else a.appendChild(bc[i]); }
+  for (let i = bc.length; i < ac.length; i++) ac[i].remove();
+  if (a.tagName === 'SELECT') { const sel = b.querySelector('option[selected]'); a.value = sel ? sel.value : (a.options[0] ? a.options[0].value : ''); }
+}
+const TPL = document.createElement('template');
+function patch(el, html) {
+  TPL.innerHTML = html;
+  const nb = TPL.content;
+  const ac = Array.from(el.childNodes); const bc = Array.from(nb.childNodes);
+  for (let i = 0; i < bc.length; i++) { if (i < ac.length) morph(ac[i], bc[i]); else el.appendChild(bc[i]); }
+  for (let i = bc.length; i < ac.length; i++) ac[i].remove();
+}
+
+// ------------------------------------------------------------------ render i harmonogram
+let rq = 0; let dirty = false; let lastFull = 0;
+function invalidate() { IDX = null; schedule(); }
+function schedule() { if (rq) return; rq = requestAnimationFrame(() => { rq = 0; render(); }); }
+setInterval(() => { if (dirty && Date.now() - lastFull > 600) { dirty = false; schedule(); } }, 350);
+setInterval(() => { IDX = null; schedule(); }, 60000);
+function adminOnly(v) { const x = VIEWS.find((z) => z[0] === v); return !!(x && x[3]); }
+function go(v) {
+  if (!VIEWS.find((x) => x[0] === v)) v = 'home';
+  if (adminOnly(v) && !S.me.admin) v = 'home';
+  S.view = v; LS.set('view', v); S.sheet = null; buzz(5);
+  const m = document.getElementById('main'); if (m) m.scrollTop = 0;
+  schedule(); setTimeout(camRefresh, 60);
+}
+
+// ==== src/10-data.js
+// ------------------------------------------------------------------ indeks domu (struktura; wartości liczone na bieżąco)
 let IDX = null;
-const LIGHTY = /swiat|lamp|oswietl|wlacznik|kinkiet|zyrandol|zarowk|led|lustro|light/;
-const NOT_LIGHT = /a1mini|bambu|printer|drukark|wskaznik|indicator|turbo|detach|network_led|dock|grill/;
-const NOT_COMFORT = /garaz|taras|ogrod|strych|kotlown|zewn/;
+const LIGHTY = /swiat|lamp|oswietl|wlacznik|kinkiet|zyrandol|zarowk|led|lustro|light|tasm|reflektor/;
+const NOT_LIGHT = /a1mini|bambu|printer|drukark|wskaznik|indicator|turbo|detach|network_led|dock|grill|child_lock|blokad/;
+const NOT_COMFORT = /garaz|taras|ogrod|strych|kotlown|zewn|balkon/;
+const NOT_CAM = /a1mini|bambu|printer|drukark/;
 function index() {
   if (IDX) return IDX;
   const states = S.states; const R = S.reg; const map = S.settings.map || {};
@@ -148,7 +326,7 @@ function index() {
   const areas = {};
   (R.areas || []).forEach((a) => { areas[a.area_id] = { id: a.area_id, name: a.name, floor: a.floor_id || null, ents: [] }; });
   ids.forEach((eid) => { const a = areaOf(eid); if (a && areas[a]) areas[a].ents.push(eid); });
-  let floors = (R.floors || []).slice().sort((a, b) => (b.level ?? 0) - (a.level ?? 0)).map((f) => ({ id: f.floor_id, name: f.name, level: f.level }));
+  let floors = (R.floors || []).slice().sort((a, b) => (b.level ?? 0) - (a.level ?? 0)).map((f) => ({ id: f.floor_id, name: f.name, level: f.level ?? 0 }));
   if (!floors.length) floors = [{ id: null, name: 'Dom', level: 0 }];
 
   const pick = (role, test, prefer) => {
@@ -167,11 +345,12 @@ function index() {
     washer_state: pick('washer_state', (e) => e === 'sensor.pralka_stan_pl' || (e.startsWith('sensor.') && has(e, /pralka|washer|washing/) && has(e, /stan|status|operation/)), (e) => (/_pl$|stan/.test(e) ? 1 : 0)),
     washer_finish: pick('washer_finish', (e) => e.startsWith('sensor.') && has(e, /pralka|washer|washing/) && dc(e) === 'timestamp'),
     washer_progress: pick('washer_progress', (e) => e.startsWith('sensor.') && has(e, /pralka|washer|washing/) && unit(e) === '%'),
-    garage: pick('garage', (e) => e.startsWith('cover.') && (dc(e) === 'garage' || has(e, /brama|garaz|garage/))),
-    camera: pick('camera', (e) => e.startsWith('camera.') && !has(e, /a1mini|bambu|printer|drukark/), (e) => (has(e, /brama|front|przod|wejsc|drzwi/) ? 1 : 0)),
+    garage: pick('garage', (e) => e.startsWith('cover.') && (dc(e) === 'garage' || dc(e) === 'gate' || has(e, /brama|garaz|garage/))),
+    camera: pick('camera', (e) => e.startsWith('camera.') && !has(e, NOT_CAM), (e) => (has(e, /brama|front|przod|wejsc|drzwi|gate/) ? 1 : 0)),
     weather: pick('weather', (e) => e.startsWith('weather.')),
     power: pick('power', (e) => e.startsWith('sensor.') && dc(e) === 'power' && has(e, /dom|total|licznik|sieci|grid|house|calkowit/)),
     hp_power: pick('hp_power', (e) => e.startsWith('sensor.') && dc(e) === 'power' && has(e, /boiler|compressor|sprezar|pompa/)),
+    hp_energy: pick('hp_energy', (e) => e.startsWith('sensor.') && dc(e) === 'energy' && has(e, /boiler|compressor|sprezar|pompa|heat/)),
     hp_flow: pick('hp_flow', (e) => e.startsWith('sensor.boiler') && has(e, /flow_temp|curflowtemp|zasilan/) && !has(e, /selected|target|set/)),
     hp_return: pick('hp_return', (e) => e.startsWith('sensor.boiler') && has(e, /return_temp|rettemp|powrot/)),
     hp_dhw: pick('hp_dhw', (e) => e.startsWith('sensor.boiler') && has(e, /dhw|ww_|cwu/) && dc(e) === 'temperature' && !has(e, /_set_|setpoint|selected|target/), (e) => (has(e, /current|curr/) ? 2 : 0) + (has(e, /intern/) ? 1 : 0)),
@@ -188,57 +367,76 @@ function index() {
     .sort((a, b) => fname(a).localeCompare(fname(b), 'pl'));
   const lightSet = new Set(lights);
   const kids = ids.filter((e) => e.startsWith('sensor.') && attr(e, 'student') && attr(e, 'today') !== undefined)
-    .map((e) => ({ eid: e, name: attr(e, 'student') || fname(e), slug: e.replace('sensor.mobi_', '') }));
+    .map((e) => ({ eid: e, name: attr(e, 'student') || fname(e) })).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
   const schoolMsg = ids.find((e) => /^sensor\.mobi_nieprzeczytane$/.test(e)) || null;
   const persons = ids.filter((e) => e.startsWith('person.') && ok(e) && (attr(e, 'device_trackers') || []).length);
-  const cameras = ids.filter((e) => e.startsWith('camera.'));
+  const cameras = ids.filter((e) => e.startsWith('camera.') && !has(e, NOT_CAM) && !skip(e))
+    .sort((a, b) => (a === roles.camera ? -1 : b === roles.camera ? 1 : fname(a).localeCompare(fname(b), 'pl')));
   const motionOK = (e) => e.startsWith('binary_sensor.') && ['motion', 'occupancy', 'presence'].includes(dc(e)) && !skip(e) && plat(e) !== 'frigate';
-
-  // pokoje
+  // Frigate: czujniki osoby/auta dla każdej kamery (binary_sensor.<kamera>_person_occupancy)
+  const camObj = {};
+  cameras.forEach((c) => {
+    const base = c.split('.')[1];
+    camObj[c] = ids.filter((e) => e.startsWith('binary_sensor.' + base + '_') && /_(person|car|dog|cat|bicycle|motorcycle)_occupancy$/.test(e));
+  });
+  const autos = ids.filter((e) => e.startsWith('automation.'));
   const rooms = Object.values(areas).map((a) => {
     const ents = a.ents.filter((e) => !skip(e));
-    const temps = ents.filter((e) => e.startsWith('sensor.') && dc(e) === 'temperature' && ok(e));
-    const hums = ents.filter((e) => e.startsWith('sensor.') && dc(e) === 'humidity' && ok(e));
+    const temps = ents.filter((e) => e.startsWith('sensor.') && dc(e) === 'temperature');
+    const hums = ents.filter((e) => e.startsWith('sensor.') && dc(e) === 'humidity');
     const motion = ents.filter(motionOK);
     const ls = ents.filter((e) => lightSet.has(e));
-    const bats = ents.filter((e) => e.startsWith('sensor.') && dc(e) === 'battery' && ok(e));
-    const t = temps.length ? temps.reduce((s, e) => s + num(e), 0) / temps.length : NaN;
-    const h = hums.length ? hums.reduce((s, e) => s + num(e), 0) / hums.length : NaN;
-    let last = null; let now = false;
-    motion.forEach((e) => { if (sv(e) === 'on') now = true; const lc = st(e).last_changed; if (!last || lc > last) last = lc; });
-    return { ...a, temps, temp: t, hum: h, motion, motionNow: now, motionLast: last, lights: ls, bats, comfort: !NOT_COMFORT.test(norm(a.name)) };
+    const bats = ents.filter((e) => e.startsWith('sensor.') && dc(e) === 'battery');
+    const an = ' ' + norm(a.name).replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+    const auto = an.length > 4 ? autos.find((e) => has(e, /ruch|motion|obecn|presence/) && (' ' + norm(fname(e) + ' ' + e.split('.')[1]).replace(/[^a-z0-9]+/g, ' ') + ' ').includes(an)) || null : null;
+    return { ...a, temps, hums, motion, lights: ls, bats, auto, comfort: !NOT_COMFORT.test(norm(a.name)) };
   }).filter((r) => r.temps.length || r.lights.length || r.motion.length)
     .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
-  const floorRooms = (fid) => rooms.filter((r) => (fid ? r.floor === fid : true));
-  const floorTemp = floors.map((f) => {
-    const rs = (f.id ? rooms.filter((r) => r.floor === f.id) : rooms).filter((r) => r.comfort && Number.isFinite(r.temp));
-    return { ...f, temp: rs.length ? rs.reduce((s, r) => s + r.temp, 0) / rs.length : NaN, n: rs.length };
-  });
-  const roomTempAll = Object.values(areas).flatMap((a) => a.ents.filter((e) => e.startsWith('sensor.') && dc(e) === 'temperature' && !skip(e)));
-  const roomTempOk = roomTempAll.filter((e) => ok(e));
-  const comfortOk = floorTemp.some((f) => Number.isFinite(f.temp));
-  let avg = num(roles.temp_avg); let avgSrc = 'sensor';
-  if (!(avg > 5 && avg < 40) || !comfortOk && avg === 0) avg = NaN;
-  if (!Number.isFinite(avg) && comfortOk) { const v = floorTemp.filter((f) => Number.isFinite(f.temp)); avg = v.reduce((s, f) => s + f.temp, 0) / v.length; avgSrc = 'rooms'; }
-  if (!Number.isFinite(avg) && roles.climate) { const c = parseFloat(attr(roles.climate, 'current_temperature')); if (Number.isFinite(c)) { avg = c; avgSrc = 'climate'; } }
-  const coldest = rooms.filter((r) => r.comfort && Number.isFinite(r.temp)).sort((a, b) => a.temp - b.temp)[0] || null;
-  IDX = { er, areaOf, skip, areas, floors, roles, roomTempAll, roomTempOk, comfortOk, avgSrc, lights, kids, schoolMsg, persons, cameras, rooms, floorRooms, floorTemp, avg, coldest };
+  const floorOf = (fid) => floors.find((f) => f.id === fid) || null;
+  IDX = { er, areaOf, skip, plat, areas, floors, floorOf, roles, lights, kids, schoolMsg, persons, cameras, camObj, rooms };
   return IDX;
 }
 
-// ------------------------------------------------------------------ dane widoków
+// ------------------------------------------------------------------ wartości bieżące
+const avgOf = (ents) => { const v = ents.map(num).filter((n) => Number.isFinite(n) && ok2(n)); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : NaN; };
+const ok2 = (n) => n > -40 && n < 70;
+function roomTemp(r) { return avgOf(r.temps.filter(ok)); }
+function roomHum(r) { return avgOf(r.hums.filter(ok)); }
+function roomMotion(r) {
+  let last = null; let now = false;
+  r.motion.forEach((e) => { if (sv(e) === 'on') now = true; const lc = st(e) && st(e).last_changed; if (lc && (!last || lc > last)) last = lc; });
+  return { now, last };
+}
+function floorTemp(f) {
+  const rs = IDX.rooms.filter((r) => (f.id ? r.floor === f.id : true) && r.comfort).map(roomTemp).filter(Number.isFinite);
+  return rs.length ? rs.reduce((s, x) => s + x, 0) / rs.length : NaN;
+}
+function houseTemp() {
+  const X = index();
+  let avg = num(X.roles.temp_avg); let src = 'sensor';
+  const rooms = X.rooms.filter((r) => r.comfort).map(roomTemp).filter(Number.isFinite);
+  if (!(avg > 5 && avg < 40)) avg = NaN;
+  if (!Number.isFinite(avg) && rooms.length) { avg = rooms.reduce((s, x) => s + x, 0) / rooms.length; src = 'rooms'; }
+  if (!Number.isFinite(avg) && X.roles.climate) { const c = parseFloat(attr(X.roles.climate, 'current_temperature')); if (Number.isFinite(c)) { avg = c; src = 'climate'; } }
+  const dead = X.rooms.filter((r) => r.comfort && r.temps.length && !r.temps.some(ok)).length;
+  return { t: avg, src, dead };
+}
 function heatTarget() {
   const X = index();
-  if (X.roles.heat_target) return { val: num(X.roles.heat_target), eid: X.roles.heat_target, kind: 'input', min: attr(X.roles.heat_target, 'min') ?? 15, max: attr(X.roles.heat_target, 'max') ?? 26, step: attr(X.roles.heat_target, 'step') ?? 0.5 };
-  if (X.roles.climate) return { val: parseFloat(attr(X.roles.climate, 'temperature')), eid: X.roles.climate, kind: 'climate', min: attr(X.roles.climate, 'min_temp') ?? 15, max: attr(X.roles.climate, 'max_temp') ?? 26, step: 0.5 };
+  if (X.roles.heat_target) return { val: num(X.roles.heat_target), eid: X.roles.heat_target, kind: 'input', min: +(attr(X.roles.heat_target, 'min') ?? 15), max: +(attr(X.roles.heat_target, 'max') ?? 26), step: +(attr(X.roles.heat_target, 'step') ?? 0.5) };
+  if (X.roles.climate) return { val: parseFloat(attr(X.roles.climate, 'temperature')), eid: X.roles.climate, kind: 'climate', min: +(attr(X.roles.climate, 'min_temp') ?? 15), max: +(attr(X.roles.climate, 'max_temp') ?? 26), step: 0.5 };
   return null;
 }
-function setTarget(delta) {
-  const t = heatTarget(); if (!t || !Number.isFinite(t.val)) return;
-  const v = Math.min(t.max, Math.max(t.min, Math.round((t.val + delta) * 10) / 10));
-  if (t.kind === 'input') call('input_number', 'set_value', { entity_id: t.eid, value: v });
-  else call('climate', 'set_temperature', { entity_id: t.eid, temperature: v });
-  toast('Cel: ' + f1(v) + '°');
+let targetT = 0;
+function setTarget(v, now) {
+  const t = heatTarget(); if (!t) return;
+  v = clamp(Math.round(v / t.step) * t.step, t.min, t.max);
+  if (S.states[t.eid]) { if (t.kind === 'input') S.states[t.eid] = { ...S.states[t.eid], state: String(v) }; else S.states[t.eid] = { ...S.states[t.eid], attributes: { ...S.states[t.eid].attributes, temperature: v } }; }
+  schedule(); clearTimeout(targetT);
+  targetT = setTimeout(() => {
+    if (t.kind === 'input') call('input_number', 'set_value', { entity_id: t.eid, value: v });
+    else call('climate', 'set_temperature', { entity_id: t.eid, temperature: v });
+  }, now ? 0 : 700);
 }
 function washer() {
   const R = index().roles;
@@ -251,18 +449,20 @@ function washer() {
   const PL = { inactive: 'wyłączona', ready: 'gotowa', run: 'pierze', running: 'pierze', finished: 'skończone', delayedstart: 'start opóźniony', pause: 'pauza', actionrequired: 'wymaga uwagi', aborting: 'przerywa', error: 'błąd' };
   const sKey = state ? norm(state).replace(/[^a-z]/g, '') : '';
   const label = state && state !== 'unknown' && state !== 'unavailable' ? (PL[sKey] || state) : (running ? 'pierze' : 'wyłączona');
-  return { state: label, left, fin, prog, running };
+  const done = !running && /skoncz|finish|koniec|gotow/.test(norm(label)) && R.washer_state && Date.now() - new Date(st(R.washer_state).last_changed) < 3 * 3600e3;
+  return { label, left, fin, prog, running, done, since: R.washer_state && st(R.washer_state) ? st(R.washer_state).last_changed : null };
 }
 function garage() {
   const e = index().roles.garage; if (!e) return null;
   const s = sv(e);
   const open = s === 'open' || s === 'opening';
+  const moving = s === 'opening' || s === 'closing';
   const label = { open: 'Otwarta', opening: 'Otwiera się', closing: 'Zamyka się', closed: 'Zamknięta' }[s] || 'Brak danych';
-  return { eid: e, s, open, label, last: st(e) && st(e).last_changed };
+  return { eid: e, s, open, moving, label, last: st(e) && st(e).last_changed, okk: ok(e) };
 }
 function weather() {
   const e = index().roles.weather; if (!e) return null;
-  return { t: parseFloat(attr(e, 'temperature')), cond: WEATHER[sv(e)] || sv(e) };
+  return { t: parseFloat(attr(e, 'temperature')), cond: WEATHER[sv(e)] || sv(e), key: sv(e) };
 }
 function outside() { const X = index(); const n = num(X.roles.temp_out); if (Number.isFinite(n)) return n; const w = weather(); return w ? w.t : NaN; }
 function g12w(d = new Date()) {
@@ -271,25 +471,32 @@ function g12w(d = new Date()) {
   return h < 6 || (h >= 13 && h < 15) || h >= 22;
 }
 function nextZone(d = new Date()) {
-  const cur = g12w(d); const t = new Date(d);
-  for (let i = 0; i < 7 * 24 * 4; i++) { t.setMinutes(t.getMinutes() + 15); if (g12w(t) !== cur) return { cheap: !cur, at: t }; }
+  const cur = g12w(d); const t = new Date(d); t.setSeconds(0, 0); t.setMinutes(Math.floor(t.getMinutes() / 15) * 15);
+  for (let i = 0; i < 7 * 24 * 4; i++) { t.setMinutes(t.getMinutes() + 15); if (g12w(t) !== cur) return { cheap: !cur, at: new Date(t) }; }
   return null;
 }
-function zoneText(short) {
-  const c = g12w(); const n = nextZone(); if (!n) return c ? 'tania strefa' : 'droga strefa';
-  const when = n.at.toDateString() === new Date().toDateString() ? hhmm(n.at) : DAYS[n.at.getDay()].slice(0, 3) + ' ' + hhmm(n.at);
-  if (short) return (c ? 'tania strefa do ' : 'tania strefa od ') + when;
-  return c ? 'Teraz tania strefa, do ' + when + '.' : 'Teraz droga strefa. Tania od ' + when + '.';
+function whenText(at) { return at.toDateString() === new Date().toDateString() ? hhmm(at) : DAYS3[at.getDay()] + ' ' + hhmm(at); }
+function lightsOn(list) { return (list || index().lights).filter((e) => sv(e) === 'on'); }
+function brightness(e) { if (dom(e) !== 'light') return sv(e) === 'on' ? 100 : 0; const b = attr(e, 'brightness'); if (sv(e) !== 'on') return 0; return Number.isFinite(+b) && b !== null ? Math.max(1, Math.round(b / 2.55)) : 100; }
+function lightCaps(e) {
+  if (dom(e) !== 'light') return { dim: false, ct: false, color: false };
+  const m = attr(e, 'supported_color_modes') || [];
+  return { dim: m.some((x) => x !== 'onoff'), ct: m.includes('color_temp'), color: m.some((x) => ['hs', 'xy', 'rgb', 'rgbw', 'rgbww'].includes(x)) };
 }
-function lightsOn() { return index().lights.filter((e) => sv(e) === 'on'); }
+function lightIcon(e) {
+  const n = norm(fname(e) + ' ' + e);
+  if (/tasm|strip|led/.test(n)) return 'strip';
+  if (/lamp|solna|stojac|nocn/.test(n)) return 'lamp';
+  if (dom(e) === 'switch' && /gniazd|socket|plug/.test(n)) return 'socket';
+  return 'bulb';
+}
+function lightsByFloor(f) {
+  const X = index();
+  return X.rooms.filter((r) => r.floor === f.id).flatMap((r) => r.lights);
+}
 function scenes() {
   const R = index().roles;
-  return [['scene_away', 'Wychodzimy', 'out', 'F1'], ['scene_film', 'Film', 'film', 'F2'], ['scene_night', 'Dobranoc', 'moon', 'F3']].map(([k, label, icon, fk]) => ({ k, label, icon, fk, eid: R[k] }));
-}
-function runScene(eid) {
-  if (!eid) { toast('Brak sceny - ustaw ją w Admin › Ustawienia'); return; }
-  const d = dom(eid);
-  call(d, d === 'script' ? 'turn_on' : 'turn_on', { entity_id: eid }).then((r) => { if (r.success) toast('Gotowe: ' + fname(eid)); });
+  return [['away', 'Wychodzę', 'out', R.scene_away], ['night', 'Dobranoc', 'moon', R.scene_night], ['film', 'Film', 'film', R.scene_film]];
 }
 function school() {
   const X = index(); const now = new Date(); const today = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
@@ -299,296 +506,248 @@ function school() {
     const endT = td && td.end ? new Date(today + 'T' + td.end) : null;
     const done = !td || !td.count || (endT && now > endT);
     const day = done ? nx : td;
-    const exams = (a.exams || []).filter((x) => x.days_left !== undefined && x.days_left <= 2 && x.kind !== 'informacja').slice(0, 2);
-    const changes = (a.changes || []).filter((c) => c.date === today);
-    return { name: k.name, where: a.where || sv(k.eid), day, isToday: !done, exams, changes, hw: a.homework_count || 0, status: sv(k.eid) };
+    const lessons = (day && day.lessons) || [];
+    let cur = null;
+    if (!done) cur = lessons.find((l) => l.start && l.end && now >= new Date(today + 'T' + l.start) && now <= new Date(today + 'T' + l.end)) || null;
+    const nextL = !done ? lessons.find((l) => l.start && new Date(today + 'T' + l.start) > now) || null : null;
+    const exams = (a.exams || []).filter((x) => x.days_left !== undefined && x.days_left <= 7 && x.kind !== 'informacja');
+    const changes = (a.changes || []).filter((c) => c.date >= today);
+    return { eid: k.eid, name: k.name, where: a.where || sv(k.eid), day, isToday: !done, lessons, cur, nextL, exams, changes, grades: (a.grades || []).slice(0, 6), hw: a.homework_count || 0, homework: a.homework || [], status: sv(k.eid) };
   });
   const unread = X.schoolMsg ? num(X.schoolMsg) : NaN;
   return { kids, unread };
 }
-function calToday() {
-  const t = new Date().toDateString();
+function calDay(off) {
+  const d = new Date(); d.setDate(d.getDate() + off); const t = d.toDateString();
   return (S.cal || []).filter((e) => e.start && new Date(e.start).toDateString() === t);
 }
-function calTomorrow() {
-  const d = new Date(); d.setDate(d.getDate() + 1); const t = d.toDateString();
-  return (S.cal || []).filter((e) => e.start && new Date(e.start).toDateString() === t);
+function isNight(d = new Date()) { const h = d.getHours() + d.getMinutes() / 60; return h >= 22 || h < 6.5; }
+function darkNow() { return S.dev.theme === 'dark' || (S.dev.theme === 'auto' && isNight()); }
+function issues() {
+  const X = index(); const out = []; const g = garage(); const h = houseTemp();
+  if (!S.connected) out.push({ lv: 'bad', icon: 'wifi', t: 'Brak połączenia z domem' });
+  if (g && g.open) out.push({ lv: 'warn', icon: 'garage', t: 'Brama otwarta' + (g.last ? ' · ' + rel(g.last) : ''), act: 'gate' });
+  const p = num(X.roles.hp_pressure); if (Number.isFinite(p) && p > 0 && p < 1) out.push({ lv: 'bad', icon: 'alert', t: 'Niskie ciśnienie: ' + f1(p) + ' bar', act: 'go:climate' });
+  if (h.dead && S.me.admin) out.push({ lv: 'info', icon: 'therm', t: h.dead + ' ' + plural(h.dead, 'czujnik temperatury nie odpowiada', 'czujniki temperatury nie odpowiadają', 'czujników temperatury nie odpowiada'), act: 'go:system' });
+  return out;
 }
 
-// ------------------------------------------------------------------ nagłówek
-function isNight() {
-  if (S.theme !== 'a' || S.settings.night === false) return false;
-  if (Date.now() < S.nightOff) return false;
-  if (!FAMILY_VIEWS.includes(S.view) || S.view !== 'start') return false;
-  const d = new Date(); const h = d.getHours() + d.getMinutes() / 60;
-  return h >= 22 || h < 6.5;
-}
-function tabsHtml() {
-  const admin = S.view.startsWith('a_');
-  const T = admin
-    ? [['a_heat', 'Ciepło'], ['a_energy', 'Energia'], ['a_lights', 'Światło i pokoje'], ['a_system', 'System'], ['a_settings', 'Ustawienia']]
-    : [['start', 'Start'], ['rooms', 'Pokoje'], ['cams', 'Kamery']];
-  return `<nav class="tabs" aria-label="Widoki">${T.map(([v, l]) => `<button data-act="view" data-v="${v}" class="${S.view === v ? 'on' : ''}" ${S.view === v ? 'aria-current="page"' : ''}>${l}</button>`).join('')}</nav>`;
-}
-function statusLine() {
-  if (!S.connected) return '<span class="dot bad"></span>Brak połączenia z dodatkiem';
-  if (!S.loaded) return '<span class="dot warn"></span>Łączenie z Home Assistant…';
-  const X = index(); const g = garage();
-  const issues = [];
-  if (g && g.open) issues.push('brama otwarta');
-  const p = num(X.roles.hp_pressure); if (Number.isFinite(p) && p > 0 && p < 1) issues.push('niskie ciśnienie: ' + f1(p) + ' bar');
-  if (X.roomTempAll.length && !X.comfortOk) issues.push('czujniki temperatury nie odpowiadają');
-  return issues.length ? '<span class="dot warn"></span>' + esc(issues.join(' · ')) : '<span class="dot"></span>Wszystko w porządku';
-}
-function headerA() {
-  const X = index(); const w = weather(); const admin = S.view.startsWith('a_');
-  const people = X.persons.map((p) => `<span class="av ${sv(p) === 'home' ? '' : 'away'}" title="${esc(fname(p))}: ${sv(p) === 'home' ? 'w domu' : 'poza domem'}">${esc(fname(p).slice(0, 1).toUpperCase())}</span>`).join('');
-  return `<header class="top">
-    <div class="brand"><div class="logo">${ic('home', 22)}</div><div><b>${admin ? 'Dom · admin' : 'Dom'}</b><small>${statusLine()}</small></div></div>
-    ${tabsHtml()}
-    <div class="right">
-      ${people ? `<div class="people">${people}</div>` : ''}
-      ${w && !admin ? `<span class="chip">${ic('cloud', 18)}${f1(w.t, 0)}° <span class="sub">${esc(w.cond || '')}</span></span>` : ''}
-      <span class="clock" data-clock>${hhmm(new Date())}</span>
-      <button class="iconbtn" data-act="theme" aria-label="Zmień motyw na tym urządzeniu" title="Motyw: Jasny / Kineskop">${ic('palette', 20)}</button>
-      ${S.me.admin ? (admin ? `<button class="iconbtn" data-act="view" data-v="start" aria-label="Panel rodziny" title="Panel rodziny">${ic('back', 20)}</button>`
-    : `<button class="iconbtn" data-act="view" data-v="a_heat" aria-label="Panel admina" title="Panel admina">${ic('lock', 20)}</button>`) : ''}
-    </div></header>`;
-}
-
-// ------------------------------------------------------------------ Start (Jasny)
-function cardHeat() {
-  const X = index(); const t = heatTarget(); const mode = X.roles.heat_mode ? sv(X.roles.heat_mode) : null;
-  const fl = X.floorTemp.filter((f) => Number.isFinite(f.temp));
-  const lo = 17; const hi = 24;
-  const bars = fl.map((f) => `<div class="fb"><span>${esc(f.name)}</span><div class="bar"><i style="width:${Math.max(4, Math.min(100, (f.temp - lo) / (hi - lo) * 100)).toFixed(0)}%"></i></div><b>${f1(f.temp)}°</b></div>`).join('');
-  return `<article class="card s2">
-    <div class="ch"><div class="t"><div class="ico acc">${ic('therm')}</div><div><h2>Ciepło w domu</h2><div class="sub">${esc(zoneText(true))}</div></div></div>${mode ? `<span class="pill info">${esc(mode)}</span>` : ''}</div>
-    <div style="display:flex;gap:28px;align-items:center;flex-wrap:wrap;flex:1">
-      <div style="display:flex;flex-direction:column;gap:2px;min-width:150px"><span class="big">${f1(X.avg)}°</span><span class="sub">średnio · na dworze ${f1(outside())}°</span></div>
-      <div class="floorbars" style="min-width:220px">${bars || `<span class="empty">${X.roomTempAll.length ? 'Czujniki temperatury w pokojach nie odpowiadają (' + (X.roomTempAll.length - X.roomTempOk.length) + ' z ' + X.roomTempAll.length + ').' + (X.avgSrc === 'climate' ? ' Średnia z termostatu.' : '') : 'Przypisz czujniki temperatury do obszarów i pięter w HA.'}</span>`}</div>
-    </div>
-    ${t ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--line2)">
-      <span class="sub">${X.coldest ? 'Najzimniej: ' + esc(X.coldest.name) + ' ' + f1(X.coldest.temp) + '°' : ''}</span>
-      <div class="stepper"><button data-act="target" data-d="-0.5" aria-label="Chłodniej">−</button><div class="v"><small>CEL</small><b>${f1(t.val)}°</b></div><button data-act="target" data-d="0.5" aria-label="Cieplej">+</button></div>
-    </div>` : ''}
-  </article>`;
-}
-function cardSchool() {
-  const sc = school(); const ev = calToday();
-  let rows = '';
-  if (sc.kids.length) {
-    rows = sc.kids.map((k, i) => {
-      const day = k.day; const when = day && day.count ? `${k.isToday ? '' : esc(day.label || 'jutro') + ' · '}${day.count} lekcji · ${esc(day.start)}-${esc(day.end)}` : 'brak lekcji';
-      const tag = k.exams.length ? `<span class="pill acc">${esc(k.exams[0].title || k.exams[0].kind)} ${k.exams[0].days_left === 0 ? 'dziś' : k.exams[0].days_left === 1 ? 'jutro' : 'za 2 dni'}</span>`
-        : k.changes.length ? `<span class="pill warn">${esc(k.changes[0].subject)}: ${esc(k.changes[0].kind)}</span>` : '';
-      return `<div class="kid" style="display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:var(--r2);background:var(--soft)">
-        <div class="av" style="width:40px;height:40px;${i % 2 ? 'background:var(--info-soft);color:var(--info)' : ''}">${esc(k.name.slice(0, 1))}</div>
-        <div style="flex:1 1 200px;min-width:0;display:flex;flex-direction:column;gap:2px"><b style="font-size:15px">${esc(k.name)} <span class="sub" style="font-weight:500">· ${esc(k.where || '')}</span></b><span class="sub">${when}</span></div>${tag}</div>`;
-    }).join('');
-  } else if (ev.length) {
-    rows = ev.slice(0, 4).map((e) => `<div class="row"><div class="l"><b>${esc(e.summary)}</b><span class="sub">${esc(e.name)}</span></div><span class="pill">${e.allDay ? 'cały dzień' : hhmm(new Date(e.start))}</span></div>`).join('');
-  } else rows = '<span class="empty">Dziś nic w kalendarzach.</span>';
-  const extra = Number.isFinite(sc.unread) && sc.unread > 0 ? `<div class="sub" style="display:flex;align-items:center;gap:8px"><span class="dot" style="background:var(--info)"></span>${sc.unread} nieprzeczytanych wiadomości ze szkoły</div>` : '';
-  return `<article class="card s2"><div class="ch"><div class="t"><div class="ico info">${ic('book')}</div><div><h2>${sc.kids.length ? 'Szkoła' : 'Dziś w kalendarzu'}</h2><div class="sub">${sc.kids.length ? 'mobiDziennik' : (S.cal.length ? 'kalendarze HA' : '')}</div></div></div></div>
-    <div style="display:flex;flex-direction:column;gap:10px;flex:1">${rows}</div>${extra}</article>`;
-}
-function cardWasher() {
-  const w = washer();
-  if (!w) return `<article class="card"><div class="ch"><div class="t"><div class="ico">${ic('wash')}</div><h2>Pralka</h2></div></div><span class="empty">Nie znalazłem pralki. Ustaw ją w Admin › Ustawienia.</span></article>`;
-  return `<article class="card"><div class="ch"><div class="t"><div class="ico">${ic('wash')}</div><h2>Pralka</h2></div><span class="pill ${w.running ? 'acc' : ''}">${esc(w.state)}</span></div>
-    <div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:4px">
-      <span class="mid">${w.left !== null ? w.left + ' min' : (w.running ? 'pierze' : '–')}</span>
-      <span class="sub">${w.fin && w.left !== null ? 'koniec ok. ' + hhmm(w.fin) : 'nic się nie pierze'}</span></div>
-    ${Number.isFinite(w.prog) && w.running ? `<div class="bar"><i style="width:${Math.max(2, Math.min(100, w.prog))}%"></i></div>` : ''}
-  </article>`;
-}
-function cardGarage() {
+// ==== src/20-house.js
+// ------------------------------------------------------------------ dom-bohater (jak samochód na ekranie Tesli)
+// Szeregowiec z sąsiadami, piętra z HA, okna świecą, gdy na piętrze pali się światło, brama się otwiera.
+function houseModel() {
+  const X = index();
+  const fl = X.floors.slice(0, 4);
   const g = garage();
-  if (!g) return `<article class="card"><div class="ch"><div class="t"><div class="ico">${ic('garage')}</div><h2>Brama garażowa</h2></div></div><span class="empty">Nie znalazłem bramy (cover).</span></article>`;
-  const armed = S.armed && S.armed.k === 'garage' && S.armed.until > Date.now();
-  return `<article class="card"><div class="ch"><div class="t"><div class="ico">${ic('garage')}</div><h2>Brama garażowa</h2></div></div>
-    <div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:6px">
-      <span class="mid" style="display:flex;align-items:center;gap:10px;font-size:30px"><span class="dot ${g.open ? 'warn' : ''}" style="width:12px;height:12px"></span>${esc(g.label)}</span>
-      <span class="sub">zmiana ${esc(rel(g.last))}</span></div>
-    <button class="btn ${armed ? 'acc' : 'dark'}" data-act="garage">${armed ? 'Dotknij jeszcze raz' : (g.open ? 'Zamknij bramę' : 'Otwórz bramę')}</button>
-  </article>`;
+  return fl.map((f) => {
+    const ls = f.id ? lightsByFloor(f) : X.lights;
+    return { ...f, on: lightsOn(ls).length, total: ls.length, t: floorTemp(f) };
+  }).concat([]).map((f, i, arr) => ({ ...f, idx: i, n: arr.length, garage: i === arr.length - 1 && !!g }));
 }
-function cardLights() {
-  const on = lightsOn(); const X = index();
-  const list = (on.length ? on : X.lights.filter((e) => ok(e))).slice(0, 3);
-  return `<article class="card"><div class="ch"><div class="t"><div class="ico lamp">${ic('bulb')}</div><h2>Światła</h2></div><span class="sub">${on.length ? 'włączone: ' + on.length : 'wszystkie zgaszone'}</span></div>
-    <div class="rows" style="flex:1">${list.map((e) => `<button class="tg ${sv(e) === 'on' ? 'on' : ''}" data-act="toggle" data-e="${esc(e)}" aria-pressed="${sv(e) === 'on'}"><span>${esc(shortName(e, (X.areas[X.areaOf(e)] || {}).name))}</span><span class="sw2"><i></i></span></button>`).join('') || '<span class="empty">Brak świateł w HA.</span>'}</div>
-    <button class="btn sm" data-act="alloff" ${on.length ? '' : 'disabled'}>Wyłącz wszystkie</button></article>`;
+function houseSvg(model, g) {
+  const n = Math.max(1, model.length);
+  const GY = 372; const X0 = 178; const X1 = 462; const W = X1 - X0;
+  const gh = 86; const fh = n > 3 ? 78 : 94; const par = 12;
+  const top = GY - gh - fh * (n - 1) - par;
+  const open = g && (g.s === 'open' || g.s === 'opening');
+  const floorsTopDown = model.slice();
+  let s = '';
+  s += `<defs>
+    <linearGradient id="hWall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--h-wall1)"/><stop offset="1" stop-color="var(--h-wall2)"/></linearGradient>
+    <linearGradient id="hClad" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="var(--h-clad1)"/><stop offset="1" stop-color="var(--h-clad2)"/></linearGradient>
+    <linearGradient id="hGlass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--h-glass1)"/><stop offset=".55" stop-color="var(--h-glass2)"/><stop offset="1" stop-color="var(--h-glass1)"/></linearGradient>
+    <linearGradient id="hLit" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE7B0"/><stop offset="1" stop-color="#FFB14E"/></linearGradient>
+    <radialGradient id="hGlow"><stop offset="0" stop-color="#FFB95C" stop-opacity=".75"/><stop offset="1" stop-color="#FFB95C" stop-opacity="0"/></radialGradient>
+    <radialGradient id="hShadow"><stop offset="0" stop-color="var(--h-shadow)" stop-opacity=".55"/><stop offset="1" stop-color="var(--h-shadow)" stop-opacity="0"/></radialGradient>
+    <linearGradient id="hDrive" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--h-drive)" stop-opacity=".9"/><stop offset="1" stop-color="var(--h-drive)" stop-opacity="0"/></linearGradient>
+    <clipPath id="hGarClip"><rect x="${X0 + 16}" y="${GY - 66}" width="136" height="66"/></clipPath>
+  </defs>`;
+  // podłoże i cień
+  s += `<ellipse cx="320" cy="${GY + 4}" rx="330" ry="22" fill="url(#hShadow)"/>`;
+  s += `<path d="M${X0 + 10} ${GY} L${X0 + 162} ${GY} L${X0 + 196} ${GY + 46} L${X0 - 26} ${GY + 46} Z" fill="url(#hDrive)"/>`;
+  // sąsiedzi (szeregowiec)
+  [[22, X0], [X1, 618]].forEach(([a, b]) => {
+    s += `<rect x="${a}" y="${top + 6}" width="${b - a}" height="${GY - top - 6}" fill="var(--h-ghost)"/>`;
+    s += `<rect x="${a}" y="${top + 6}" width="${b - a}" height="${par}" fill="var(--h-ghost2)"/>`;
+    for (let i = 0; i < n; i++) {
+      const fy = GY - gh - fh * (n - 1 - i) + (i === n - 1 ? 0 : 0);
+      if (i === n - 1) continue;
+      const y = (i === n - 1 ? GY - gh : GY - gh - fh * (n - 1 - i)) + 20;
+      s += `<rect x="${a + 20}" y="${y}" width="${b - a - 40}" height="${fh - 40}" fill="var(--h-ghostwin)"/>`;
+      void fy;
+    }
+    s += `<rect x="${a + 22}" y="${GY - 64}" width="${b - a - 44}" height="64" fill="var(--h-ghostwin)"/>`;
+  });
+  // bryła
+  s += `<rect x="${X0}" y="${top}" width="${W}" height="${GY - top}" fill="url(#hWall)"/>`;
+  s += `<rect x="${X0 + 168}" y="${top + par}" width="${W - 168}" height="${GY - gh - top - par}" fill="url(#hClad)"/>`;
+  s += `<rect x="${X0 - 4}" y="${top}" width="${W + 8}" height="${par}" fill="var(--h-par)"/>`;
+  s += `<rect x="${X0}" y="${GY - gh - 3}" width="${W}" height="3" fill="var(--h-par)" opacity=".55"/>`;
+  // piętra od góry
+  floorsTopDown.forEach((f, i) => {
+    const ground = i === n - 1;
+    const y0 = ground ? GY - gh : top + par + fh * i - (i ? 0 : 0);
+    const fy = ground ? y0 : GY - gh - fh * (n - 1 - i);
+    const lit = f.on;
+    const wins = ground ? [[X0 + 232, fy + 20, 40, 34]] : (i === 0 && n > 1 ? [[X0 + 14, fy + 20, 62, 50], [X0 + 90, fy + 20, 62, 50], [X0 + 186, fy + 20, 82, 50]]
+      : [[X0 + 14, fy + 18, 140, 58], [X0 + 186, fy + 18, 82, 58]]);
+    wins.forEach(([x, y, w, h], k) => {
+      const on = k < lit;
+      s += `<g class="win ${on ? 'on' : ''}">`;
+      s += `<ellipse class="glow" cx="${x + w / 2}" cy="${y + h / 2}" rx="${w * 0.95}" ry="${h * 1.05}" fill="url(#hGlow)"/>`;
+      s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="var(--h-frame)"/>`;
+      s += `<rect x="${x + 2.5}" y="${y + 2.5}" width="${w - 5}" height="${h - 5}" fill="url(#hGlass)"/>`;
+      s += `<rect class="lit" x="${x + 2.5}" y="${y + 2.5}" width="${w - 5}" height="${h - 5}" fill="url(#hLit)"/>`;
+      if (w > 100) s += `<path d="M${x + w / 2} ${y + 2} V${y + h - 2}" stroke="var(--h-frame)" stroke-width="2.5"/>`;
+      s += '</g>';
+      if (!ground && i === n - 2 && k === 0 && w > 100) s += `<rect x="${x - 6}" y="${y + h - 20}" width="${w + 12}" height="20" fill="var(--h-rail)" stroke="var(--h-frame)" stroke-width="1"/>`;
+    });
+    if (ground) {
+      // brama garażowa
+      const gx = X0 + 16; const gy = GY - 66;
+      s += `<rect x="${gx - 3}" y="${gy - 3}" width="142" height="69" fill="var(--h-frame)"/>`;
+      s += `<g clip-path="url(#hGarClip)"><rect x="${gx}" y="${gy}" width="136" height="66" fill="var(--h-inside)"/>`;
+      s += `<path d="M${gx + 30} ${GY - 6} q4 -22 22 -24 h36 q16 2 20 24 z" fill="var(--h-car)" opacity="${open ? 1 : 0}"/>`;
+      s += `<rect class="garlight" x="${gx}" y="${gy}" width="136" height="66" fill="url(#hLit)" opacity="${open ? 0.18 : 0}"/>`;
+      s += `<g class="gdoor ${open ? 'open' : ''}"><rect x="${gx}" y="${gy}" width="136" height="66" fill="var(--h-gdoor)"/>`;
+      for (let k = 1; k < 6; k++) s += `<path d="M${gx} ${gy + k * 11} H${gx + 136}" stroke="var(--h-slat)" stroke-width="1.2"/>`;
+      s += '</g></g>';
+      // drzwi wejściowe
+      s += `<rect x="${X0 + 176}" y="${GY - 76}" width="44" height="76" fill="var(--h-frame)"/>`;
+      s += `<rect x="${X0 + 179}" y="${GY - 73}" width="38" height="73" fill="var(--h-door)"/>`;
+      s += `<rect x="${X0 + 208}" y="${GY - 44}" width="2.5" height="16" rx="1" fill="var(--h-handle)"/>`;
+      s += `<circle class="porch ${darkNow() ? 'on' : ''}" cx="${X0 + 198}" cy="${GY - 84}" r="16" fill="url(#hGlow)"/>`;
+      // zieleń
+      s += `<ellipse cx="${X0 + 262}" cy="${GY - 9}" rx="15" ry="10" fill="var(--h-plant)"/><ellipse cx="${X0 + 246}" cy="${GY - 6}" rx="9" ry="7" fill="var(--h-plant2)"/>`;
+    }
+  });
+  s += `<path d="M10 ${GY} H630" stroke="var(--h-ground)" stroke-width="1.2"/>`;
+  const vy = Math.max(0, top - 26); const vh = 410 - vy;
+  return { vy, vh, svg: `<svg class="house" viewBox="40 ${vy} 560 ${vh}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Dom: ${esc(model.map((f) => f.name + ' ' + f.on + ' świateł').join(', '))}">${s}</svg>`, top, GY, X0, X1, gh, fh, par, n };
 }
-function cardCamera() {
-  const e = index().roles.camera;
-  return `<article class="card darkc" id="kamery"><div class="ch"><h2>Przed domem</h2><span class="pill" style="background:transparent;color:inherit"><span class="dot" style="background:#FF6B57"></span>NA ŻYWO</span></div>
-    <div class="cam" style="flex:1;min-height:120px">${e ? `<img data-cam="${esc(e)}" alt="Podgląd: ${esc(fname(e))}" src="${camSrc(e)}">` : ic('cam', 34)}</div>
-    <div style="display:flex;justify-content:space-between;align-items:center"><span class="sub">${e ? esc(fname(e)) : 'brak kamery'}</span><button class="btn sm" style="background:transparent;color:inherit;border-color:rgba(255,255,255,.3)" data-act="view" data-v="cams">Kamery</button></div></article>`;
-}
-function startA() {
-  const d = new Date(); const h = d.getHours();
-  const greet = h < 5 ? 'Dobranoc' : h < 12 ? 'Dzień dobry' : h < 18 ? 'Cześć' : 'Dobry wieczór';
-  const sc = scenes();
-  return `<div class="wrap">${headerA()}
-    <section class="hero"><div><div class="eyebrow">${DAYS[d.getDay()]} · ${d.getDate()} ${MONTHS[d.getMonth()]}</div><h1>${greet}</h1></div>
-      <div class="scenes">${sc.map((s) => `<button class="btn" data-act="scene" data-e="${esc(s.eid || '')}" ${s.eid ? '' : 'title="Brak sceny - ustaw w Admin › Ustawienia"'}>${ic(s.icon)}${s.label}</button>`).join('')}</div></section>
-    <main class="grid">${cardHeat()}${cardSchool()}${cardWasher()}${cardGarage()}${cardLights()}${cardCamera()}</main></div>`;
-}
-
-// ------------------------------------------------------------------ Noc (Jasny)
-function nightA() {
-  const X = index(); const g = garage(); const w = washer(); const on = lightsOn(); const sc = school(); const t = calTomorrow(); const d = new Date();
-  const chk = [];
-  if (g) chk.push(g.open ? ['warn', '!', 'Brama garażowa otwarta', 'zamknij przed snem'] : ['', '✓', 'Brama garażowa zamknięta', 'zmiana ' + rel(g.last)]);
-  if (w && w.running) chk.push(['warn', '!', 'Pralka jeszcze pierze', w.left !== null ? 'koniec ' + hhmm(w.fin) : '']);
-  chk.push(on.length ? ['', String(on.length), on.length === 1 ? 'Świeci się 1 światło' : 'Świecą się ' + on.length + ' światła', on.slice(0, 3).map((e) => fname(e)).join(', ')] : ['', '✓', 'Wszystko zgaszone', '']);
-  const kid = sc.kids.find((k) => k.day && k.day.count);
-  if (kid) chk.push(['', '›', 'Jutro do szkoły', sc.kids.map((k) => k.day && k.day.count ? k.name + ' ' + k.day.start : '').filter(Boolean).join(' · ')]);
-  else if (t.length) chk.push(['', '›', 'Jutro: ' + t[0].summary, t[0].allDay ? 'cały dzień' : hhmm(new Date(t[0].start))]);
-  const night = scenes()[2];
-  return `<div class="nightv">
-    <div class="cols"><section><div class="eyebrow">${DAYS[d.getDay()]} · ${d.getDate()} ${MONTHS[d.getMonth()]}</div>
-      <div class="clockbig" data-clock>${hhmm(d)}</div>
-      <div style="display:flex;gap:28px;flex-wrap:wrap;margin-top:18px;font-size:18px;color:var(--ink2)"><span>W domu ${f1(X.avg)}°</span><span>Na dworze ${f1(outside())}°${weather() ? ', ' + esc(weather().cond) : ''}</span></div></section>
-    <section aria-label="Przed snem"><div class="eyebrow" style="margin-bottom:12px">Przed snem</div>
-      ${chk.map(([c, m, a, b]) => `<div class="chk ${c}"><span class="m">${esc(m)}</span><div style="display:flex;flex-direction:column;gap:2px"><b style="font-size:16px">${esc(a)}</b><span class="sub">${esc(b)}</span></div></div>`).join('')}</section></div>
-    <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
-      <button class="btn dark" style="min-height:64px;font-size:18px;padding:0 28px" data-act="scene" data-e="${esc(night.eid || '')}">${ic('moon', 22)}Dobranoc</button>
-      ${g && g.open ? '<button class="btn" style="min-height:64px" data-act="garage">Zamknij bramę</button>' : ''}
-      <button class="btn" style="min-height:64px" data-act="view" data-v="cams">${ic('cam')}Kamery</button>
-      <button class="btn" style="margin-left:auto;min-height:64px;background:transparent;border-color:transparent;color:var(--mute)" data-act="wake">Pokaż pełny panel</button>
-    </div></div>`;
-}
-
-// ------------------------------------------------------------------ Start (Kineskop)
-function lensSvg(avg, target, floors, size) {
-  const C = 240; const ang = (t) => (135 + (t - 18) / 6 * 270) * Math.PI / 180;
-  const P = (t, r) => { const tt = Math.max(18, Math.min(24, t)); return [C + r * Math.cos(ang(tt)), C + r * Math.sin(ang(tt))]; };
-  const r1 = (n) => n.toFixed(1);
-  let ticks = '';
-  for (let i = 0; i <= 24; i++) { const t = 18 + i * 0.25; const M = i % 4 === 0; const a = P(t, 200); const b = P(t, M ? 182 : 192); ticks += `<line x1="${r1(a[0])}" y1="${r1(a[1])}" x2="${r1(b[0])}" y2="${r1(b[1])}" stroke="${M ? '#8CFFB4' : '#1E7A47'}" stroke-width="1.5"/>`; }
-  let labels = '';
-  [18, 19, 20, 21, 22, 23, 24].forEach((t) => { const p = P(t, 214); labels += `<text x="${r1(p[0])}" y="${r1(p[1])}" text-anchor="middle" dominant-baseline="middle" font-size="20" fill="#4FD487" font-family="VT323, monospace">${t}</text>`; });
-  let arc = '';
-  if (Number.isFinite(avg)) { const a0 = P(18, 168); const a1 = P(avg, 168); const large = (Math.max(18, Math.min(24, avg)) - 18) / 6 * 270 > 180 ? 1 : 0; arc = `<path d="M${r1(a0[0])} ${r1(a0[1])} A168 168 0 ${large} 1 ${r1(a1[0])} ${r1(a1[1])}" fill="none" stroke="#8CFFB4" stroke-width="3"/>`; }
-  let fl = '';
-  floors.filter((f) => Number.isFinite(f.temp)).forEach((f) => { const c = P(f.temp, 176); const l = P(f.temp, 156); const lab = (f.name.match(/[IVX]+$/) || [f.name.slice(0, 1)])[0]; fl += `<rect x="${r1(c[0] - 3.5)}" y="${r1(c[1] - 3.5)}" width="7" height="7" fill="#8CFFB4"/><text x="${r1(l[0])}" y="${r1(l[1])}" text-anchor="middle" dominant-baseline="middle" font-size="18" fill="#8CFFB4" font-family="VT323, monospace">${esc(lab)}</text>`; });
-  let tg = '';
-  if (target && Number.isFinite(target.val)) { const g1 = P(target.val, 176); const g2 = P(target.val, 208); tg = `<line class="bl" x1="${r1(g1[0])}" y1="${r1(g1[1])}" x2="${r1(g2[0])}" y2="${r1(g2[1])}" stroke="#FFB347" stroke-width="4"/>`; }
-  const delay = -((Date.now() % 5000) / 1000);
-  return `<svg role="img" aria-label="Średnia temperatura ${f1(avg)} stopnia" viewBox="0 0 480 480" style="max-width:${size}px">
-    <circle cx="240" cy="240" r="226" fill="none" stroke="#0F3D26"/><circle cx="240" cy="240" r="200" fill="none" stroke="#1E7A47"/>
-    <circle cx="240" cy="240" r="150" fill="#031008" stroke="#1E7A47"/><circle cx="240" cy="240" r="100" fill="none" stroke="#0F3D26" stroke-dasharray="2 6"/>
-    <path d="M40 240H440M240 40V440" stroke="#0F3D26"/>
-    <g class="sw" style="animation-delay:${delay}s"><path d="M240 240 L240 40 A200 200 0 0 0 140 66.8 Z" fill="#5CFF9A" opacity=".07"/><path d="M240 240 L240 40" stroke="#5CFF9A" stroke-width="1.5" opacity=".8"/></g>
-    ${ticks}${labels}${arc}${fl}${tg}
-    <text x="240" y="238" text-anchor="middle" font-size="120" fill="#8CFFB4" font-family="VT323, monospace">${f1(avg)}</text>
-    <text x="240" y="282" text-anchor="middle" font-size="22" letter-spacing="4" fill="#4FD487" font-family="VT323, monospace">ŚREDNIO °C</text>
-    ${target ? `<text x="240" y="312" text-anchor="middle" font-size="22" letter-spacing="3" fill="#FFB347" font-family="VT323, monospace">CEL ${f1(target.val)}°</text>` : ''}
-  </svg>`;
-}
-function waveD(amp) {
-  let d = ''; const a = Math.max(0.25, Math.min(1.6, amp));
-  for (let x = 0; x <= 1200; x += 6) { const k = 2 * Math.PI * x / 600; const y = 29 + a * (12 * Math.sin(4 * k) + 6 * Math.sin(13 * k) + 3 * Math.sin(29 * k)); d += (x ? 'L' : 'M') + x + ' ' + y.toFixed(1); }
-  return d;
-}
-function headerB() {
-  const admin = S.view.startsWith('a_');
-  const T = admin
-    ? [['a_heat', 'CIEPŁO'], ['a_energy', 'ENERGIA'], ['a_lights', 'POKOJE'], ['a_system', 'SYSTEM'], ['a_settings', 'USTAW.']]
-    : [['start', 'START'], ['rooms', 'POKOJE'], ['cams', 'KAMERY']];
-  const d = new Date();
-  return `<header class="k-top"><span class="vt">DOM/${admin ? 'ADMIN' : 'BAJKOWE'}<span class="bl">▌</span></span>
-    <nav class="k-tabs" aria-label="Widoki">${T.map(([v, l]) => `<button data-act="view" data-v="${v}" class="${S.view === v ? 'on' : ''}">${l}</button>`).join('')}</nav>
-    <div class="right" style="font-family:var(--fontd);font-size:24px;letter-spacing:.08em"><span class="kdate" style="color:var(--mute)">${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}</span><span data-clock data-sec>${hhmm(d)}:${pad(d.getSeconds())}</span>
-      <button class="kbtn" data-act="theme" title="Motyw">[A/B]</button>
-      ${S.me.admin ? `<button class="kbtn" data-act="view" data-v="${admin ? 'start' : 'a_heat'}">${admin ? '[RODZINA]' : '[ADMIN]'}</button>` : ''}</div></header>`;
-}
-function startB() {
-  const X = index(); const t = heatTarget(); const w = washer(); const g = garage(); const on = lightsOn(); const sc = school(); const wt = weather();
-  const camE = X.roles.camera; const armed = S.armed && S.armed.k === 'garage' && S.armed.until > Date.now();
-  const pw = num(X.roles.power); const hp = num(X.roles.hp_power);
-  const pwKW = Number.isFinite(pw) ? (unit(X.roles.power) === 'W' ? pw / 1000 : pw) : (Number.isFinite(hp) ? (unit(X.roles.hp_power) === 'W' ? hp / 1000 : hp) : NaN);
-  const pwLabel = Number.isFinite(pw) ? 'DOM' : 'POMPA';
-  const rows = [];
-  if (sc.kids.length) rows.push(['SZKOŁA', sc.kids.map((k) => `<span>${esc(k.name)} ${k.day && k.day.count ? (k.isToday ? 'do ' + esc(k.day.end) : 'jutro ' + esc(k.day.start)) : 'wolne'}${k.exams.length ? ' · ' + esc(k.exams[0].title || k.exams[0].kind) : ''}</span>`).join(''), Number.isFinite(sc.unread) && sc.unread > 0 ? `<span style="font-size:12px;color:var(--acc)">${sc.unread} WIAD.<span class="bl">▌</span></span>` : '']);
-  else { const ev = calToday(); rows.push(['KALENDARZ', ev.length ? ev.slice(0, 2).map((e) => `<span>${e.allDay ? '' : hhmm(new Date(e.start)) + ' '}${esc(e.summary)}</span>`).join('') : '<span>dziś pusto</span>', '']); }
-  if (w) rows.push(['PRALKA', `<span>${esc(w.state)}${w.fin && w.left !== null ? ' · ' + hhmm(w.fin) : ''}</span>${Number.isFinite(w.prog) && w.running ? `<span style="font-family:var(--fontd);font-size:18px;color:#5CFF9A">${'█'.repeat(Math.round(w.prog / 5))}${'░'.repeat(20 - Math.round(w.prog / 5))}</span>` : ''}`, `<span class="vt">${w.left !== null ? w.left + ' MIN' : '–'}</span>`]);
-  if (g) rows.push(['BRAMA', `<span>${esc(g.label.toUpperCase())}</span><small>zmiana ${esc(rel(g.last))}</small>`, `<button class="kbtn acc" data-act="garage">${armed ? '[POTWIERDŹ]' : (g.open ? '[ZAMKNIJ]' : '[OTWÓRZ]')}</button>`]);
-  rows.push(['ŚWIATŁA', `<span>${on.length ? esc(on.slice(0, 3).map((e) => shortName(e, (X.areas[X.areaOf(e)] || {}).name)).join(', ')) : 'wszystko zgaszone'}</span>`, `<button class="kbtn" data-act="alloff" ${on.length ? '' : 'disabled'}>[ZGAŚ]</button>`]);
-  if (camE) rows.push(['KAMERA', `<span>${esc(fname(camE))} <span class="bl" style="color:#FF6B6B">● REC</span></span>`, '<button class="kbtn" data-act="view" data-v="cams">[PODGLĄD]</button>']);
-  if (wt) rows.push(['POGODA', `<span>${esc(wt.cond)}</span><small>${esc(zoneText(true))}</small>`, `<span class="vt">${f1(outside(), 0)}°</span>`]);
-  const ticker = [zoneText(true).toUpperCase(), g ? 'BRAMA ' + g.label.toUpperCase() : '', X.coldest ? 'NAJZIMNIEJ ' + X.coldest.name.toUpperCase() + ' ' + f1(X.coldest.temp) + '°' : '',
-    X.roles.hp_pressure && ok(X.roles.hp_pressure) ? 'CIŚNIENIE ' + f1(num(X.roles.hp_pressure)) + ' BAR' : '', X.roles.hp_dhw && ok(X.roles.hp_dhw) ? 'CWU ' + f1(num(X.roles.hp_dhw), 0) + '°' : '',
-    w && w.running && w.fin ? 'PRALKA KOŃCZY ' + hhmm(w.fin) : ''].filter(Boolean).join(' ··· ');
-  const md = -((Date.now() % 30000) / 1000); const od = -((Date.now() % 2400) / 1000);
-  return `<div class="wrap">${headerB()}
-    <main class="k-main">
-      <section class="k-lens" aria-label="Ciepło w domu"><span class="k-lab" style="align-self:flex-start">01 · CIEPŁO · ${esc((X.roles.heat_mode && sv(X.roles.heat_mode)) || 'SKAN').toUpperCase()}</span>
-        ${lensSvg(X.avg, t, X.floorTemp, 440)}
-        ${t ? `<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:center"><button class="kbtn" style="width:72px;min-height:48px;font-size:28px!important" data-act="target" data-d="-0.5" aria-label="Chłodniej">[−]</button>
-          <span class="k-lab" style="letter-spacing:.14em">${X.coldest ? 'NAJZIMNIEJ ' + esc(X.coldest.name.toUpperCase()) : 'CEL TEMPERATURY'}</span>
-          <button class="kbtn" style="width:72px;min-height:48px;font-size:28px!important" data-act="target" data-d="0.5" aria-label="Cieplej">[+]</button></div>` : ''}
-      </section>
-      <section class="k-idx" aria-label="Indeks domu">
-        <h1 class="k-h1 gl">&gt; <span class="tw">DZIEN DOBRY, RODZINO</span><span class="bl">_</span></h1>
-        <div style="display:flex;justify-content:space-between;padding-bottom:8px;border-bottom:1px solid var(--line)" class="k-lab"><span>INDEKS</span><span>${S.connected && S.loaded ? 'STAN: SPRAWNY' : 'STAN: BRAK ŁĄCZA'}</span></div>
-        <div>${rows.map((r, i) => `<div class="k-row rv" style="animation-delay:${1.6 + i * 0.2}s"><span class="n">${pad(i + 2)}</span><span class="k-lab" style="letter-spacing:.2em">${r[0]}</span><span class="v">${r[1]}</span>${r[2] || '<span></span>'}</div>`).join('')}</div>
-        <div class="rv" style="animation-delay:${1.6 + rows.length * 0.2}s;display:flex;flex-direction:column;gap:4px;margin-top:auto">
-          <div style="display:flex;justify-content:space-between" class="k-lab"><span>${pad(rows.length + 2)} · POBÓR MOCY · ${pwLabel}</span><span style="color:var(--ink)">${Number.isFinite(pwKW) ? f1(pwKW, 2) + ' KW · ' : ''}${g12w() ? 'TANIA STREFA' : 'DROGA STREFA'}</span></div>
-          <div class="k-osc"><svg aria-hidden="true" viewBox="0 0 600 58" preserveAspectRatio="none"><g class="osc" style="animation-delay:${od}s"><path d="${waveD(Number.isFinite(pwKW) ? 0.35 + pwKW / 3 : 0.8)}" fill="none" stroke="#8CFFB4" stroke-width="1.6"/></g></svg></div>
-        </div>
-      </section>
-    </main>
-    <footer class="k-foot"><div style="display:flex;gap:8px;flex-wrap:wrap">${scenes().map((s) => `<button class="kbtn" data-act="scene" data-e="${esc(s.eid || '')}">${s.fk} ${s.label.toUpperCase()}</button>`).join('')}</div>
-      <div class="k-mq"><span class="mq" style="animation-delay:${md}s">${esc(ticker)} ··· ${esc(ticker)} ··· </span></div></footer>
-  </div>`;
+function hero(compact) {
+  const model = houseModel(); const g = garage();
+  const H = houseSvg(model, g);
+  // etykiety jak na ekranie Tesli: cienka linia + podpis
+  const lab = [];
+  model.forEach((f, i) => {
+    const ground = i === H.n - 1;
+    const cy = ground ? H.GY - H.gh / 2 - 14 : H.GY - H.gh - H.fh * (H.n - 1 - i) + H.fh / 2;
+    const t = Number.isFinite(f.t) ? f1(f.t) + '°' : '';
+    lab.push({ y: cy, ax: H.X1 - 4, ex: 596, side: 'r', act: `floor:${f.id || ''}`, a: f.name, b: (f.on ? f.on + ' ' + plural(f.on, 'światło', 'światła', 'świateł') : 'wyłączone') + (t ? ' · ' + t : ''), on: f.on > 0 });
+  });
+  if (g) lab.push({ y: H.GY - 52, ax: H.X0 + 22, ex: 44, side: 'l', act: 'gate', a: 'Brama', b: g.label, on: g.open, warn: g.open });
+  const lines = lab.map((l) => `<path d="M${l.ax} ${l.y} L${l.ex} ${l.y}" class="lead"/><circle cx="${l.ax}" cy="${l.y}" r="3" class="dot ${l.on ? 'on' : ''}"/>`).join('');
+  const svg = H.svg.replace('</svg>', `<g class="leads">${lines}</g></svg>`);
+  const yp = (y) => ((y - H.vy) / H.vh * 100).toFixed(2);
+  const btns = compact ? '' : lab.map((l) => `<button class="hs ${l.side} ${l.on ? 'on' : ''} ${l.warn ? 'warn' : ''}" style="top:${yp(l.y)}%" data-act="${esc(l.act)}"><span>${esc(l.a)}</span><b>${esc(l.b)}</b></button>`).join('');
+  const row = compact ? `<div class="floors-row">${model.map((f) => `<button class="fchip ${f.on ? 'on' : ''}" data-act="floor:${esc(f.id || '')}"><span>${esc(f.name)}</span><b>${ic('bulb', 13)}${f.on}${Number.isFinite(f.t) ? ' · ' + f1(f.t) + '°' : ''}</b></button>`).join('')}</div>` : '';
+  return `<div class="house-wrap ${compact ? 'compact' : ''} ${g && g.moving ? 'moving' : ''}" style="aspect-ratio:560/${H.vh}">${svg}${btns}</div>${row}`;
 }
 
-// ------------------------------------------------------------------ Pokoje
-function roomsView() {
-  const X = index();
-  if (!X.floors.find((f) => f.id === S.floor)) S.floor = X.floors[0] ? X.floors[0].id : null;
-  const rooms = X.floors.length > 1 ? X.rooms.filter((r) => r.floor === S.floor) : X.rooms;
-  const seg = X.floors.length > 1 ? `<div class="seg" role="group" aria-label="Piętro" style="max-width:520px">${X.floors.map((f) => `<button data-act="floor" data-f="${esc(f.id)}" class="${f.id === S.floor ? 'on' : ''}" aria-pressed="${f.id === S.floor}">${esc(f.name)}</button>`).join('')}</div>` : '';
-  const cards = rooms.map((r) => `<article class="card room">
-    <div class="ch"><h2>${esc(r.name)}</h2>${Number.isFinite(r.temp) ? `<span class="mid" style="font-size:28px">${f1(r.temp)}°</span>` : ''}</div>
-    ${r.motion.length ? `<span class="motion ${r.motionNow ? 'now' : ''}"><span class="dot"></span>${r.motionNow ? 'ruch teraz' : 'ruch ' + esc(rel(r.motionLast))}</span>` : ''}
-    ${Number.isFinite(r.hum) ? `<span class="sub">wilgotność ${f1(r.hum, 0)}%</span>` : ''}
-    <div class="lights">${r.lights.map((e) => `<button class="tg ${sv(e) === 'on' ? 'on' : ''}" data-act="toggle" data-e="${esc(e)}" aria-pressed="${sv(e) === 'on'}" ${ok(e) ? '' : 'disabled'}><span>${esc(shortName(e, r.name))}${ok(e) ? '' : ' <span class="sub">(niedostępne)</span>'}</span><span class="sw2"><i></i></span></button>`).join('')}</div>
-  </article>`).join('');
-  return `<div class="wrap">${S.theme === 'b' ? headerB() : headerA()}
-    <section class="hero"><div><div class="eyebrow">Obszary i piętra z Home Assistant</div><h1>Pokoje</h1></div>${seg}</section>
-    <div class="rooms">${cards || '<p class="empty">Na tym piętrze nie ma pokoi z czujnikami ani światłami. Przypisz urządzenia do obszarów w HA.</p>'}</div></div>`;
+// ==== src/30-parts.js
+// ------------------------------------------------------------------ części wspólne widoków
+function chip(icon, text, act, tone) {
+  return `<button class="chip ${tone || ''}" ${act ? `data-act="${esc(act)}"` : 'disabled'}>${ic(icon, 16)}<span>${esc(text)}</span></button>`;
 }
-
-// ------------------------------------------------------------------ Kamery
-function camsView() {
-  const X = index();
-  return `<div class="wrap">${S.theme === 'b' ? headerB() : headerA()}
-    <section class="hero"><div><div class="eyebrow">odświeżane co 3 s</div><h1>Kamery</h1></div></section>
-    <div class="rooms" style="grid-template-columns:repeat(auto-fill,minmax(340px,1fr))">${X.cameras.map((e) => `<article class="card"><div class="ch"><h2>${esc(fname(e))}</h2><span class="pill">${esc(sv(e))}</span></div>
-      <div class="cam"><img data-cam="${esc(e)}" alt="Podgląd: ${esc(fname(e))}" src="${camSrc(e)}"><span class="lbl"><span class="dot"></span>NA ŻYWO</span></div></article>`).join('') || '<p class="empty">Brak kamer w HA.</p>'}</div></div>`;
+function statusChips() {
+  const X = index(); const h = houseTemp(); const g = garage(); const w = washer(); const on = lightsOn().length;
+  const out = [];
+  out.push(chip('therm', Number.isFinite(h.t) ? f1(h.t) + '° w domu' : 'Temperatura', 'go:climate'));
+  out.push(chip('bulb', on ? on + ' ' + plural(on, 'światło', 'światła', 'świateł') : 'Światła wył.', 'go:lights', on ? 'warm' : ''));
+  if (g) out.push(chip('garage', 'Brama ' + g.label.toLowerCase(), 'gate', g.open ? 'warn' : ''));
+  if (w && (w.running || w.done)) out.push(chip('wash', w.running ? 'Pralka' + (w.left !== null ? ' · ' + dur(w.left) : '') : 'Pranie gotowe', 'washer', w.done ? 'ok' : ''));
+  const sc = X.kids.length ? school() : null;
+  const ex = sc ? sc.kids.reduce((n, k) => n + k.exams.filter((x) => x.days_left <= 1).length, 0) : 0;
+  if (ex) out.push(chip('school', ex + ' ' + plural(ex, 'sprawdzian', 'sprawdziany', 'sprawdzianów') + ' wkrótce', 'go:school'));
+  if (sc && sc.unread > 0) out.push(chip('bell', sc.unread + ' ' + plural(sc.unread, 'wiadomość', 'wiadomości', 'wiadomości') + ' ze szkoły', 'go:school'));
+  return `<div class="chips" role="list">${out.join('')}</div>`;
 }
-
-// ------------------------------------------------------------------ Admin: Ciepło
-function chartLines(series, opts) {
-  const W = 700; const H = 240; const x0 = 44; const x1 = 600; const y0 = 20; const y1 = 210;
-  const all = series.flatMap((s) => s.pts.map((p) => p[1])).concat(opts.extraY || []).filter(Number.isFinite);
-  if (!all.length) return '<p class="empty">Brak historii do wykresu.</p>';
-  let lo = Math.floor(Math.min(...all) - 0.3); let hi = Math.ceil(Math.max(...all) + 0.3); if (hi - lo < 2) hi = lo + 2;
-  const t0 = opts.t0; const t1 = opts.t1;
+function camEvLabel(c) {
+  const ev = (S.events || []).find((e) => 'camera.' + e.camera === c || e.camera === c);
+  return ev ? OBJ[ev.label] ? OBJ[ev.label] + ' · ' + rel(ev.start * 1000) : rel(ev.start * 1000) : '';
+}
+const OBJ = { person: 'osoba', car: 'samochód', dog: 'pies', cat: 'kot', bicycle: 'rower', motorcycle: 'motocykl', bus: 'autobus', truck: 'ciężarówka', package: 'paczka' };
+function camTile(c, big) {
+  const X = index(); const det = (X.camObj[c] || []).filter((e) => sv(e) === 'on');
+  const lbl = camEvLabel(c);
+  return `<button class="cam-tile ${big ? 'big' : ''} ${det.length ? 'det' : ''}" data-act="cam" data-e="${esc(c)}" data-key="cam-${esc(c)}" aria-label="${esc(camName(c))} - otwórz na pełnym ekranie">
+    <img data-keep data-camimg="${esc(c)}" alt="" ${CAMCACHE[c] ? `src="${CAMCACHE[c]}"` : ''}>
+    <span class="cam-top">${det.length ? `<span class="cam-det">${esc(det.map((e) => OBJ[e.match(/_(person|car|dog|cat|bicycle|motorcycle)_occupancy$/)[1]]).join(', '))}</span>` : ''}</span>
+    <span class="cam-bot"><span class="live-dot" aria-hidden="true"></span><b>${esc(camName(c))}</b>${lbl ? `<span>${esc(lbl)}</span>` : ''}</span>
+    <span class="cam-exp">${ic('expand', 18)}</span>
+  </button>`;
+}
+function camName(c) {
+  const n = fname(c).replace(/^kamera[_\s]*/i, '').replace(/_/g, ' ');
+  if (!n || /^\d+$/.test(n)) return c.split('.')[1].replace(/_/g, ' ').replace(/^./, (x) => x.toUpperCase());
+  return n.charAt(0).toUpperCase() + n.slice(1);
+}
+function lightTile(e, area, showArea) {
+  const on = sv(e) === 'on'; const av = ok(e); const b = brightness(e); const caps = lightCaps(e);
+  let state = !av ? 'niedostępne' : on ? (caps.dim ? 'Wł. · ' + b + '%' : 'Włączone') : 'Wyłączone';
+  if (showArea && area && av) state = area + (on && caps.dim ? ' · ' + b + '%' : '');
+  return `<button class="tile ${on ? 'on' : ''}" data-act="toggle" data-hold="light" data-e="${esc(e)}" ${av ? '' : 'disabled'} aria-pressed="${on}" style="--b:${on ? b : 0}%" data-key="t-${esc(e)}">
+    <span class="ti">${ic(lightIcon(e), 22)}</span><span class="tn">${esc(shortName(e, area))}</span><span class="ts">${esc(state)}</span>${caps.dim ? '<i class="tbar"></i>' : ''}
+    ${caps.dim || caps.ct ? `<span class="tmore" data-act="sheet:light:${esc(e)}" aria-label="Szczegóły">${ic('dots', 18)}</span>` : ''}
+  </button>`;
+}
+function sw(on, act, label, dis) {
+  return `<button class="sw ${on ? 'on' : ''}" data-act="${esc(act)}" role="switch" aria-checked="${!!on}" aria-label="${esc(label || '')}" ${dis ? 'disabled' : ''}><i></i></button>`;
+}
+function seg(items, cur, actPrefix, label) {
+  return `<div class="seg" role="group" aria-label="${esc(label || '')}">${items.map(([v, t]) => `<button class="${String(v) === String(cur) ? 'on' : ''}" data-act="${esc(actPrefix + v)}" aria-pressed="${String(v) === String(cur)}">${esc(t)}</button>`).join('')}</div>`;
+}
+function ring(p, size = 64, stroke = 6) {
+  const r = (size - stroke) / 2; const c = 2 * Math.PI * r; const v = clamp(p || 0, 0, 100);
+  return `<svg class="ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" class="r-bg" stroke-width="${stroke}" fill="none"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" class="r-fg" stroke-width="${stroke}" fill="none" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - v / 100)).toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})" stroke-linecap="round"/></svg>`;
+}
+// wykres liniowy z najazdem (jedna oś)
+const CHARTS = {};
+let chartN = 0;
+function lineChart(series, o) {
+  const W = 720; const H = o.h || 220; const x0 = (o.unit || '').length > 1 ? 58 : 40; const x1 = W - 12; const y0 = 14; const y1 = H - 26;
+  const all = series.flatMap((s) => s.pts.map((p) => p[1])).concat(o.extraY || []).filter(Number.isFinite);
+  if (!all.length) return `<p class="empty">${esc(o.empty || 'Brak historii do wykresu.')}</p>`;
+  let lo = Math.floor(Math.min(...all) - (o.pad ?? 0.4)); let hi = Math.ceil(Math.max(...all) + (o.pad ?? 0.4)); if (hi - lo < (o.minSpan || 2)) hi = lo + (o.minSpan || 2);
+  if (o.zero) lo = 0;
+  const t0 = o.t0; const t1 = o.t1;
   const X = (t) => x0 + (t - t0) / (t1 - t0) * (x1 - x0); const Y = (v) => y1 - (v - lo) / (hi - lo) * (y1 - y0);
+  const step = Math.max(1, Math.round((hi - lo) / 4 / (o.unitStep || 1)) * (o.unitStep || 1));
   let g = '';
-  for (let v = lo; v <= hi; v += Math.max(1, Math.round((hi - lo) / 4))) g += `<path d="M${x0} ${Y(v).toFixed(1)}H${x1}" stroke="var(--line2)"/><text x="${x0 - 8}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="var(--mute)">${f1(v, opts.dec ?? 0)}${opts.unit || ''}</text>`;
-  const bands = (opts.bands || []).map(([a, b]) => `<rect x="${X(a).toFixed(1)}" y="${y0}" width="${(X(b) - X(a)).toFixed(1)}" height="${y1 - y0}" fill="var(--info-soft)"/>`).join('');
-  const ref = Number.isFinite(opts.ref) ? `<path d="M${x0} ${Y(opts.ref).toFixed(1)}H${x1}" stroke="var(--ink)" stroke-width="1.2" stroke-dasharray="5 5"/>` : '';
-  const lines = series.map((s) => s.pts.length ? `<polyline points="${s.pts.map((p) => X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join(' ')}" fill="none" stroke="${s.color}" stroke-width="${s.w || 2}" ${s.dash ? `stroke-dasharray="${s.dash}"` : ''} stroke-linejoin="round"/>` : '').join('');
-  const lab = series.map((s) => { const l = s.pts[s.pts.length - 1]; return l ? `<text x="${x1 + 8}" y="${(Y(l[1]) + 4).toFixed(1)}" font-size="11" font-weight="600" fill="var(--ink2)">${esc(s.name)}</text>` : ''; }).join('');
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((p) => { const t = t0 + p * (t1 - t0); return `<text x="${X(t).toFixed(1)}" y="232" text-anchor="${p === 0 ? 'start' : p === 1 ? 'end' : 'middle'}" font-size="11" fill="var(--mute)">${p === 1 ? 'teraz' : hhmm(new Date(t))}</text>`; }).join('');
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.label || 'wykres')}">${bands}${g}${ref}${lines}${lab}${ticks}</svg>`;
+  for (let v = lo; v <= hi + 1e-9; v += step) g += `<path d="M${x0} ${Y(v).toFixed(1)}H${x1}" class="gl"/><text x="${x0 - 8}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end" class="ax">${f1(v, o.axisDec ?? 0)}${o.unit || ''}</text>`;
+  const bands = (o.bands || []).map(([a, b]) => `<rect x="${X(a).toFixed(1)}" y="${y0}" width="${Math.max(0, X(b) - X(a)).toFixed(1)}" height="${y1 - y0}" class="band"/>`).join('');
+  const ref = Number.isFinite(o.ref) ? `<path d="M${x0} ${Y(o.ref).toFixed(1)}H${x1}" class="refl"/><text x="${x1}" y="${(Y(o.ref) - 6).toFixed(1)}" text-anchor="end" class="ax strong">${esc(o.refLabel || '')}</text>` : '';
+  const lines = series.map((s) => (s.pts.length ? `<path d="${s.pts.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join('')}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` : '')).join('');
+  const area = o.area && series[0] && series[0].pts.length ? `<path d="M${X(series[0].pts[0][0]).toFixed(1)} ${y1}${series[0].pts.map((p) => 'L' + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join('')}L${X(series[0].pts[series[0].pts.length - 1][0]).toFixed(1)} ${y1}Z" fill="${series[0].color}" opacity=".10"/>` : '';
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((p) => { const t = t0 + p * (t1 - t0); return `<text x="${X(t).toFixed(1)}" y="${H - 6}" text-anchor="${p === 0 ? 'start' : p === 1 ? 'end' : 'middle'}" class="ax">${p === 1 ? 'teraz' : hhmm(new Date(t))}</text>`; }).join('');
+  const id = 'c' + (++chartN % 50);
+  CHARTS[id] = { series, X, Y, t0, t1, x0, x1, y0, y1, unit: o.unit || '', dec: o.tipDec ?? 1 };
+  return `<svg class="chart" data-chart="${id}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label || 'wykres')}">${bands}${g}${area}${ref}${lines}${ticks}<g class="xh" style="display:none"><path class="xl" d="M0 ${y0}V${y1}"/><g class="xd"></g><g class="xt"><rect rx="6" height="${16 + series.length * 16}" width="120"/><text class="xtt" x="10" y="16"></text></g></g></svg>`;
+}
+function chartHover(svg, ev) {
+  const c = CHARTS[svg.dataset.chart]; if (!c) return;
+  const r = svg.getBoundingClientRect(); const vb = svg.viewBox.baseVal;
+  const x = (ev.clientX - r.left) / r.width * vb.width;
+  const g = svg.querySelector('.xh');
+  if (x < c.x0 || x > c.x1) { g.style.display = 'none'; return; }
+  const t = c.t0 + (x - c.x0) / (c.x1 - c.x0) * (c.t1 - c.t0);
+  g.style.display = '';
+  g.querySelector('.xl').setAttribute('transform', `translate(${x.toFixed(1)} 0)`);
+  let dots = ''; const rows = [];
+  c.series.forEach((s) => {
+    let best = null; for (const p of s.pts) { if (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p; }
+    if (best) { dots += `<circle cx="${c.X(best[0]).toFixed(1)}" cy="${c.Y(best[1]).toFixed(1)}" r="4" fill="${s.color}" stroke="var(--card)" stroke-width="2"/>`; rows.push(s.name + ': ' + f1(best[1], c.dec) + c.unit); }
+  });
+  g.querySelector('.xd').innerHTML = dots;
+  const tt = g.querySelector('.xt'); const txt = tt.querySelector('text');
+  txt.innerHTML = `<tspan x="10" dy="0" class="strong">${hhmm(new Date(t))}</tspan>` + rows.map((l) => `<tspan x="10" dy="16">${esc(l)}</tspan>`).join('');
+  const w = 150; tt.querySelector('rect').setAttribute('width', w);
+  tt.setAttribute('transform', `translate(${(x + 12 + w > c.x1 ? x - 12 - w : x + 12).toFixed(1)} ${c.y0 + 4})`);
+}
+function seriesFrom(hist, eid) {
+  const arr = (hist || []).find((a) => a && a[0] && a[0].entity_id === eid) || [];
+  return arr.map((p) => [new Date(p.last_changed || p.lu * 1000).getTime(), parseFloat(p.state ?? p.s)]).filter((p) => Number.isFinite(p[1]));
 }
 function cheapBands(t0, t1) {
   const out = []; let s = null; const d = new Date(t0);
@@ -596,63 +755,301 @@ function cheapBands(t0, t1) {
   if (s !== null) out.push([s, t1]);
   return out;
 }
-function seriesFrom(hist, eid) {
-  const arr = (hist || []).find((a) => a && a[0] && a[0].entity_id === eid) || [];
-  return arr.map((p) => [new Date(p.last_changed || p.lu * 1000).getTime(), parseFloat(p.state)]).filter((p) => Number.isFinite(p[1]));
+function resample(pts, t0, t1, stepMin) {
+  const out = []; let i = 0; let v = pts.length ? pts[0][1] : NaN;
+  for (let t = t0; t <= t1; t += stepMin * 60000) { while (i < pts.length && pts[i][0] <= t) { v = pts[i][1]; i++; } if (Number.isFinite(v)) out.push([t, v]); }
+  return out;
 }
-function adminHeat() {
-  const X = index(); const R = X.roles; const t = heatTarget();
-  const t1 = Date.now(); const t0 = t1 - 24 * 3600 * 1000;
-  const floorSensors = X.floors.map((f) => ({ f, ents: X.rooms.filter((r) => (f.id ? r.floor === f.id : true) && r.comfort).flatMap((r) => r.temps) }));
-  const ents = [...new Set(floorSensors.flatMap((x) => x.ents))];
-  const hist = S.hist.heat; if (!hist) loadHistory('heat', ents, 24);
-  const colors = ['#4A5BD0', '#E8590C', '#0E9384', '#8A5A00'];
-  const series = hist ? floorSensors.map((x, i) => {
-    const per = x.ents.map((e) => seriesFrom(hist, e)).filter((s) => s.length);
-    if (!per.length) return null;
-    const pts = [];
-    for (let tt = t0; tt <= t1; tt += 30 * 60 * 1000) {
-      const vals = per.map((s) => { let v = null; for (const p of s) { if (p[0] <= tt) v = p[1]; else break; } return v ?? s[0][1]; });
-      pts.push([tt, vals.reduce((a, b) => a + b, 0) / vals.length]);
-    }
-    return { name: x.f.name, pts, color: colors[i % colors.length] };
-  }).filter(Boolean) : [];
-  if (series.length && X.coldest) { const cf = X.floors.find((f) => f.id === X.coldest.floor); series.forEach((s) => { if (cf && s.name === cf.name) s.w = 3; }); }
-  if (S.theme === 'b') series.forEach((s, i) => { s.color = s.w === 3 ? '#8CFFB4' : (i % 2 ? '#2FA866' : '#4FD487'); if (s.w !== 3) s.dash = i % 2 ? '2 4' : ''; });
+// tarcza termostatu (270°)
+function dial(t, cur, size) {
+  const S0 = 135; const SW = 270; const R = 120; const C = 150;
+  const val = Number.isFinite(t.val) ? t.val : t.min;
+  const p = (v) => clamp((v - t.min) / (t.max - t.min), 0, 1);
+  const pt = (f, r = R) => { const a = (S0 + SW * f) * Math.PI / 180; return [C + r * Math.cos(a), C + r * Math.sin(a)]; };
+  const arc = (f0, f1_) => { const [ax, ay] = pt(f0); const [bx, by] = pt(f1_); const large = (f1_ - f0) * SW > 180 ? 1 : 0; return `M${ax.toFixed(1)} ${ay.toFixed(1)} A${R} ${R} 0 ${large} 1 ${bx.toFixed(1)} ${by.toFixed(1)}`; };
+  const [kx, ky] = pt(p(val));
+  const curP = Number.isFinite(cur) ? p(cur) : null;
+  const ticks = []; for (let v = Math.ceil(t.min); v <= t.max; v += 1) { const [a1, b1] = pt(p(v), R - 22); const [a2, b2] = pt(p(v), R - (v % 2 ? 27 : 31)); ticks.push(`<path d="M${a1.toFixed(1)} ${b1.toFixed(1)}L${a2.toFixed(1)} ${b2.toFixed(1)}" class="dtick"/>`); }
+  const heating = Number.isFinite(cur) && cur < val - 0.2;
+  return `<div class="dial-wrap" data-live style="--size:${size || 300}px">
+    <svg class="dial ${heating ? 'heating' : ''}" viewBox="0 0 300 300" data-slider="dial" data-min="${t.min}" data-max="${t.max}" data-step="${t.step}" role="slider" aria-label="Cel ogrzewania" aria-valuemin="${t.min}" aria-valuemax="${t.max}" aria-valuenow="${val}" tabindex="0">
+      <defs><linearGradient id="dGrad" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="var(--heat2)"/><stop offset="1" stop-color="var(--heat)"/></linearGradient></defs>
+      <path d="${arc(0, 1)}" class="dtrack"/>
+      <path d="${arc(0, Math.max(0.001, p(val)))}" class="dval"/>
+      ${ticks.join('')}
+      ${curP !== null ? `<circle cx="${pt(curP)[0].toFixed(1)}" cy="${pt(curP)[1].toFixed(1)}" r="5" class="dcur"/>` : ''}
+      <circle cx="${kx.toFixed(1)}" cy="${ky.toFixed(1)}" r="15" class="dknob"/>
+    </svg>
+    <div class="dial-c"><span class="eyebrow">${heating ? 'grzeje do' : 'cel'}</span><b class="dial-v">${f1(val)}°</b><span class="dial-s">${Number.isFinite(cur) ? 'teraz ' + f1(cur) + '°' : ''}</span></div>
+  </div>`;
+}
+function sectionHead(title, right) { return `<div class="sec-h"><h3>${esc(title)}</h3>${right || ''}</div>`; }
+function empty(text, icon) { return `<div class="empty">${icon ? ic(icon, 22) : ''}<span>${esc(text)}</span></div>`; }
+function viewHead(title, sub, right) {
+  return `<header class="vh"><div><h1>${esc(title)}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${right ? `<div class="vh-r">${right}</div>` : ''}</header>`;
+}
+
+// ==== src/40-views.js
+// ------------------------------------------------------------------ układ: tablet (Tesla) i telefon (Apple)
+function greet() { const h = new Date().getHours(); return h < 5 ? 'Dobranoc' : h < 12 ? 'Dzień dobry' : h < 18 ? 'Cześć' : 'Dobry wieczór'; }
+function dateLine(d = new Date()) { return DAYS[d.getDay()] + ', ' + d.getDate() + ' ' + MONTHS[d.getMonth()]; }
+function topBar() {
+  const X = index(); const w = weather(); const out = outside(); const iss = issues();
+  const people = X.persons.map((p) => { const home = sv(p) === 'home'; const n = fname(p); return `<span class="av ${home ? '' : 'away'}" title="${esc(n)}: ${home ? 'w domu' : 'poza domem'}" aria-label="${esc(n)}: ${home ? 'w domu' : 'poza domem'}">${esc(n.slice(0, 1).toUpperCase())}</span>`; }).join('');
+  const d = new Date();
+  return `<header class="top">
+    <div class="tb-l"><b class="tb-time">${hhmm(d)}</b><span>${esc(dateLine(d))}</span></div>
+    <div class="tb-c">${iss.slice(0, 2).map((x) => `<button class="pill ${x.lv}" ${x.act ? `data-act="${esc(x.act)}"` : ''}>${ic(x.icon, 16)}<span>${esc(x.t)}</span></button>`).join('')}</div>
+    <div class="tb-r">${Number.isFinite(out) ? `<span class="tb-w">${ic(w && /sun|clear/.test(w.key || '') ? (isNight() ? 'moon' : 'sun') : 'cloud', 18)}${f1(out, 0)}°${w ? ' · ' + esc(w.cond) : ''}</span>` : ''}<span class="avs">${people}</span>
+      <button class="tb-btn" data-act="go:settings" aria-label="Ustawienia">${ic('gear', 20)}</button></div>
+  </header>`;
+}
+function sideHero() {
+  const h = houseTemp(); const out = outside(); const iss = issues(); const on = lightsOn().length; const g = garage();
+  const status = iss.length ? `<button class="status ${iss[0].lv}" ${iss[0].act ? `data-act="${esc(iss[0].act)}"` : ''}>${ic(iss[0].icon, 16)}<span>${esc(iss[0].t)}</span></button>` : `<span class="status ok">${ic('check', 16)}<span>Wszystko w porządku</span></span>`;
+  const sc = scenes();
+  return `<aside class="side">
+    <div class="side-head">
+      <div class="tbig" aria-label="W domu ${f1(h.t)} stopni">${Number.isFinite(h.t) ? f1(h.t) : '–'}<sup>°</sup></div>
+      <div class="tsub">w domu${Number.isFinite(out) ? ` · ${f1(out, 0)}° na zewnątrz` : ''}</div>
+      ${status}
+    </div>
+    ${hero(false)}
+    <div class="quick">
+      <button class="qb ${on ? 'on' : ''}" data-act="allOff" ${on ? '' : 'disabled'}><span class="qi">${ic('bulb', 24)}</span><span>${on ? 'Wyłącz ' + on : 'Światła wył.'}</span></button>
+      ${g ? `<button class="qb ${g.open ? 'warn' : ''}" data-act="gate"><span class="qi">${ic('garage', 24)}</span><span>Brama</span></button>` : ''}
+      ${sc.slice(0, 2).map(([k, label, icon]) => `<button class="qb" data-act="sheet:${k}"><span class="qi">${ic(icon, 24)}</span><span>${esc(label)}</span></button>`).join('')}
+    </div>
+  </aside>`;
+}
+function dock() {
+  const t = heatTarget();
+  const apps = VIEWS.filter((v) => v[0] !== 'settings' && (!v[3] || S.me.admin));
+  return `<nav class="dock" aria-label="Widoki">
+    <div class="dock-cl">${t ? `<button class="dk-arr" data-act="tgt:-1" aria-label="Obniż cel ogrzewania">${ic('left', 26)}</button>
+      <button class="dk-t" data-act="go:climate"><b>${f1(t.val)}°</b><span>ogrzewanie</span></button>
+      <button class="dk-arr" data-act="tgt:1" aria-label="Podnieś cel ogrzewania">${ic('right', 26)}</button>` : ''}</div>
+    <div class="dock-apps">${apps.map(([v, label, icon]) => `<button class="dk ${S.view === v ? 'on' : ''}" data-act="go:${v}" aria-current="${S.view === v ? 'page' : 'false'}">${ic(icon, 26)}<span>${esc(label)}</span>${v === 'cams' && anyDetect() ? '<i class="badge"></i>' : ''}${v === 'school' && school().unread > 0 ? '<i class="badge"></i>' : ''}</button>`).join('')}</div>
+    <div class="dock-r"><button class="dk ${S.view === 'settings' ? 'on' : ''}" data-act="go:settings" aria-label="Ustawienia">${ic('gear', 24)}</button></div>
+  </nav>`;
+}
+function tabBar() {
+  const main = ['home', 'cams', 'lights', 'climate'];
+  const more = !main.includes(S.view);
+  return `<nav class="tabbar" aria-label="Widoki">${main.map((v) => { const x = VIEWS.find((z) => z[0] === v); return `<button class="tab ${S.view === v ? 'on' : ''}" data-act="go:${v}" aria-current="${S.view === v ? 'page' : 'false'}">${ic(x[2], 24)}<span>${x[1]}</span>${v === 'cams' && anyDetect() ? '<i class="badge"></i>' : ''}</button>`; }).join('')}
+    <button class="tab ${more ? 'on' : ''}" data-act="sheet:more">${ic('grid', 24)}<span>${more ? esc((VIEWS.find((z) => z[0] === S.view) || [, 'Więcej'])[1]) : 'Więcej'}</span>${school().unread > 0 ? '<i class="badge"></i>' : ''}</button></nav>`;
+}
+function anyDetect() { const X = index(); return Object.values(X.camObj).some((l) => l.some((e) => sv(e) === 'on')); }
+function layout() {
+  const wide = innerWidth >= 900 && innerHeight >= 560;
+  document.documentElement.classList.toggle('wide', wide);
+  if (!S.loaded) return `<div class="boot"><div class="boot-in">${ic('home', 34)}<b>Dom</b><span>${S.connected ? 'Wczytuję dom…' : 'Łączę z domem…'}</span></div></div>`;
+  const v = viewHtml(wide);
+  if (wide) return `${topBar()}${sideHero()}<main id="main" class="main" data-view="${S.view}">${v}</main>${dock()}`;
+  return `<main id="main" class="main phone" data-view="${S.view}">${v}</main>${tabBar()}`;
+}
+function viewHtml(wide) {
+  switch (S.view) {
+    case 'cams': return viewCams(wide);
+    case 'lights': return viewLights(wide);
+    case 'climate': return viewClimate(wide);
+    case 'energy': return viewEnergy(wide);
+    case 'school': return viewSchool(wide);
+    case 'system': return S.me.admin ? viewSystem(wide) : viewHome(wide);
+    case 'settings': return viewSettings(wide);
+    default: return viewHome(wide);
+  }
+}
+
+// ------------------------------------------------------------------ Dom
+function viewHome(wide) {
+  const X = index(); const cams = X.cameras;
+  const iss = issues();
+  const head = wide ? `<header class="vh"><div><h1>${greet()}${S.me.name ? ', ' + esc(S.me.name.split(' ')[0]) : ''}</h1></div></header>${statusChips()}`
+    : `<header class="lt"><div><span class="eyebrow">${esc(dateLine())} · ${hhmm(new Date())}</span><h1>Dom</h1></div><button class="lt-btn" data-act="go:settings" aria-label="Ustawienia">${ic('gear', 22)}</button></header>
+       ${iss.length ? `<button class="banner ${iss[0].lv}" ${iss[0].act ? `data-act="${esc(iss[0].act)}"` : ''}>${ic(iss[0].icon, 18)}<span>${esc(iss[0].t)}</span>${ic('right', 16)}</button>` : ''}
+       ${statusChips()}
+       <section class="card hero-card"><div class="hc-t"><div><b class="hc-big">${f1(houseTemp().t)}°</b><span>w domu · ${f1(outside(), 0)}° na zewnątrz</span></div></div>${hero(true)}
+       <div class="quick">${quickBtns()}</div></section>`;
+  const camsHtml = cams.length ? `<section class="w-cams ${cams.length === 1 ? 'one' : ''}">${cams.slice(0, wide ? 2 : 3).map((c, i) => camTile(c, !wide && i === 0)).join('')}</section>` : '';
+  return `<div class="view home">${head}
+    ${camsHtml}
+    <div class="widgets">
+      ${wClimate()}${wWasher()}
+      ${wLightsOn()}
+      ${wSchool()}
+      ${wEnergy()}${wCalendar()}
+    </div></div>`;
+}
+function quickBtns() {
+  const on = lightsOn().length; const g = garage();
+  return `<button class="qb ${on ? 'on' : ''}" data-act="allOff" ${on ? '' : 'disabled'}><span class="qi">${ic('bulb', 22)}</span><span>${on ? 'Wyłącz ' + on : 'Wyłączone'}</span></button>
+    ${g ? `<button class="qb ${g.open ? 'warn' : ''}" data-act="gate"><span class="qi">${ic('garage', 22)}</span><span>Brama</span></button>` : ''}
+    ${scenes().slice(0, 2).map(([k, label, icon]) => `<button class="qb" data-act="sheet:${k}"><span class="qi">${ic(icon, 22)}</span><span>${esc(label)}</span></button>`).join('')}`;
+}
+function wClimate() {
+  const t = heatTarget(); const h = houseTemp(); const R = index().roles;
+  const comp = R.hp_compressor ? sv(R.hp_compressor) === 'on' : null;
+  const pw = R.hp_power ? num(R.hp_power) : NaN;
+  const mode = R.heat_mode ? sv(R.heat_mode) : null;
+  return `<section class="card w-climate" data-act="go:climate">
+    <div class="w-h">${ic('therm', 18)}<span>Klimat</span>${comp !== null ? `<span class="tag ${comp ? 'heat' : ''}">${comp ? ic('fan', 14, 'spin') + 'pompa pracuje' : 'pompa stoi'}</span>` : ''}</div>
+    <div class="w-climate-b"><div><b class="big">${f1(h.t)}°</b><span class="sub">${mode ? esc(mode) : 'w domu'}${Number.isFinite(pw) && comp ? ' · ' + f1(unit(R.hp_power) === 'W' ? pw / 1000 : pw) + ' kW' : ''}</span></div>
+    ${t ? `<div class="stepper" data-stop><button data-act="tgt:-1" aria-label="Obniż cel">${ic('minus', 20)}</button><div><span>cel</span><b>${f1(t.val)}°</b></div><button data-act="tgt:1" aria-label="Podnieś cel">${ic('plus', 20)}</button></div>` : ''}</div>
+  </section>`;
+}
+function wWasher() {
+  const w = washer(); if (!w) return '';
+  const p = w.running ? (Number.isFinite(w.prog) ? w.prog : 50) : (w.done ? 100 : 0);
+  return `<section class="card w-wash ${w.running ? 'run' : ''} ${w.done ? 'done' : ''}" data-act="washer">
+    <div class="w-h">${ic('wash', 18)}<span>Pralka</span></div>
+    <div class="w-wash-b">${ring(p, 58, 6)}<div><b>${w.running ? (w.left !== null ? dur(w.left) : 'pierze') : esc(w.label.charAt(0).toUpperCase() + w.label.slice(1))}</b>
+      <span class="sub">${w.running ? (w.fin ? 'koniec o ' + hhmm(w.fin) : esc(w.label)) : w.done ? 'skończyła ' + esc(rel(w.since)) : 'nic się nie pierze'}</span></div></div>
+  </section>`;
+}
+function wLightsOn() {
+  const X = index(); const on = lightsOn();
+  const areaName = (e) => { const a = X.areaOf(e); return a && X.areas[a] ? X.areas[a].name : ''; };
+  return `<section class="card w-lights span2">
+    <div class="w-h">${ic('bulb', 18)}<span>${on.length ? 'Włączone światła' : 'Światła'}</span><button class="link" data-act="go:lights">Wszystkie ${ic('right', 14)}</button></div>
+    ${on.length ? `<div class="tiles mini">${on.slice(0, 8).map((e) => lightTile(e, areaName(e), true)).join('')}</div>` : `<p class="muted">Wszystkie światła są wyłączone.</p>`}
+  </section>`;
+}
+function wSchool() {
+  const sc = school(); if (!sc.kids.length) return '';
+  const rows = sc.kids.map((k) => {
+    const d = k.day;
+    let line = '';
+    if (k.cur) line = `teraz: <b>${esc(k.cur.subject)}</b> do ${esc(k.cur.end)}`;
+    else if (d && d.count) line = `${k.isToday ? 'dziś' : esc(d.label || 'jutro')}: ${d.count} ${plural(d.count, 'lekcja', 'lekcje', 'lekcji')}${d.start ? ', ' + esc(d.start) + '-' + esc(d.end) : ''}`;
+    else line = 'brak lekcji';
+    const ex = k.exams[0];
+    const ch = k.changes[0];
+    return `<div class="kid"><span class="av lg">${esc(k.name.slice(0, 1))}</span><div class="kid-b"><b>${esc(k.name)}</b><span class="sub">${line}</span>
+      ${ex ? `<span class="tag ${ex.days_left <= 1 ? 'warn' : ''}">${ic('alert', 13)}${esc(ex.title || ex.kind)} · ${ex.days_left === 0 ? 'dziś' : ex.days_left === 1 ? 'jutro' : 'za ' + ex.days_left + ' dni'}</span>` : ''}
+      ${ch ? `<span class="tag">${esc(ch.subject)}: ${esc(ch.kind)}</span>` : ''}</div></div>`;
+  }).join('');
+  return `<section class="card w-school span2" data-act="go:school"><div class="w-h">${ic('school', 18)}<span>Szkoła</span>${sc.unread > 0 ? `<span class="tag info">${sc.unread} ${plural(sc.unread, 'nowa wiadomość', 'nowe wiadomości', 'nowych wiadomości')}</span>` : ''}</div><div class="kids">${rows}</div></section>`;
+}
+function wEnergy() {
+  const R = index().roles; const c = g12w(); const n = nextZone();
+  const pe = R.power || R.hp_power; const pw = pe ? num(pe) : NaN; const kw = pe && unit(pe) === 'W' ? pw / 1000 : pw;
+  const price = num(c ? R.price_cheap : R.price_peak);
+  return `<section class="card w-energy" data-act="go:energy"><div class="w-h">${ic('bolt', 18)}<span>Energia</span></div>
+    <b class="zone ${c ? 'cheap' : 'peak'}">${c ? 'Tania strefa' : 'Droga strefa'}</b>
+    <span class="sub">${n ? (c ? 'do ' : 'tania od ') + whenText(n.at) : ''}${Number.isFinite(price) ? ' · ' + f1(price, 2) + ' zł/kWh' : ''}</span>
+    ${Number.isFinite(kw) ? `<span class="sub">${R.power ? 'dom' : 'pompa'}: ${f1(kw, 2)} kW</span>` : ''}
+    ${zoneStrip(true)}</section>`;
+}
+function zoneStrip(mini) {
+  const d = new Date(); const cells = [];
+  for (let q = 0; q < 96; q++) { const t = new Date(d); t.setHours(0, q * 15, 0, 0); cells.push(g12w(t)); }
+  const nowP = (d.getHours() * 60 + d.getMinutes()) / 1440 * 100;
+  let segs = ''; let s = 0;
+  for (let q = 1; q <= 96; q++) { if (q === 96 || cells[q] !== cells[s]) { segs += `<i class="${cells[s] ? 'c' : 'p'}" style="left:${(s / 96 * 100).toFixed(2)}%;width:${((q - s) / 96 * 100).toFixed(2)}%"></i>`; s = q; } }
+  return `<div class="zstrip ${mini ? 'mini' : ''}" aria-hidden="${mini}">${segs}<b class="znow" style="left:${nowP.toFixed(2)}%"></b>${mini ? '' : '<div class="zlab"><span>0</span><span>6</span><span>13</span><span>15</span><span>22</span><span>24</span></div>'}</div>`;
+}
+function wCalendar() {
+  const today = calDay(0); const tom = calDay(1);
+  if (!today.length && !tom.length) return '';
+  const row = (e) => `<div class="ev"><span class="ev-t">${e.allDay ? 'cały dzień' : hhmm(new Date(e.start))}</span><span>${esc(e.summary)}</span><span class="sub">${esc(e.name || '')}</span></div>`;
+  return `<section class="card w-cal"><div class="w-h">${ic('cal', 18)}<span>Kalendarz</span></div>
+    ${today.length ? '<span class="eyebrow">dziś</span>' + today.slice(0, 3).map(row).join('') : ''}${tom.length ? '<span class="eyebrow">jutro</span>' + tom.slice(0, 3).map(row).join('') : ''}</section>`;
+}
+
+// ------------------------------------------------------------------ Kamery
+function viewCams(wide) {
+  const X = index(); loadEvents(); loadShots();
+  const evs = (S.events || []).slice(0, wide ? 12 : 9);
+  const shots = (S.shots || []).slice(0, wide ? 12 : 9);
+  return `<div class="view cams">${viewHead('Kamery', `${X.cameras.length} ${plural(X.cameras.length, 'kamera', 'kamery', 'kamer')} · dotknij, żeby otworzyć na pełnym ekranie`)}
+    <section class="cam-grid ${X.cameras.length === 1 ? 'one' : ''}">${X.cameras.map((c) => camTile(c, false)).join('') || empty('Brak kamer w Home Assistant.', 'cam')}</section>
+    ${sectionHead('Zdarzenia', evs.length ? '<span class="sub">wykryte przez Frigate</span>' : '')}
+    ${evs.length ? `<div class="ev-grid">${evs.map((e) => `<button class="evt" data-act="event:${esc(e.id)}"><img loading="lazy" alt="" src="${esc(API.eventThumb(e))}"><span><b>${esc(OBJ[e.label] || e.label)}</b> · ${esc(camName('camera.' + e.camera))}</span><span class="sub">${esc(rel(e.start * 1000))}</span></button>`).join('')}</div>` : empty('Brak zdarzeń z ostatnich godzin.', 'walk')}
+    ${sectionHead('Zrzuty', shots.length ? `<span class="sub">zapisane w HA › Media › dom-panel</span>` : '')}
+    ${shots.length ? `<div class="shot-grid">${shots.map((s) => `<button class="shot" data-act="shot:${esc(s.file)}"><img loading="lazy" alt="" src="${esc(s.thumb || API.shotUrl(s.file))}"><span>${esc(camName('camera.' + s.camera))} · ${esc(rel(s.ts * 1000))}</span></button>`).join('')}</div>` : empty('Zrób zrzut przyciskiem migawki w podglądzie kamery.', 'images')}
+  </div>`;
+}
+
+// ------------------------------------------------------------------ Światła
+function viewLights(wide) {
+  const X = index(); const on = lightsOn();
+  const floors = X.floors.filter((f) => f.id && X.rooms.some((r) => r.floor === f.id && r.lights.length));
+  const fsel = S.lightFloor;
+  const rooms = X.rooms.filter((r) => r.lights.length && (fsel === 'all' || r.floor === fsel));
+  const assigned = new Set(X.rooms.flatMap((r) => r.lights));
+  const rest = fsel === 'all' ? X.lights.filter((e) => !assigned.has(e)) : [];
+  const fl = (id) => (X.floorOf(id) || {}).name || '';
+  const roomHtml = (r) => {
+    const t = roomTemp(r); const m = roomMotion(r); const ron = lightsOn(r.lights).length;
+    return `<section class="room" data-key="room-${esc(r.id)}">
+      <div class="room-h"><div><h3>${esc(r.name)}</h3><span class="sub">${Number.isFinite(t) ? f1(t) + '°' : ''}${r.motion.length ? ` · ${m.now ? '<b class="okc">ruch teraz</b>' : 'ruch ' + esc(rel(m.last))}` : ''}</span></div>
+        <div class="room-a">${r.auto && S.me.admin ? `<button class="tag-btn ${sv(r.auto) === 'on' ? 'on' : ''}" data-act="autoToggle:${esc(r.auto)}" aria-pressed="${sv(r.auto) === 'on'}" title="${esc(fname(r.auto))}">${ic('walk', 14)}Na ruch ${sv(r.auto) === 'on' ? 'wł.' : 'wył.'}</button>` : ''}
+        ${r.lights.length > 1 ? `<button class="tag-btn ${ron ? 'on' : ''}" data-act="room:${esc(r.id)}">${ron ? 'Wyłącz ' + ron : 'Włącz wszystkie'}</button>` : ''}</div></div>
+      <div class="tiles">${r.lights.map((e) => lightTile(e, r.name)).join('')}</div></section>`;
+  };
+  let sections = '';
+  if (fsel === 'all' && floors.length > 1) {
+    floors.forEach((f) => { const rs = rooms.filter((r) => r.floor === f.id); if (rs.length) sections += `<h2 class="fl-h">${esc(f.name)}</h2>` + rs.map(roomHtml).join(''); });
+    const nf = rooms.filter((r) => !floors.some((f) => f.id === r.floor)); if (nf.length) sections += `<h2 class="fl-h">Inne</h2>` + nf.map(roomHtml).join('');
+  } else sections = rooms.map(roomHtml).join('');
+
+  return `<div class="view lights">${viewHead('Światła', on.length ? `${on.length} z ${X.lights.length} włączone` : `wszystkie wyłączone · ${X.lights.length} w domu`, on.length ? `<button class="btn" data-act="allOff">${ic('power', 18)}Wyłącz wszystkie</button>` : '')}
+    ${floors.length > 1 ? seg([['all', 'Wszystkie'], ...floors.map((f) => [f.id, f.name])], fsel, 'lfloor:', 'Piętro') : ''}
+    ${sections}
+    ${rest.length ? `<section class="room"><div class="room-h"><div><h3>Bez pokoju</h3><span class="sub">przypisz obszar w HA, a trafią do pokoju</span></div></div><div class="tiles">${rest.map((e) => lightTile(e, '')).join('')}</div></section>` : ''}
+    <p class="hint">${ic('info', 16)}Dotknij, żeby włączyć lub wyłączyć. Przytrzymaj, żeby ustawić jasność i barwę.</p>
+  </div>`;
+}
+
+// ------------------------------------------------------------------ Klimat
+function viewClimate(wide) {
+  const X = index(); const R = X.roles; const t = heatTarget(); const h = houseTemp();
   const modeE = R.heat_mode; const opts = modeE ? (attr(modeE, 'options') || []) : [];
+  const t1 = Date.now(); const t0 = t1 - 24 * 3600e3;
+  const tempEnts = [...new Set(X.rooms.filter((r) => r.comfort).flatMap((r) => r.temps))];
+  const histEnts = tempEnts.length ? tempEnts : (R.temp_avg ? [R.temp_avg] : []);
+  const hist = S.hist.heat; if (!hist && histEnts.length) loadHistory('heat', histEnts.concat(R.temp_out ? [R.temp_out] : []), 24);
+  let series = [];
+  if (hist) {
+    const per = histEnts.map((e) => resample(seriesFrom(hist, e), t0, t1, 20)).filter((s) => s.length);
+    if (per.length) {
+      const pts = per[0].map((p, i) => [p[0], per.map((s) => (s[i] || s[s.length - 1])[1]).reduce((a, b) => a + b, 0) / per.length]);
+      series.push({ name: 'w domu', pts, color: 'var(--heat)' });
+    }
+  }
+  const comp = R.hp_compressor ? sv(R.hp_compressor) === 'on' : null;
   const press = num(R.hp_pressure);
-  const kv = [['Na dworze', f1(outside()) + '°'], ['Zasilanie', R.hp_flow ? f1(num(R.hp_flow)) + '°' : '–'], ['Powrót', R.hp_return ? f1(num(R.hp_return)) + '°' : '–'],
-    ['CWU', R.hp_dhw ? f1(num(R.hp_dhw), 0) + '°' : '–'], ['Ciśnienie', Number.isFinite(press) ? f1(press) + ' bar' : '–'], ['Sprężarka', R.hp_compressor ? (sv(R.hp_compressor) === 'on' ? 'pracuje' : 'stoi') : '–']];
-  const err = R.hp_error ? sv(R.hp_error) : null;
-  return `<div class="wrap">${S.theme === 'b' ? headerB() : headerA()}
-    <section class="hero"><div><div class="eyebrow">${esc(R.climate ? fname(R.climate) : 'pompa ciepła')}</div><h1>Ciepło</h1>
-      <p class="sub" style="margin:4px 0 0">${esc(zoneText())} ${X.coldest ? 'Najzimniej: ' + esc(X.coldest.name) + ' ' + f1(X.coldest.temp) + '°.' : ''}</p></div></section>
-    <div class="grid">
-      <article class="card">
-        <h2>Sterowanie</h2>
-        ${opts.length ? `<label class="sub" for="modeSel">Tryb (${esc(modeE)})</label><select id="modeSel" class="in" data-act="mode">${opts.map((o) => `<option ${o === sv(modeE) ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>` : '<span class="empty">Brak encji trybu (input_select).</span>'}
-        ${t ? `<div class="ch"><span>Cel</span><div class="stepper"><button data-act="target" data-d="-0.5" aria-label="Obniż cel">−</button><div class="v"><small>CEL</small><b>${f1(t.val)}°</b></div><button data-act="target" data-d="0.5" aria-label="Podnieś cel">+</button></div></div>
-          <span class="sub" style="font-family:ui-monospace,monospace;font-size:11px">${esc(t.eid)}</span>` : ''}
-        ${R.temp_avg ? `<span class="sub" style="font-family:ui-monospace,monospace;font-size:11px">${esc(R.temp_avg)}</span>` : ''}
-      </article>
-      <article class="card s3"><div class="ch"><h2>Piętra · ostatnie 24 h</h2><div class="legend">${series.map((s) => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}<span><i style="background:var(--info-soft);height:10px"></i>tania strefa</span>${t ? '<span><i style="border-top:2px dashed var(--ink);height:0;background:none"></i>cel</span>' : ''}</div></div>
-        ${hist ? chartLines(series, { t0, t1, ref: t ? t.val : NaN, bands: cheapBands(t0, t1), unit: '°', label: 'Temperatura pięter przez ostatnie 24 godziny', extraY: t ? [t.val] : [] }) : '<p class="empty">Ładuję historię…</p>'}
-      </article>
-      <article class="card s2"><div class="ch"><h2>Pompa teraz</h2>${R.hp_compressor ? `<span class="pill ${sv(R.hp_compressor) === 'on' ? 'ok' : ''}">${sv(R.hp_compressor) === 'on' ? 'sprężarka pracuje' : 'sprężarka stoi'}</span>` : ''}</div>
+  const kv = [['Na zewnątrz', f1(outside()) + '°', 'cloud'], ['Zasilanie', R.hp_flow ? f1(num(R.hp_flow)) + '°' : '–'], ['Powrót', R.hp_return ? f1(num(R.hp_return)) + '°' : '–'],
+    ['Ciepła woda', R.hp_dhw ? f1(num(R.hp_dhw), 0) + '°' : '–'], ['Moc', R.hp_power ? f1(unit(R.hp_power) === 'W' ? num(R.hp_power) / 1000 : num(R.hp_power), 2) + ' kW' : '–'], ['Ciśnienie', Number.isFinite(press) ? f1(press) + ' bar' : 'brak czujnika']];
+  const err = R.hp_error ? sv(R.hp_error) : null; const errAge = R.hp_error && st(R.hp_error) ? Date.now() - new Date(st(R.hp_error).last_changed) : Infinity;
+  const showErr = err && !/^(0|ok|brak|none|-+)?$/i.test(String(err).trim()) && errAge < 24 * 3600e3;
+  const rooms = X.rooms.filter((r) => r.temps.length).map((r) => ({ r, t: roomTemp(r), h: roomHum(r) })).sort((a, b) => (Number.isFinite(a.t) ? a.t : 99) - (Number.isFinite(b.t) ? b.t : 99));
+  const lo = 15; const hi = 26;
+  return `<div class="view climate">${viewHead('Klimat', `${Number.isFinite(h.t) ? f1(h.t) + '° w domu' : 'brak odczytu'} · ${f1(outside(), 0)}° na zewnątrz`)}
+    <div class="cl-grid">
+      <section class="card cl-dial">
+        ${t ? dial(t, h.t, wide ? 300 : 270) : empty('Brak encji celu ogrzewania.', 'therm')}
+        ${t ? `<div class="stepper big"><button data-act="tgt:-1" aria-label="Obniż cel o pół stopnia">${ic('minus', 24)}</button><button data-act="tgt:1" aria-label="Podnieś cel o pół stopnia">${ic('plus', 24)}</button></div>` : ''}
+        ${opts.length ? (S.me.admin ? `<div class="modes">${opts.map((o) => `<button class="mode ${o === sv(modeE) ? 'on' : ''}" data-act="mode:${esc(o)}" aria-pressed="${o === sv(modeE)}">${esc(o)}</button>`).join('')}</div>` : `<span class="tag">tryb: ${esc(sv(modeE))}</span>`) : ''}
+      </section>
+      <section class="card cl-rooms"><div class="w-h">${ic('home', 18)}<span>Pokoje</span></div>
+        <div class="rlist">${rooms.map(({ r, t: tt, h: hh }) => `<div class="rrow ${r.comfort ? '' : 'out'}"><span class="rn">${esc(r.name)}</span>
+          <div class="rbar"><i style="width:${Number.isFinite(tt) ? clamp((tt - lo) / (hi - lo) * 100, 3, 100).toFixed(0) : 0}%" class="${t && Number.isFinite(tt) && r.comfort && tt < t.val - 0.5 ? 'cold' : ''}"></i>${t ? `<b style="left:${clamp((t.val - lo) / (hi - lo) * 100, 0, 100).toFixed(1)}%"></b>` : ''}</div>
+          <span class="rv">${Number.isFinite(tt) ? f1(tt) + '°' : '<span class="muted">brak</span>'}</span><span class="rh">${Number.isFinite(hh) ? ic('drop', 13) + f1(hh, 0) + '%' : ''}</span></div>`).join('') || empty('Brak czujników w pokojach.')}</div>
+        ${t ? '<span class="sub legend-i"><b class="lg-mark"></b>pionowa kreska = cel</span>' : ''}</section>
+      <section class="card cl-hp"><div class="w-h">${ic('fan', 18, comp ? 'spin' : '')}<span>Pompa ciepła</span>${comp !== null ? `<span class="tag ${comp ? 'heat' : ''}">${comp ? 'sprężarka pracuje' : 'sprężarka stoi'}</span>` : ''}</div>
         <div class="kv">${kv.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
-        ${Number.isFinite(press) ? `<div class="bar" style="height:10px;position:relative"><i style="width:${Math.min(100, press / 3 * 100).toFixed(0)}%;background:${press < 1 ? 'var(--bad)' : 'var(--ok)'}"></i></div><span class="sub">ciśnienie: alarm poniżej 1,0 bar</span>` : ''}
-      </article>
-      <article class="card s2"><div class="ch"><h2>Błędy i pokoje</h2>${err ? `<span class="pill ${/^(0|ok|brak|none|-+)?$/i.test(String(err).trim()) ? 'ok' : 'warn'}">${esc(err)}</span>` : ''}</div>
-        <table class="tbl"><thead><tr><th scope="col">Pokój</th><th scope="col" class="r">Temp.</th><th scope="col" class="r">vs cel</th></tr></thead><tbody>
-        ${X.rooms.filter((r) => Number.isFinite(r.temp)).sort((a, b) => a.temp - b.temp).map((r) => `<tr><th scope="row">${esc(r.name)}${r.comfort ? '' : ' <span class="sub">(poza)</span>'}</th><td class="r">${f1(r.temp)}°</td><td class="r" style="${t && r.comfort && r.temp < t.val - 0.3 ? 'color:var(--acc-ink);font-weight:700' : ''}">${t ? (r.temp - t.val >= 0 ? '+' : '') + f1(r.temp - t.val) + '°' : '–'}</td></tr>`).join('')}
-        </tbody></table></article>
+        ${showErr ? `<div class="banner warn">${ic('alert', 16)}<span>Kod błędu pompy: ${esc(err)} · ${esc(rel(st(R.hp_error).last_changed))}</span></div>` : ''}</section>
+      <section class="card cl-chart span2"><div class="w-h">${ic('clock', 18)}<span>Ostatnie 24 godziny</span><span class="legend"><span><i style="background:var(--heat)"></i>w domu</span>${t ? '<span><i class="dash"></i>cel</span>' : ''}<span><i class="bandk"></i>tania strefa</span></span></div>
+        ${hist ? lineChart(series, { t0, t1, ref: t ? t.val : NaN, refLabel: t ? 'cel ' + f1(t.val) + '°' : '', bands: cheapBands(t0, t1), unit: '°', label: 'Temperatura w domu przez 24 godziny', extraY: t ? [t.val] : [], area: true }) : '<p class="empty">Ładuję historię…</p>'}</section>
     </div></div>`;
 }
 
-// ------------------------------------------------------------------ Admin: Energia
-function adminEnergy() {
+// ------------------------------------------------------------------ Energia
+function viewEnergy(wide) {
   const X = index(); const R = X.roles;
-  const t1 = Date.now(); const t0 = t1 - 24 * 3600 * 1000;
+  const t1 = Date.now(); const t0 = t1 - 24 * 3600e3;
   const pe = R.power || R.hp_power;
   const hist = pe ? S.hist['p_' + pe] : null; if (pe && !hist) loadHistory('p_' + pe, [pe], 24);
   const kw = (e, v) => (unit(e) === 'W' ? v / 1000 : v);
@@ -662,239 +1059,820 @@ function adminEnergy() {
   const pc = num(R.price_cheap); const pp = num(R.price_peak);
   const cost = Number.isFinite(pc) && Number.isFinite(pp) ? cheapKWh * pc + peakKWh * pp : NaN;
   const consumers = Object.keys(S.states).filter((e) => e.startsWith('sensor.') && dc(e) === 'power' && ok(e) && !X.skip(e))
-    .map((e) => [e, kw(e, num(e))]).filter((x) => Number.isFinite(x[1]) && x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    .map((e) => [e, kw(e, num(e))]).filter((x) => Number.isFinite(x[1]) && x[1] > 0.001).sort((a, b) => b[1] - a[1]).slice(0, 8);
   const maxC = consumers.length ? consumers[0][1] : 1;
-  const day = new Date(); const zones = []; for (let h = 0; h < 24; h++) { const d = new Date(day); d.setHours(h, 0, 0, 0); zones.push(g12w(d)); }
-  return `<div class="wrap">${S.theme === 'b' ? headerB() : headerA()}
-    <section class="hero"><div><div class="eyebrow">taryfa G12w · weekendy w całości tanie</div><h1>Energia</h1><p class="sub" style="margin:4px 0 0">${esc(zoneText())}</p></div>
-      <div class="kv" style="min-width:320px;flex:0 1 520px"><div><span>Strefa teraz</span><b>${g12w() ? 'tania' : 'droga'}</b></div><div><span>Cena kWh</span><b>${Number.isFinite(g12w() ? pc : pp) ? f1(g12w() ? pc : pp, 2) + ' zł' : '–'}</b></div><div><span>${pe ? (R.power ? 'Dom teraz' : 'Pompa teraz') : 'Moc'}</span><b>${pe ? f1(kw(pe, num(pe)), 2) + ' kW' : '–'}</b></div></div></section>
-    <div class="grid">
-      <article class="card s4"><div class="ch"><h2>Strefy dziś</h2><div class="legend"><span><i style="background:var(--info);height:10px"></i>tania</span><span><i style="background:var(--acc);height:10px"></i>droga</span></div></div>
-        <div style="display:grid;grid-template-columns:repeat(24,1fr);gap:2px">${zones.map((c, h) => `<div title="${pad(h)}:00" style="height:28px;background:${c ? 'var(--info)' : 'var(--acc)'};opacity:${h === day.getHours() ? 1 : 0.55};border-radius:2px"></div>`).join('')}</div>
-        <div style="display:flex;justify-content:space-between" class="sub"><span>00</span><span>06</span><span>13</span><span>15</span><span>22</span><span>24</span></div></article>
-      <article class="card s3"><div class="ch"><h2>${pe ? esc(fname(pe)) + ' · 24 h' : 'Moc · 24 h'}</h2><span class="sub">${pe ? '' : 'Brak licznika domu - ustaw encję mocy w Ustawieniach'}</span></div>
-        ${pe ? (hist ? chartLines([{ name: 'kW', pts, color: 'var(--acc)' }], { t0, t1, bands: cheapBands(t0, t1), unit: '', dec: 1, label: 'Moc w ostatnich 24 godzinach' }) : '<p class="empty">Ładuję historię…</p>') : ''}</article>
-      <article class="card"><h2>Ostatnie 24 h</h2>
-        <div class="kv" style="grid-template-columns:1fr"><div><span>w taniej strefie</span><b>${f1(cheapKWh, 1)} kWh</b></div><div><span>w drogiej strefie</span><b>${f1(peakKWh, 1)} kWh</b></div><div><span>koszt (ceny z HA)</span><b>${Number.isFinite(cost) ? f1(cost, 2) + ' zł' : '–'}</b></div></div>
-        <span class="sub">${pe ? 'liczone z ' + esc(R.power ? 'licznika domu' : 'mocy pompy') : ''}</span></article>
-      <article class="card s4"><h2>Kto teraz bierze prąd</h2>
-        <div class="rows">${consumers.map(([e, v]) => `<div style="display:grid;grid-template-columns:minmax(140px,260px) 1fr 80px;gap:12px;align-items:center;min-height:34px"><span>${esc(fname(e))}</span><div class="bar"><i style="width:${(v / maxC * 100).toFixed(0)}%;background:var(--info)"></i></div><b style="text-align:right">${v < 1 ? f1(v * 1000, 0) + ' W' : f1(v, 2) + ' kW'}</b></div>`).join('') || '<span class="empty">Żaden czujnik mocy nie pokazuje teraz poboru.</span>'}</div></article>
-    </div></div>`;
+  const c = g12w(); const n = nextZone(); const price = c ? pc : pp;
+  return `<div class="view energy">${viewHead('Energia', 'taryfa G12w · weekendy w całości tanie')}
+    <div class="stats">
+      <div class="stat"><span>Teraz</span><b class="${c ? 'cheapc' : 'peakc'}">${c ? 'tania' : 'droga'}</b><span class="sub">${n ? (c ? 'do ' : 'tania od ') + whenText(n.at) : ''}</span></div>
+      <div class="stat"><span>Cena kWh</span><b>${Number.isFinite(price) ? f1(price, 2) : '–'}<small> zł</small></b><span class="sub">ceny z HA</span></div>
+      <div class="stat"><span>${R.power ? 'Dom' : 'Pompa ciepła'}</span><b>${pe ? f1(kw(pe, num(pe)), 2) : '–'}<small> kW</small></b><span class="sub">pobór teraz</span></div>
+      <div class="stat"><span>24 h</span><b>${Number.isFinite(cost) ? f1(cost, 2) : '–'}<small> zł</small></b><span class="sub">${f1(cheapKWh + peakKWh, 1)} kWh</span></div>
+    </div>
+    <section class="card"><div class="w-h">${ic('clock', 18)}<span>Strefy dziś</span><span class="legend"><span><i class="zc"></i>tania</span><span><i class="zp"></i>droga</span></span></div>${zoneStrip(false)}</section>
+    <section class="card"><div class="w-h">${ic('bolt', 18)}<span>${pe ? esc(R.power ? 'Pobór domu' : 'Pobór pompy ciepła') : 'Pobór'} · 24 h</span></div>
+      ${pe ? (hist ? lineChart([{ name: 'moc', pts, color: 'var(--acc)' }], { t0, t1, bands: cheapBands(t0, t1), unit: ' kW', dec: 1, tipDec: 2, label: 'Moc w ostatnich 24 godzinach', zero: true, pad: 0.2, minSpan: 1, area: true }) : '<p class="empty">Ładuję historię…</p>') : empty('Brak czujnika mocy - ustaw go w Ustawieniach.', 'bolt')}
+      <div class="split"><div><span class="sub">w taniej strefie</span><b>${f1(cheapKWh, 1)} kWh</b></div><div><span class="sub">w drogiej strefie</span><b>${f1(peakKWh, 1)} kWh</b></div></div></section>
+    <section class="card"><div class="w-h">${ic('socket', 18)}<span>Kto teraz bierze prąd</span></div>
+      <div class="bars">${consumers.map(([e, v]) => `<div class="brow"><span>${esc(fname(e))}</span><div class="bbar"><i style="width:${(v / maxC * 100).toFixed(0)}%"></i></div><b>${v < 1 ? f1(v * 1000, 0) + ' W' : f1(v, 2) + ' kW'}</b></div>`).join('') || empty('Żaden czujnik mocy nie pokazuje teraz poboru.')}</div></section>
+  </div>`;
 }
 
-// ------------------------------------------------------------------ Admin: Światło i pokoje
-function adminLights() {
-  const X = index();
-  const fl = (id) => (X.floors.find((f) => f.id === id) || {}).name || '';
-  const rows = X.rooms.map((r) => {
-    const on = r.lights.filter((e) => sv(e) === 'on').length;
-    const bmin = r.bats.length ? Math.min(...r.bats.map(num)) : NaN;
-    return `<tr><th scope="row">${esc(r.name)} <span class="sub">· ${esc(fl(r.floor))}</span></th><td class="r">${Number.isFinite(r.temp) ? f1(r.temp) + '°' : '–'}</td>
-      <td>${r.motion.length ? (r.motionNow ? '<b style="color:var(--ok-ink)">teraz</b>' : esc(rel(r.motionLast))) : '–'}</td>
-      <td>${r.lights.length ? on + ' / ' + r.lights.length : '–'}</td>
-      <td class="r">${Number.isFinite(bmin) ? (bmin < 25 ? `<span class="pill warn">! ${f1(bmin, 0)}%</span>` : f1(bmin, 0) + '%') : '–'}</td></tr>`;
-  }).join('');
-  const all = X.lights;
-  return `<div class="wrap">${S.theme === 'b' ? headerB() : headerA()}
-    <section class="hero"><div><div class="eyebrow">obszary HA · ${X.rooms.length} pomieszczeń · ${all.length} świateł</div><h1>Światło i pokoje</h1></div></section>
-    <div class="grid">
-      <article class="card s3"><h2>Pokoje na żywo</h2><div class="scroll"><table class="tbl" style="min-width:560px"><thead><tr><th scope="col" style="width:34%">Pokój</th><th scope="col" class="r" style="width:12%">Temp.</th><th scope="col" style="width:20%">Ruch</th><th scope="col" style="width:14%">Światła</th><th scope="col" class="r" style="width:20%">Bateria</th></tr></thead><tbody>${rows}</tbody></table></div></article>
-      <article class="card"><h2>Wszystkie światła</h2><div class="rows">${all.map((e) => `<button class="tg ${sv(e) === 'on' ? 'on' : ''}" data-act="toggle" data-e="${esc(e)}" aria-pressed="${sv(e) === 'on'}" ${ok(e) ? '' : 'disabled'}><span>${esc(fname(e))}${ok(e) ? '' : ' <span class="sub">(niedostępne)</span>'}</span><span class="sw2"><i></i></span></button>`).join('') || '<span class="empty">Brak świateł.</span>'}</div></article>
-      ${schoolAdmin()}
-    </div></div>`;
-}
-function schoolAdmin() {
-  const X = index(); if (!X.kids.length) return '';
-  return `<article class="card s4"><h2>Szkoła · mobiDziennik</h2><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">${X.kids.map((k) => {
-    const a = (st(k.eid) || {}).attributes || {};
-    const ex = (a.exams || []).slice(0, 3); const gr = (a.grades || []).slice(0, 3);
-    return `<div class="card" style="box-shadow:none"><div class="ch"><b>${esc(k.name)}</b><span class="pill">${esc(a.where || '')}</span></div>
-      <span class="sub">${esc(sv(k.eid))}</span>
-      ${ex.length ? '<div class="rows">' + ex.map((x) => `<div class="row"><div class="l"><b>${esc(x.title || x.kind)}</b><span class="sub">${esc(x.label || '')} · ${esc(x.kind || '')}</span></div></div>`).join('') + '</div>' : ''}
-      ${gr.length ? `<span class="sub">Oceny: ${gr.map((g) => esc((g.grade || g.value || '') + ' ' + (g.subject || ''))).join(' · ')}</span>` : ''}</div>`;
-  }).join('')}</div></article>`;
+// ------------------------------------------------------------------ Szkoła
+function viewSchool(wide) {
+  const sc = school();
+  if (!sc.kids.length) return `<div class="view">${viewHead('Szkoła')}${empty('Brak danych z dziennika (mobiDziennik).', 'school')}</div>`;
+  const now = new Date();
+  const kid = (k) => {
+    const d = k.day;
+    const ls = k.lessons.length ? k.lessons.map((l) => {
+      const ch = k.changes.find((c) => c.subject === l.subject && (!d || c.date === d.date));
+      const isCur = k.cur === l; const past = k.isToday && l.end && new Date(d.date + 'T' + l.end) < now;
+      return `<div class="lesson ${isCur ? 'cur' : ''} ${past ? 'past' : ''} ${ch ? 'chg' : ''}"><span class="lt-t">${esc(l.start || '')}<small>${esc(l.end || '')}</small></span><span class="lt-s"><b>${esc(l.subject)}</b>${l.room ? `<small>${/^\d/.test(l.room) ? 'sala ' : ''}${esc(l.room)}</small>` : ''}</span>${ch ? `<span class="tag warn">${esc(ch.kind)}</span>` : isCur ? '<span class="tag acc">teraz</span>' : ''}</div>`;
+    }).join('') : (d && d.count ? `<p class="muted">${d.count} ${plural(d.count, 'lekcja', 'lekcje', 'lekcji')}, ${esc(d.start)}-${esc(d.end)}</p>` : '<p class="muted">Brak lekcji.</p>');
+    return `<section class="card kidc">
+      <div class="kid-hd"><span class="av lg">${esc(k.name.slice(0, 1))}</span><div><h3>${esc(k.name)}</h3><span class="sub">${esc(k.where || '')}</span></div><span class="tag">${k.isToday ? 'dziś' : esc((d && d.label) || 'następny dzień')}</span></div>
+      <div class="lessons">${ls}</div>
+      ${k.exams.length ? `<div class="sub-h">Sprawdziany i kartkówki</div>${k.exams.map((x) => `<div class="exam ${x.days_left <= 1 ? 'soon' : ''}"><b>${esc(x.title || x.kind)}</b><span class="sub">${esc(x.label || '')} · ${x.days_left === 0 ? 'dziś' : x.days_left === 1 ? 'jutro' : 'za ' + x.days_left + ' dni'}</span></div>`).join('')}` : ''}
+      ${k.grades.length ? `<div class="sub-h">Ostatnie oceny</div><div class="grades">${k.grades.map((g) => `<span class="grade"><b>${esc(g.grade || g.value || '')}</b>${esc(g.subject || '')}</span>`).join('')}</div>` : ''}
+      ${k.hw ? `<div class="sub-h">Zadania domowe</div><p class="muted">${k.hw} do zrobienia</p>` : ''}
+    </section>`;
+  };
+  return `<div class="view school">${viewHead('Szkoła', 'mobiDziennik', sc.unread > 0 ? `<span class="tag info">${ic('bell', 14)}${sc.unread} ${plural(sc.unread, 'nowa wiadomość', 'nowe wiadomości', 'nowych wiadomości')}</span>` : '')}
+    <div class="kid-grid">${sc.kids.map(kid).join('')}</div></div>`;
 }
 
-// ------------------------------------------------------------------ Admin: System
-function adminSystem() {
+// ------------------------------------------------------------------ System (admin)
+function viewSystem(wide) {
   const X = index(); const ids = Object.keys(S.states);
   const unav = ids.filter((e) => sv(e) === 'unavailable' && !X.skip(e) && !/^(update|button|scene|event|image|notify|tts|stt|conversation|ai_task)\./.test(e));
   const lowBat = ids.filter((e) => !X.skip(e) && ((e.startsWith('sensor.') && dc(e) === 'battery' && num(e) < 25) || (e.startsWith('binary_sensor.') && dc(e) === 'battery' && sv(e) === 'on')));
   const upd = ids.filter((e) => e.startsWith('update.') && sv(e) === 'on');
-  const autos = ids.filter((e) => e.startsWith('automation.') && attr(e, 'last_triggered')).sort((a, b) => String(attr(b, 'last_triggered')).localeCompare(String(attr(a, 'last_triggered')))).slice(0, 8);
-  const off = ids.filter((e) => e.startsWith('automation.') && sv(e) === 'off');
-  const todo = [];
-  if (!S.connected) todo.push(['bad', 'Brak połączenia z dodatkiem', '']);
-  lowBat.slice(0, 6).forEach((e) => todo.push(['warn', fname(e) + ': ' + (e.startsWith('sensor.') ? f1(num(e), 0) + '%' : 'słaba'), 'wymień baterię']));
-  if (upd.length) todo.push(['info', upd.length + ' aktualizacji czeka', upd.slice(0, 4).map((e) => fname(e).replace(/ (update|aktualizacja)$/i, '')).join(', ')]);
-  if (unav.length) todo.push(['warn', unav.length + ' encji niedostępnych', unav.slice(0, 5).map((e) => fname(e)).join(', ')]);
-  return `<div class="wrap">${S.theme === 'b' ? headerB() : headerA()}
-    <section class="hero"><div><div class="eyebrow">Home Assistant · ${Object.keys(S.states).length} encji · dodatek Dom</div><h1>System i kamery</h1><p class="sub" style="margin:4px 0 0">${todo.length ? todo.length + ' rzeczy czeka na Ciebie.' : 'Nic nie czeka na Ciebie.'}</p></div>
-      <div class="kv" style="min-width:300px;flex:0 1 520px"><div><span>Encje</span><b>${ids.length}</b></div><div><span>Automatyzacje</span><b>${ids.filter((e) => e.startsWith('automation.')).length}</b></div><div><span>Wyłączone</span><b>${off.length}</b></div></div></section>
-    <div class="grid">
-      <article class="card s2"><h2>Do zrobienia</h2><div class="rows">${todo.map(([lv, a, b]) => `<div class="row"><div class="l"><b>${esc(a)}</b><span class="sub" style="overflow-wrap:anywhere">${esc(b)}</span></div><span class="pill ${lv}">${lv === 'bad' ? 'pilne' : lv === 'warn' ? 'uwaga' : 'info'}</span></div>`).join('') || '<span class="empty">Wszystko gra.</span>'}</div></article>
-      <article class="card s2"><h2>Kamery</h2><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">${X.cameras.map((e) => `<div class="cam"><img data-cam="${esc(e)}" alt="${esc(fname(e))}" src="${camSrc(e)}"><span class="lbl"><span class="dot"></span>${esc(fname(e))}</span></div>`).join('') || '<span class="empty">Brak kamer.</span>'}</div></article>
-      <article class="card s2"><h2>Automatyzacje · ostatnio</h2><table class="tbl"><thead><tr><th scope="col" style="width:66%">Automatyzacja</th><th scope="col" class="r">Ostatnio</th></tr></thead><tbody>${autos.map((e) => `<tr><th scope="row">${esc(fname(e))}${sv(e) === 'off' ? ' <span class="sub">(wył.)</span>' : ''}</th><td class="r">${esc(rel(attr(e, 'last_triggered')))}</td></tr>`).join('')}</tbody></table></article>
-      <article class="card s2"><h2>Wygląd na tym urządzeniu</h2>
-        <div class="seg" role="group" aria-label="Motyw"><button data-act="settheme" data-t="a" class="${S.theme === 'a' ? 'on' : ''}">Jasny</button><button data-act="settheme" data-t="b" class="${S.theme === 'b' ? 'on' : ''}">Kineskop</button></div>
-        ${S.theme === 'b' ? `<button class="tg ${S.fx ? 'on' : ''}" data-act="fx" aria-pressed="${S.fx}"><span>Efekty kineskopu (linie, migotanie, szum)</span><span class="sw2"><i></i></span></button>` : ''}
-        <span class="sub">Motyw zapisuje się osobno na każdym urządzeniu (tablet, telefony). Tryb nocny tabletu: 22:00-6:30 w motywie Jasnym.</span></article>
+  const autos = ids.filter((e) => e.startsWith('automation.')).sort((a, b) => String(attr(b, 'last_triggered') || '').localeCompare(String(attr(a, 'last_triggered') || '')));
+  const deadTemps = X.rooms.flatMap((r) => r.temps.filter((e) => !ok(e)).map((e) => [e, r.name]));
+  const stat = (n, label, tone, icon) => `<div class="stat ${n && tone ? tone : ''}">${ic(icon, 20)}<b>${n}</b><span>${label}</span></div>`;
+  return `<div class="view system">${viewHead('System', `Home Assistant · ${ids.length} encji · Dom ${esc(S.version || '')}`)}
+    <div class="stats">${stat(unav.length, 'niedostępnych', 'warn', 'wifi')}${stat(lowBat.length, 'słabych baterii', 'warn', 'battery')}${stat(upd.length, plural(upd.length, 'aktualizacja', 'aktualizacje', 'aktualizacji'), 'info', 'update')}${stat(autos.filter((e) => sv(e) === 'on').length, 'automatyzacji wł.', '', 'robot')}</div>
+    <div class="sys-grid">
+      <section class="card"><div class="w-h">${ic('battery', 18)}<span>Baterie do wymiany</span></div>
+        <div class="list">${lowBat.slice(0, 10).map((e) => `<div class="li"><span>${esc(fname(e))}</span><b class="warnc">${e.startsWith('sensor.') ? f1(num(e), 0) + '%' : 'słaba'}</b></div>`).join('') || '<p class="muted">Wszystkie baterie w porządku.</p>'}</div></section>
+      <section class="card"><div class="w-h">${ic('therm', 18)}<span>Czujniki temperatury</span></div>
+        <div class="list">${deadTemps.slice(0, 10).map(([e, r]) => `<div class="li"><span>${esc(r)} <small class="muted">${esc(e)}</small></span><b class="warnc">nie odpowiada</b></div>`).join('') || '<p class="muted">Wszystkie odpowiadają.</p>'}</div></section>
+      <section class="card"><div class="w-h">${ic('update', 18)}<span>Aktualizacje</span></div>
+        <div class="list">${upd.slice(0, 10).map((e) => `<div class="li"><span>${esc(fname(e).replace(/ (update|aktualizacja)$/i, ''))}</span><b>${esc(attr(e, 'latest_version') || '')}</b></div>`).join('') || '<p class="muted">Wszystko aktualne.</p>'}</div></section>
+      <section class="card"><div class="w-h">${ic('wifi', 18)}<span>Niedostępne encje</span></div>
+        <div class="list">${unav.slice(0, 10).map((e) => `<div class="li"><span>${esc(fname(e))} <small class="muted">${esc(e)}</small></span></div>`).join('') || '<p class="muted">Wszystko odpowiada.</p>'}${unav.length > 10 ? `<p class="muted">i ${unav.length - 10} więcej</p>` : ''}</div></section>
+      <section class="card span2"><div class="w-h">${ic('robot', 18)}<span>Automatyzacje</span><span class="sub">ostatnio uruchomione na górze</span></div>
+        <div class="list">${autos.slice(0, 14).map((e) => `<div class="li"><span>${esc(fname(e))}<small class="muted">${attr(e, 'last_triggered') ? ' · ' + esc(rel(attr(e, 'last_triggered'))) : ' · nigdy'}</small></span>${sw(sv(e) === 'on', 'autoToggle:' + e, fname(e))}</div>`).join('') || '<p class="muted">Brak automatyzacji.</p>'}</div></section>
     </div></div>`;
 }
 
-// ------------------------------------------------------------------ Admin: Ustawienia
+// ------------------------------------------------------------------ Ustawienia
 const ROLE_LABELS = [
   ['temp_avg', 'Średnia temperatura domu', 'sensor'], ['temp_out', 'Temperatura na zewnątrz', 'sensor'], ['heat_target', 'Cel ogrzewania', 'input_number'],
   ['climate', 'Termostat', 'climate'], ['heat_mode', 'Tryb ogrzewania', 'input_select'], ['washer_state', 'Pralka: stan', 'sensor'],
   ['washer_finish', 'Pralka: koniec programu', 'sensor'], ['washer_progress', 'Pralka: postęp %', 'sensor'], ['garage', 'Brama garażowa', 'cover'],
-  ['camera', 'Kamera na Start', 'camera'], ['weather', 'Pogoda', 'weather'], ['power', 'Moc całego domu', 'sensor'], ['hp_power', 'Moc pompy', 'sensor'],
-  ['hp_flow', 'Pompa: zasilanie', 'sensor'], ['hp_return', 'Pompa: powrót', 'sensor'], ['hp_dhw', 'Pompa: CWU', 'sensor'], ['hp_pressure', 'Pompa: ciśnienie', 'sensor'],
+  ['camera', 'Kamera przy bramie (alert)', 'camera'], ['weather', 'Pogoda', 'weather'], ['power', 'Moc całego domu', 'sensor'], ['hp_power', 'Moc pompy', 'sensor'],
+  ['hp_flow', 'Pompa: zasilanie', 'sensor'], ['hp_return', 'Pompa: powrót', 'sensor'], ['hp_dhw', 'Pompa: ciepła woda', 'sensor'], ['hp_pressure', 'Pompa: ciśnienie', 'sensor'],
   ['hp_error', 'Pompa: kod błędu', 'sensor'], ['hp_compressor', 'Pompa: sprężarka', 'binary_sensor'], ['price_cheap', 'Cena kWh tania', 'input_number'],
-  ['price_peak', 'Cena kWh droga', 'input_number'], ['scene_away', 'Scena: Wychodzimy', 'scene|script'], ['scene_film', 'Scena: Film', 'scene|script'],
-  ['scene_night', 'Scena: Dobranoc', 'scene|script'],
+  ['price_peak', 'Cena kWh droga', 'input_number'], ['scene_away', 'Scena: Wychodzę', 'scene|script'], ['scene_night', 'Scena: Dobranoc', 'scene|script'], ['scene_film', 'Scena: Film', 'scene|script'],
 ];
-function adminSettings() {
-  const X = index(); const map = S.settings.map || {};
+function viewSettings(wide) {
+  const X = index(); const map = S.settings.map || {}; const D = S.dev;
   const lists = {};
   ROLE_LABELS.forEach(([, , d]) => { if (!lists[d]) { const re = new RegExp('^(' + d + ')\\.'); lists[d] = Object.keys(S.states).filter((e) => re.test(e)).sort(); } });
-  return `<div class="wrap">${S.theme === 'b' ? headerB() : headerA()}
-    <section class="hero"><div><div class="eyebrow">co panel bierze z Home Assistant</div><h1>Ustawienia</h1><p class="sub" style="margin:4px 0 0">Puste pole = wykrywanie automatyczne (wartość w podpowiedzi).</p></div>
-      <div class="scenes"><button class="btn dark" data-act="save">Zapisz</button></div></section>
-    <article class="card">
-      ${ROLE_LABELS.map(([k, label, d]) => `<div class="field"><label for="r_${k}">${esc(label)}</label><select id="r_${k}" data-role="${k}"><option value="">auto: ${esc(X.roles[k] && !map[k] ? X.roles[k] : (map[k] ? '' : 'nie znaleziono'))}</option>${lists[d].map((e) => `<option value="${esc(e)}" ${map[k] === e ? 'selected' : ''}>${esc(e)} · ${esc(fname(e))}</option>`).join('')}</select></div>`).join('')}
-      <button class="tg ${S.settings.night === false ? '' : 'on'}" data-act="night" aria-pressed="${S.settings.night !== false}"><span>Tryb nocny tabletu (22:00-6:30, motyw Jasny)</span><span class="sw2"><i></i></span></button>
-    </article></div>`;
+  const row = (label, sub, ctl) => `<div class="set"><div><b>${label}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</div>${ctl}</div>`;
+  return `<div class="view settings">${viewHead('Ustawienia', 'Ten ekran zapamiętuje swoje ustawienia osobno.')}
+    <section class="card set-card"><div class="w-h">${ic('sun', 18)}<span>Wygląd</span></div>
+      ${row('Kolory', 'Auto: jasny w dzień, ciemny 22:00-6:30', seg([['auto', 'Auto'], ['light', 'Jasny'], ['dark', 'Ciemny']], D.theme, 'theme:', 'Kolory'))}
+    </section>
+    <section class="card set-card"><div class="w-h">${ic('grid', 18)}<span>Tablet na ścianie</span></div>
+      ${row('To jest tablet na ścianie', 'Włącza wygaszacz, alert z bramy i nocne przyciemnianie', sw(D.kiosk, 'dev:kiosk', 'Tablet na ścianie'))}
+      ${row('Wygaszacz', 'Zegar, pogoda i plan dnia po chwili bez dotyku', sw(D.saver, 'dev:saver', 'Wygaszacz'))}
+      ${D.saver ? row('Po jakim czasie', '', seg([[1, '1 min'], [2, '2 min'], [5, '5 min'], [10, '10 min']], D.saverMin, 'saverMin:', 'Czas')) : ''}
+      ${row('Ktoś przy bramie', 'Kamera na pełny ekran, gdy Frigate wykryje osobę lub auto', sw(D.gate, 'dev:gate', 'Alert z bramy'))}
+      ${row('Nocą przyciemniony ekran', '22:00-6:30', sw(D.dim, 'dev:dim', 'Nocne przyciemnianie'))}
+      <div class="set-a"><button class="btn ghost" data-act="saverNow">${ic('moon', 18)}Pokaż wygaszacz teraz</button><button class="btn ghost" data-act="gateTest">${ic('cam', 18)}Sprawdź alert z bramy</button></div>
+    </section>
+    ${S.me.admin ? `<section class="card set-card"><div class="w-h">${ic('pulse', 18)}<span>Encje dla panelu</span><span class="sub">puste = wykrywanie automatyczne</span></div>
+      <div class="roles">${ROLE_LABELS.map(([k, label, d]) => `<label class="role"><span>${esc(label)}</span><select data-role="${k}"><option value="">auto: ${esc(X.roles[k] && !map[k] ? X.roles[k] : (map[k] ? '-' : 'nie znaleziono'))}</option>${lists[d].map((e) => `<option value="${esc(e)}" ${map[k] === e ? 'selected' : ''}>${esc(fname(e))} · ${esc(e)}</option>`).join('')}</select></label>`).join('')}</div>
+      <div class="set-a"><button class="btn" data-act="saveRoles">${ic('check', 18)}Zapisz dla wszystkich</button></div></section>` : ''}
+    <p class="hint">${ic('info', 16)}${esc(S.me.name || 'Użytkownik')} · ${S.me.admin ? 'administrator' : 'rodzina'} · Dom ${esc(S.version || '')} · ${S.connected ? 'połączono' : 'brak połączenia'}</p>
+  </div>`;
 }
 
-// ------------------------------------------------------------------ render
-let rq = 0; let dirty = false; let lastHtml = '';
-function invalidate() { IDX = null; schedule(); }
-function schedule() { if (rq) return; rq = requestAnimationFrame(() => { rq = 0; render(); }); }
-function render() {
-  const a = document.activeElement;
-  if (a && $app.contains(a) && (a.tagName === 'SELECT' || a.tagName === 'INPUT')) return;
-  body.dataset.theme = S.theme === 'b' ? 'b' : 'a';
-  body.classList.toggle('nofx', !S.fx);
-  if (S.hello && !S.me.admin && S.view.startsWith('a_')) S.view = 'start';
-  const night = isNight();
-  body.classList.toggle('night', night);
-  const meta = document.querySelector('meta[name=theme-color]'); if (meta) meta.content = S.theme === 'b' ? '#04120A' : night ? '#0D0F14' : '#F3F2EE';
-  let html;
-  if (!S.loaded && !S.connected) html = `<div class="wrap">${S.theme === 'b' ? headerB() : headerA()}<p class="empty">Łączenie z domem…</p></div>`;
-  else if (S.view === 'start') html = night ? nightA() : (S.theme === 'b' ? startB() : startA());
-  else if (S.view === 'rooms') html = roomsView();
-  else if (S.view === 'cams') html = camsView();
-  else if (S.view === 'a_heat') html = adminHeat();
-  else if (S.view === 'a_energy') html = adminEnergy();
-  else if (S.view === 'a_lights') html = adminLights();
-  else if (S.view === 'a_system') html = adminSystem();
-  else if (S.view === 'a_settings') html = adminSettings();
-  else { S.view = 'start'; html = startA(); }
-  if (S.theme === 'b' && S.loaded && !S.introDone) { S.introDone = true; intro(); }
-  if (html !== lastHtml) { $app.innerHTML = html; lastHtml = html; }
+// ==== src/50-sheets.js
+// ------------------------------------------------------------------ arkusze (od dołu na telefonie, okno na tablecie)
+function openSheet(type, id) { S.sheet = { type, id: id || '' }; buzz(6); hideToast(); schedule(); }
+function closeSheet() {
+  if (!S.sheet) return;
+  const el = $sheet.querySelector('.sheet');
+  $sheet.classList.add('closing');
+  setTimeout(() => { S.sheet = null; $sheet.classList.remove('closing'); if (el) el.style.transform = ''; schedule(); }, 230);
 }
-setInterval(() => { if (dirty && !body.classList.contains('intro')) { dirty = false; schedule(); } }, 1500);
-
-function setTheme(t) {
-  S.theme = t; LS.set('theme', t);
-  S.introDone = false;
-  render();
+function sheetHtml() {
+  if (!S.sheet || !S.loaded) return '';
+  const s = S.sheet; let r = null;
+  switch (s.type) {
+    case 'light': r = shLight(s.id); break;
+    case 'floor': r = shFloor(s.id); break;
+    case 'gate': r = shGate(); break;
+    case 'washer': r = shWasher(); break;
+    case 'away': case 'night': case 'film': r = shScene(s.type); break;
+    case 'more': r = shMore(); break;
+    case 'shot': r = shShot(s.id); break;
+    case 'event': r = shEvent(s.id); break;
+    default: r = null;
+  }
+  if (!r) return '';
+  return `<div class="sh-back" data-act="closeSheet"></div><section class="sheet ${r.cls || ''}" role="dialog" aria-modal="true" aria-label="${esc(r.title)}" data-key="${esc(s.type + ':' + s.id)}">
+    <div class="grab" data-grab aria-hidden="true"></div>
+    <header class="sh-h" data-grab><div class="sh-tt">${r.icon ? `<span class="sh-ic ${r.iconOn ? 'on' : ''}">${ic(r.icon, 22)}</span>` : ''}<div><h2>${esc(r.title)}</h2>${r.sub ? `<p>${r.sub}</p>` : ''}</div></div><button class="sh-x" data-act="closeSheet" aria-label="Zamknij">${ic('x', 20)}</button></header>
+    <div class="sh-b">${r.body}</div></section>`;
 }
-function intro() {
-  body.classList.add('poweron', 'intro');
-  clearTimeout(intro.t1); clearTimeout(intro.t2);
-  intro.t1 = setTimeout(() => body.classList.remove('poweron'), 1500);
-  intro.t2 = setTimeout(() => { body.classList.remove('intro'); }, 4600);
+function areaNameOf(e) { const X = index(); const a = X.areaOf(e); return a && X.areas[a] ? X.areas[a].name : ''; }
+function shLight(e) {
+  if (!st(e)) return null;
+  const on = sv(e) === 'on'; const b = brightness(e); const caps = lightCaps(e); const area = areaNameOf(e);
+  let ct = '';
+  if (caps.ct) {
+    const mn = +(attr(e, 'min_color_temp_kelvin') || 2200); const mx = +(attr(e, 'max_color_temp_kelvin') || 6500); const k = +(attr(e, 'color_temp_kelvin') || (mn + mx) / 2);
+    ct = `<div class="ctl"><span class="ctl-l">Barwa <b data-ctv>${Math.round(k / 100) * 100} K</b></span><div class="hslider ct" data-slider="ct" data-e="${esc(e)}" data-min="${mn}" data-max="${mx}" style="--v:${((k - mn) / (mx - mn) * 100).toFixed(1)}%" role="slider" aria-label="Barwa światła" aria-valuenow="${Math.round(k)}" tabindex="0"><i class="knob"></i></div><span class="ctl-e"><span>ciepła</span><span>zimna</span></span></div>`;
+  }
+  const sw2 = caps.color ? `<div class="ctl"><span class="ctl-l">Kolor</span><div class="swatches">${[[35, 55], [28, 85], [0, 80], [140, 70], [200, 80], [265, 60], [320, 65]].map(([h, sat]) => `<button class="swatch" style="--c:hsl(${h} ${sat}% 58%)" data-act="hs:${esc(e)}:${h},${sat}" aria-label="Kolor ${h}"></button>`).join('')}</div></div>` : '';
+  const presets = caps.dim ? `<div class="ctl"><span class="ctl-l">Szybko</span><div class="presets">${[10, 30, 60, 100].map((p) => `<button class="preset ${on && Math.abs(b - p) < 3 ? 'on' : ''}" data-act="bri:${esc(e)}:${p}">${p}%</button>`).join('')}</div></div>` : '';
+  const body = `<div class="ls" data-live>
+    ${caps.dim ? `<div class="vslider ${on ? 'on' : ''}" data-slider="bri" data-e="${esc(e)}" style="--v:${on ? b : 0}%" role="slider" aria-label="Jasność" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${on ? b : 0}" tabindex="0"><i class="vfill"></i><span class="vl">${on ? b + '%' : 'Wył.'}</span><span class="vi">${ic(lightIcon(e), 30)}</span></div>`
+      : `<button class="bigtoggle ${on ? 'on' : ''}" data-act="toggle" data-e="${esc(e)}" aria-pressed="${on}">${ic(lightIcon(e), 44)}<span>${on ? 'Włączone' : 'Wyłączone'}</span></button>`}
+    <div class="ls-side">
+      <button class="btn ${on ? '' : 'ghost'} wide" data-act="toggle" data-e="${esc(e)}">${ic('power', 18)}${on ? 'Wyłącz' : 'Włącz'}</button>
+      ${presets}${ct}${sw2}
+      <span class="sub">Ostatnia zmiana ${esc(rel(st(e).last_changed))}</span>
+    </div></div>`;
+  return { title: shortName(e, area), sub: esc(area || '') + (area ? ' · ' : '') + (ok(e) ? (on ? 'włączone' : 'wyłączone') : 'niedostępne'), icon: lightIcon(e), iconOn: on, body, cls: 'sh-light' };
+}
+function shFloor(fid) {
+  const X = index(); const f = X.floorOf(fid) || { id: null, name: 'Dom' };
+  const rooms = X.rooms.filter((r) => (f.id ? r.floor === f.id : true) && r.lights.length);
+  const all = rooms.flatMap((r) => r.lights); const on = lightsOn(all);
+  const t = floorTemp(f);
+  const body = `${on.length ? `<button class="btn wide" data-act="offList:${esc(on.join(','))}">${ic('power', 18)}Wyłącz ${on.length} na piętrze</button>` : ''}
+    ${rooms.map((r) => `<div class="sh-room"><div class="room-h"><div><h3>${esc(r.name)}</h3><span class="sub">${Number.isFinite(roomTemp(r)) ? f1(roomTemp(r)) + '°' : ''}</span></div></div><div class="tiles">${r.lights.map((e) => lightTile(e, r.name)).join('')}</div></div>`).join('') || empty('Na tym piętrze nie ma świateł.', 'bulb')}`;
+  return { title: f.name, sub: `${on.length ? on.length + ' ' + plural(on.length, 'światło włączone', 'światła włączone', 'świateł włączonych') : 'światła wyłączone'}${Number.isFinite(t) ? ' · ' + f1(t) + '°' : ''}`, icon: 'home', body, cls: 'sh-wide' };
+}
+function gateCam() { const X = index(); return X.roles.camera || X.cameras[0] || null; }
+function slideCtl(g) {
+  const doOpen = !g.open || g.s === 'closing';
+  return `<div class="slide ${doOpen ? '' : 'close'}" data-live><div class="slide-tr"><i class="slide-fill"></i><span class="slide-t">${doOpen ? 'Przesuń, aby otworzyć' : 'Przesuń, aby zamknąć'}</span></div>
+    <button class="slide-k" data-act="slideKey" data-slider="slide" data-e="${esc(g.eid)}" data-do="${doOpen ? 'open' : 'close'}" aria-label="${doOpen ? 'Otwórz bramę' : 'Zamknij bramę'}">${ic(doOpen ? 'up' : 'down', 24)}</button></div>`;
+}
+function shGate() {
+  const g = garage(); if (!g) return null;
+  const cam = gateCam();
+  const body = `${cam ? camTile(cam, true) : ''}
+    <div class="gate-st"><span class="gdot ${g.open ? 'warn' : 'ok'}"></span><div><b>${esc(g.label)}</b><span class="sub">${g.last ? 'zmiana ' + esc(rel(g.last)) : ''}</span></div>
+    ${g.moving ? `<button class="btn ghost" data-act="coverStop:${esc(g.eid)}">Zatrzymaj</button>` : ''}</div>
+    ${g.okk ? slideCtl(g) : '<p class="muted">Sterowanie bramą jest teraz niedostępne.</p>'}`;
+  return { title: 'Brama garażowa', sub: esc(g.label), icon: 'garage', iconOn: g.open, body, cls: 'sh-gate' };
+}
+function shWasher() {
+  const w = washer(); if (!w) return null;
+  const p = w.running ? (Number.isFinite(w.prog) ? w.prog : 50) : (w.done ? 100 : 0);
+  const body = `<div class="wash-big">${ring(p, 150, 10)}<div class="wash-c"><b>${w.running ? (w.left !== null ? dur(w.left) : 'pierze') : esc(w.label)}</b><span class="sub">${w.running && Number.isFinite(w.prog) ? f1(w.prog, 0) + '% programu' : ''}</span></div></div>
+    <div class="kv">${w.fin ? `<div><span>Koniec</span><b>${hhmm(w.fin)}</b></div>` : ''}<div><span>Stan</span><b>${esc(w.label)}</b></div>${w.since ? `<div><span>Od</span><b>${esc(rel(w.since))}</b></div>` : ''}</div>`;
+  return { title: 'Pralka', sub: w.running ? 'pierze' : esc(w.label), icon: 'wash', iconOn: w.running, body };
+}
+function shScene(kind) {
+  const X = index(); const [, label, icon, scene] = scenes().find((x) => x[0] === kind);
+  const g = garage(); const w = washer();
+  const top = X.floors[0];
+  const lightsAll = lightsOn();
+  const lightsNight = X.floors.length > 1 ? lightsOn(X.floors.slice(1).flatMap((f) => lightsByFloor(f))) : lightsAll;
+  const L = kind === 'night' ? lightsNight : lightsAll;
+  const rows = [];
+  if (kind !== 'film') {
+    rows.push(`<div class="chk ${L.length ? '' : 'done'}"><span class="chk-i">${ic(L.length ? 'bulb' : 'check', 20)}</span><div><b>${kind === 'night' && X.floors.length > 1 ? 'Światła na dole' : 'Światła'}</b><span class="sub">${L.length ? L.length + ' ' + plural(L.length, 'włączone', 'włączone', 'włączonych') + ': ' + esc(L.slice(0, 3).map((e) => fname(e)).join(', ')) + (L.length > 3 ? '…' : '') : 'wyłączone'}</span></div>${L.length ? `<button class="btn ghost sm" data-act="offList:${esc(L.join(','))}">Wyłącz</button>` : ''}</div>`);
+    if (g) rows.push(`<div class="chk ${g.open ? 'warn' : 'done'}"><span class="chk-i">${ic(g.open ? 'garage' : 'check', 20)}</span><div><b>Brama</b><span class="sub">${esc(g.label.toLowerCase())}</span></div>${g.open ? `<button class="btn ghost sm" data-act="coverClose:${esc(g.eid)}">Zamknij</button>` : ''}</div>`);
+    if (w && w.running) rows.push(`<div class="chk info"><span class="chk-i">${ic('wash', 20)}</span><div><b>Pralka pierze</b><span class="sub">${w.fin ? 'skończy o ' + hhmm(w.fin) : esc(w.label)}</span></div></div>`);
+  }
+  if (kind === 'night') {
+    const sc = school(); const tom = new Date(); tom.setDate(tom.getDate() + 1);
+    sc.kids.forEach((k) => { const d = k.isToday ? null : k.day; if (d && d.count) rows.push(`<div class="chk info"><span class="chk-i">${ic('school', 20)}</span><div><b>${esc(k.name)} ${esc(d.label || 'jutro')}</b><span class="sub">${esc(d.start)}-${esc(d.end)}${k.exams[0] && k.exams[0].days_left <= 1 ? ' · ' + esc(k.exams[0].title || k.exams[0].kind) : ''}</span></div></div>`); });
+    const t = heatTarget(); if (t) rows.push(`<div class="chk info"><span class="chk-i">${ic('therm', 20)}</span><div><b>Ogrzewanie</b><span class="sub">cel ${f1(t.val)}° · teraz ${f1(houseTemp().t)}°</span></div></div>`);
+  }
+  const need = (L.length ? 1 : 0) + (g && g.open && kind !== 'film' ? 1 : 0);
+  const primary = scene ? `<button class="btn wide" data-act="run:${esc(scene)}">${ic('sparkle', 18)}Uruchom: ${esc(fname(scene))}</button>`
+    : kind === 'film' ? '<p class="muted">Brak sceny „Film”. Administrator może ją wskazać w Ustawieniach.</p>'
+      : need ? `<button class="btn wide" data-act="doAll:${kind}">${ic('check', 18)}${kind === 'night' ? 'Wyłącz światła i zamknij bramę' : 'Wyłącz wszystko i zamknij bramę'}</button>` : '<p class="okc center">Wszystko gotowe.</p>';
+  return { title: label, sub: kind === 'away' ? 'Sprawdź dom przed wyjściem' : kind === 'night' ? 'Dom na noc' : 'Scena', icon, body: `<div class="chks">${rows.join('')}</div>${primary}` };
+}
+function shMore() {
+  const items = VIEWS.filter((v) => !['home', 'cams', 'lights', 'climate'].includes(v[0]) && (!v[3] || S.me.admin));
+  return { title: 'Więcej', body: `<div class="menu">${items.map(([v, label, icon]) => `<button class="mi ${S.view === v ? 'on' : ''}" data-act="go:${v}"><span class="mi-i">${ic(icon, 22)}</span><span>${esc(label)}</span>${v === 'school' && school().unread > 0 ? '<i class="badge"></i>' : ''}${ic('right', 18)}</button>`).join('')}</div>` };
+}
+function shShot(file) {
+  const s = (S.shots || []).find((x) => x.file === file); if (!s) return null;
+  const url = s.url || API.shotUrl(s.file);
+  const body = `<img class="shot-big" alt="Zrzut z kamery ${esc(camName('camera.' + s.camera))}" src="${esc(url)}">
+    <div class="row-btns"><button class="btn" data-act="shareShot:${esc(file)}">${ic('share', 18)}Udostępnij</button><button class="btn ghost" data-act="openShot:${esc(file)}">${ic('expand', 18)}Otwórz</button><button class="btn ghost danger" data-act="delShot:${esc(file)}">${ic('trash', 18)}${S.delArm === file ? 'Na pewno usunąć?' : 'Usuń'}</button></div>`;
+  return { title: camName('camera.' + s.camera), sub: esc(new Date(s.ts * 1000).toLocaleString('pl-PL')) + (s.crop ? ' · przybliżony kadr' : ''), icon: 'images', body, cls: 'sh-wide' };
+}
+function shEvent(id) {
+  const ev = (S.events || []).find((x) => String(x.id) === String(id)); if (!ev) return null;
+  const clip = API.eventClip(ev);
+  const body = `${clip ? `<video class="shot-big" controls playsinline preload="metadata" poster="${esc(API.eventSnap(ev))}" src="${esc(clip)}"></video>` : `<img class="shot-big" alt="" src="${esc(API.eventSnap(ev))}">`}
+    <div class="kv"><div><span>Obiekt</span><b>${esc(OBJ[ev.label] || ev.label)}</b></div><div><span>Pewność</span><b>${Number.isFinite(ev.score) ? Math.round(ev.score * 100) + '%' : '–'}</b></div><div><span>Kiedy</span><b>${esc(rel(ev.start * 1000))}</b></div>${ev.end ? `<div><span>Trwało</span><b>${Math.max(1, Math.round(ev.end - ev.start))} s</b></div>` : ''}</div>
+    <button class="btn wide" data-act="camLive:camera.${esc(ev.camera)}">${ic('live', 18)}Kamera na żywo</button>`;
+  return { title: (OBJ[ev.label] || ev.label).replace(/^./, (x) => x.toUpperCase()) + ' · ' + camName('camera.' + ev.camera), sub: esc(new Date(ev.start * 1000).toLocaleString('pl-PL')) + (ev.zones && ev.zones.length ? ' · ' + esc(ev.zones.join(', ')) : ''), icon: 'walk', body, cls: 'sh-wide' };
 }
 
 // ------------------------------------------------------------------ akcje
+function optimistic(e, state, attrs) {
+  const p = S.states[e]; if (!p) return null;
+  S.states[e] = { ...p, state, attributes: { ...p.attributes, ...(attrs || {}) }, last_changed: new Date().toISOString() };
+  return p;
+}
+function svcDomain(e) { const d = dom(e); return ['light', 'switch', 'fan', 'input_boolean', 'automation', 'cover', 'scene', 'script'].includes(d) ? d : 'homeassistant'; }
+function toggleEntity(e) {
+  if (!ok(e)) return;
+  const on = sv(e) === 'on'; const prev = optimistic(e, on ? 'off' : 'on');
+  buzz(); schedule();
+  call(svcDomain(e), on ? 'turn_off' : 'turn_on', { entity_id: e }).then((r) => { if (!r.success && prev) { S.states[e] = prev; schedule(); } });
+}
+function turnOffList(list, msg) {
+  list = list.filter((e) => sv(e) === 'on'); if (!list.length) return;
+  const prev = list.map((e) => [e, dom(e) === 'light' ? attr(e, 'brightness') : null]);
+  list.forEach((e) => optimistic(e, 'off')); buzz(12); schedule();
+  const byDom = {}; list.forEach((e) => { const d = svcDomain(e); (byDom[d] = byDom[d] || []).push(e); });
+  Object.entries(byDom).forEach(([d, ids]) => call(d, 'turn_off', { entity_id: ids }));
+  toast(msg || ('Wyłączono ' + list.length + ' ' + plural(list.length, 'światło', 'światła', 'świateł')), {
+    icon: 'bulb',
+    undo: () => { prev.forEach(([e, b]) => { optimistic(e, 'on'); if (dom(e) === 'light' && b) call('light', 'turn_on', { entity_id: e, brightness: b }); else call(svcDomain(e), 'turn_on', { entity_id: e }); }); schedule(); toast('Przywrócono'); },
+  });
+}
+function setBri(e, pct) {
+  pct = Math.round(pct);
+  if (pct <= 0) { optimistic(e, 'off'); call('light', 'turn_off', { entity_id: e }); } else { optimistic(e, 'on', { brightness: Math.round(pct * 2.55) }); call('light', 'turn_on', { entity_id: e, brightness_pct: pct }); }
+  schedule();
+}
+function coverDo(e, what) {
+  const prev = optimistic(e, what === 'open' ? 'opening' : 'closing'); schedule(); buzz(25);
+  call('cover', what === 'open' ? 'open_cover' : 'close_cover', { entity_id: e }).then((r) => { if (!r.success && prev) { S.states[e] = prev; schedule(); } else toast(what === 'open' ? 'Brama się otwiera' : 'Brama się zamyka', { icon: 'garage' }); });
+}
+async function shareShot(s) {
+  if (API.demo) { toast('W podglądzie udostępnianie jest wyłączone. W HA zadziała.', { icon: 'info' }); return; }
+  const url = s.url || API.shotUrl(s.file);
+  const name = (s.file || 'zrzut.jpg').split('/').pop();
+  try {
+    const blob = await (await fetch(url)).blob();
+    const file = new File([blob], name, { type: blob.type || 'image/jpeg' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Zrzut z kamery' }); return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    toast('Pobrano ' + name, { icon: 'images' });
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+    window.open(url, '_blank');
+  }
+}
 const ACT = {
-  view(el) { S.view = el.dataset.v; LS.set('view', S.view.startsWith('a_') ? 'start' : S.view); window.scrollTo(0, 0); if (S.view.startsWith('a_')) { S.hist = {}; S.histAt = {}; } render(); },
-  theme() { setTheme(S.theme === 'b' ? 'a' : 'b'); toast(S.theme === 'b' ? 'Motyw: Kineskop' : 'Motyw: Jasny'); },
-  settheme(el) { setTheme(el.dataset.t); },
-  fx() { S.fx = !S.fx; LS.set('fx', S.fx ? '1' : '0'); render(); },
-  target(el) { setTarget(parseFloat(el.dataset.d)); },
-  toggle(el) { const e = el.dataset.e; const d = dom(e); call(d === 'light' ? 'light' : 'switch', 'toggle', { entity_id: e }); },
-  alloff() { const on = lightsOn(); if (!on.length) return; const L = on.filter((e) => dom(e) === 'light'); const W = on.filter((e) => dom(e) === 'switch'); if (L.length) call('light', 'turn_off', { entity_id: L }); if (W.length) call('switch', 'turn_off', { entity_id: W }); toast('Gaszę ' + on.length + ' świateł'); },
-  garage() {
-    const g = garage(); if (!g) return;
-    if (!(S.armed && S.armed.k === 'garage' && S.armed.until > Date.now())) { S.armed = { k: 'garage', until: Date.now() + 4000 }; render(); setTimeout(render, 4100); return; }
-    S.armed = null; call('cover', g.open ? 'close_cover' : 'open_cover', { entity_id: g.eid }).then((r) => { if (r.success) toast(g.open ? 'Zamykam bramę' : 'Otwieram bramę'); }); render();
+  go: (v) => { if (S.sheet) closeSheet(); go(v); },
+  closeSheet: () => closeSheet(),
+  sheet: (a) => { const [t, ...rest] = a.split(':'); openSheet(t, rest.join(':')); },
+  toggle: (_, el) => toggleEntity(el.dataset.e),
+  allOff: () => turnOffList(lightsOn()),
+  offList: (a) => turnOffList(a.split(',')),
+  room: (id) => { const r = index().rooms.find((x) => x.id === id); if (!r) return; const on = lightsOn(r.lights); if (on.length) turnOffList(on); else { r.lights.forEach((e) => optimistic(e, 'on')); const byDom = {}; r.lights.forEach((e) => { const d = svcDomain(e); (byDom[d] = byDom[d] || []).push(e); }); Object.entries(byDom).forEach(([d, ids]) => call(d, 'turn_on', { entity_id: ids })); schedule(); } },
+  floor: (id) => openSheet('floor', id),
+  gate: () => openSheet('gate'),
+  washer: () => openSheet('washer'),
+  cam: (_, el) => Viewer.open(el.dataset.e),
+  camLive: (e) => { closeSheet(); Viewer.open(e); },
+  tgt: (d) => { const t = heatTarget(); if (t && Number.isFinite(t.val)) { setTarget(t.val + (+d) * t.step); buzz(5); } },
+  mode: (o) => { const e = index().roles.heat_mode; if (!e) return; const prev = optimistic(e, o); schedule(); call('input_select', 'select_option', { entity_id: e, option: o }).then((r) => { if (!r.success && prev) { S.states[e] = prev; schedule(); } }); },
+  lfloor: (f) => { S.lightFloor = f; LS.set('lfloor', f); schedule(); },
+  autoToggle: (e) => { const on = sv(e) === 'on'; const prev = optimistic(e, on ? 'off' : 'on'); schedule(); call('automation', on ? 'turn_off' : 'turn_on', { entity_id: e }).then((r) => { if (!r.success && prev) { S.states[e] = prev; schedule(); } else toast((on ? 'Wyłączono: ' : 'Włączono: ') + fname(e)); }); },
+  theme: (t) => { S.dev.theme = t; LS.set('theme', t); schedule(); },
+  dev: (k) => { S.dev[k] = !S.dev[k]; LS.set(k, S.dev[k] ? '1' : '0'); if (k === 'kiosk') { ['saver', 'gate', 'dim'].forEach((x) => { S.dev[x] = S.dev.kiosk; LS.set(x, S.dev.kiosk ? '1' : '0'); }); } schedule(); },
+  saverMin: (m) => { S.dev.saverMin = +m; LS.set('saverMin', m); schedule(); },
+  saverNow: () => setTimeout(() => Saver.show(), 300),
+  gateTest: () => { const c = gateCam(); if (c) Viewer.open(c, { alert: 'Test alertu' }); },
+  saveRoles: async () => {
+    const map = {}; document.querySelectorAll('select[data-role]').forEach((s) => { if (s.value) map[s.dataset.role] = s.value; });
+    try { await API.saveSettings({ map }); toast('Zapisano dla wszystkich ekranów', { icon: 'check' }); } catch (e) { toast('Nie udało się zapisać'); }
   },
-  scene(el) { runScene(el.dataset.e || null); },
-  floor(el) { S.floor = el.dataset.f; LS.set('floor', S.floor); render(); },
-  wake() { S.nightOff = Date.now() + 10 * 60 * 1000; render(); },
-  night() { S.settings.night = S.settings.night === false; saveSettings(); },
-  save() {
-    const map = {};
-    $app.querySelectorAll('select[data-role]').forEach((s) => { if (s.value) map[s.dataset.role] = s.value; });
-    S.settings.map = map; saveSettings();
+  event: (id) => openSheet('event', id),
+  shot: (f) => { S.delArm = null; openSheet('shot', f); },
+  shareShot: (f) => { const s = (S.shots || []).find((x) => x.file === f); if (s) shareShot(s); },
+  openShot: (f) => { if (API.demo) { toast('W podglądzie otwieranie jest wyłączone. W HA zadziała.', { icon: 'info' }); return; } const s = (S.shots || []).find((x) => x.file === f); if (s) window.open(s.url || API.shotUrl(s.file), '_blank'); },
+  delShot: async (f) => {
+    if (S.delArm !== f) { S.delArm = f; schedule(); setTimeout(() => { if (S.delArm === f) { S.delArm = null; schedule(); } }, 4000); return; }
+    try { await API.delShot(f); S.shots = (S.shots || []).filter((x) => x.file !== f); S.delArm = null; closeSheet(); toast('Usunięto zrzut'); } catch (e) { toast('Nie udało się usunąć'); }
+  },
+  undo: () => { const u = toastUndo; hideToast(); toastUndo = null; if (u) u(); },
+  toastAct: () => { const t = document.getElementById('toast'); const f = t.toastAction; hideToast(); if (f) f(); },
+  hs: (a) => { const i = a.lastIndexOf(':'); const e = a.slice(0, i); const [h, s2] = a.slice(i + 1).split(',').map(Number); optimistic(e, 'on', { hs_color: [h, s2] }); call('light', 'turn_on', { entity_id: e, hs_color: [h, s2] }); schedule(); buzz(); },
+  bri: (a) => { const i = a.lastIndexOf(':'); setBri(a.slice(0, i), +a.slice(i + 1)); buzz(); },
+  run: (e) => { call(dom(e), 'turn_on', { entity_id: e }).then((r) => { if (r.success) { toast('Gotowe: ' + fname(e), { icon: 'sparkle' }); closeSheet(); } }); },
+  doAll: (kind) => {
+    const X = index(); const L = kind === 'night' && X.floors.length > 1 ? lightsOn(X.floors.slice(1).flatMap((f) => lightsByFloor(f))) : lightsOn();
+    if (L.length) turnOffList(L); const g = garage(); if (g && g.open) coverDo(g.eid, 'close');
+    closeSheet();
+  },
+  coverClose: (e) => coverDo(e, 'close'),
+  slideKey: (_, el, ev) => { if (ev.detail === 0) coverDo(el.dataset.e, el.dataset.do); },
+  coverStop: (e) => { call('cover', 'stop_cover', { entity_id: e }); buzz(20); },
+};
+
+// ==== src/55-input.js
+// ------------------------------------------------------------------ dotyk: kliknięcia, przytrzymanie, suwaki, przeciąganie arkusza
+function onClick(ev) {
+  if (Date.now() - S.held < 650) { ev.preventDefault(); ev.stopPropagation(); return; }
+  const el = ev.target.closest('[data-act]'); if (!el || el.disabled) return;
+  if (el.closest('[data-stop]') && el.hasAttribute('data-stop')) return;
+  const a = el.dataset.act; const i = a.indexOf(':');
+  const name = i < 0 ? a : a.slice(0, i); const arg = i < 0 ? '' : a.slice(i + 1);
+  const f = ACT[name]; if (!f) return;
+  ev.preventDefault(); ev.stopPropagation();
+  f(arg, el, ev);
+}
+let holdT = 0; let holdStart = null;
+function onDown(ev) {
+  S.lastInput = Date.now();
+  const sl = ev.target.closest('[data-slider]');
+  if (sl) { startSlider(sl, ev); return; }
+  const gr = ev.target.closest('[data-grab]');
+  if (gr && !ev.target.closest('button') && !document.documentElement.classList.contains('wide')) { startSheetDrag(gr, ev); return; }
+  const h = ev.target.closest('[data-hold]');
+  if (h && !h.disabled) {
+    holdStart = { x: ev.clientX, y: ev.clientY, el: h };
+    clearTimeout(holdT);
+    holdT = setTimeout(() => { if (!holdStart) return; S.held = Date.now(); h.classList.add('held'); setTimeout(() => h.classList.remove('held'), 300); buzz(18); openSheet(h.dataset.hold, h.dataset.e); holdStart = null; }, 460);
+  }
+}
+function onMove(ev) {
+  if (holdStart && Math.hypot(ev.clientX - holdStart.x, ev.clientY - holdStart.y) > 10) { clearTimeout(holdT); holdStart = null; }
+  if (S.drag) S.drag.move(ev);
+  const ch = ev.target.closest && ev.target.closest('svg[data-chart]');
+  if (ch) chartHover(ch, ev);
+}
+function onUp(ev) {
+  clearTimeout(holdT); holdStart = null;
+  if (S.drag) { const d = S.drag; S.drag = null; d.up(ev); }
+}
+function startSlider(el, ev) {
+  ev.preventDefault();
+  const kind = el.dataset.slider; const e = el.dataset.e;
+  try { el.setPointerCapture(ev.pointerId); } catch (x) { /* stary przeglądarka */ }
+  const r = el.getBoundingClientRect();
+  let last = 0; let val = null; let moved = false;
+  if (kind === 'bri') {
+    const set = (cy) => { val = clamp(Math.round((r.bottom - cy) / r.height * 100), 0, 100); el.style.setProperty('--v', val + '%'); el.classList.toggle('on', val > 0); const l = el.querySelector('.vl'); if (l) l.textContent = val ? val + '%' : 'Wył.'; el.setAttribute('aria-valuenow', val); };
+    set(ev.clientY);
+    S.drag = { el, move(m) { moved = true; set(m.clientY); if (Date.now() - last > 320) { last = Date.now(); setBriQuiet(e, val); } }, up() { setBri(e, val); buzz(6); } };
+  } else if (kind === 'ct') {
+    const mn = +el.dataset.min; const mx = +el.dataset.max;
+    const set = (cx) => { const f = clamp((cx - r.left) / r.width, 0, 1); val = Math.round((mn + f * (mx - mn)) / 50) * 50; el.style.setProperty('--v', (f * 100).toFixed(1) + '%'); const l = el.closest('.ctl').querySelector('[data-ctv]'); if (l) l.textContent = val + ' K'; };
+    set(ev.clientX);
+    S.drag = { el, move(m) { set(m.clientX); }, up() { optimistic(e, 'on', { color_temp_kelvin: val }); call('light', 'turn_on', { entity_id: e, color_temp_kelvin: val }); buzz(6); schedule(); } };
+  } else if (kind === 'dial') {
+    const t = heatTarget(); if (!t) return;
+    const wrap = el.closest('.dial-wrap');
+    const set = (cx, cy) => {
+      const rr = el.getBoundingClientRect(); const x = cx - (rr.left + rr.width / 2); const y = cy - (rr.top + rr.height / 2);
+      let a = Math.atan2(y, x) * 180 / Math.PI; let rel2 = (a - 135 + 720) % 360; if (rel2 > 270) rel2 = rel2 > 315 ? 0 : 270;
+      const v = clamp(Math.round((t.min + rel2 / 270 * (t.max - t.min)) / t.step) * t.step, t.min, t.max);
+      if (v === val) return; val = v; buzz(4);
+      if (t.kind === 'input') S.states[t.eid] = { ...S.states[t.eid], state: String(v) }; else S.states[t.eid] = { ...S.states[t.eid], attributes: { ...S.states[t.eid].attributes, temperature: v } };
+      TPL.innerHTML = dial({ ...t, val: v }, houseTemp().t, parseInt(wrap.style.getPropertyValue('--size'), 10) || 300);
+      const nw = TPL.content.firstElementChild; S.bypass = true; morph(wrap, nw); S.bypass = false;
+    };
+    set(ev.clientX, ev.clientY);
+    S.drag = { el, move(m) { moved = true; set(m.clientX, m.clientY); }, up() { if (val !== null) setTarget(val, true); } };
+  } else if (kind === 'slide') {
+    const track = el.parentElement; const tr = track.getBoundingClientRect(); const kr = el.getBoundingClientRect();
+    const max = tr.width - kr.width - 8; const x0 = ev.clientX; let off = 0;
+    const fill = track.querySelector('.slide-fill');
+    el.style.transition = 'none'; if (fill) fill.style.transition = 'none';
+    const set = (cx) => { off = clamp(cx - x0, 0, max); el.style.transform = `translateX(${off}px)`; if (fill) fill.style.width = (off + kr.width + 4) + 'px'; track.style.setProperty('--p', (off / max).toFixed(2)); };
+    S.drag = {
+      el, move(m) { moved = true; set(m.clientX); },
+      up(u) {
+        el.style.transition = ''; if (fill) fill.style.transition = '';
+        if (off > max * 0.86) {
+          el.style.transform = `translateX(${max}px)`; S.held = Date.now();
+          coverDo(e, el.dataset.do);
+          setTimeout(() => { el.style.transform = ''; if (fill) fill.style.width = ''; track.style.setProperty('--p', 0); }, 1400);
+        } else {
+          el.style.transform = ''; if (fill) fill.style.width = ''; track.style.setProperty('--p', 0);
+          if (!moved || off < 6) { track.classList.remove('nudge'); void track.offsetWidth; track.classList.add('nudge'); }
+        }
+      },
+    };
+  }
+}
+let briQuietT = 0;
+function setBriQuiet(e, pct) {
+  clearTimeout(briQuietT);
+  if (pct > 0) call('light', 'turn_on', { entity_id: e, brightness_pct: pct }, true);
+}
+function startSheetDrag(gr, ev) {
+  const sh = gr.closest('.sheet'); if (!sh) return;
+  const y0 = ev.clientY; let dy = 0; const t0 = Date.now();
+  sh.style.transition = 'none';
+  S.drag = {
+    el: sh,
+    move(m) { dy = Math.max(0, m.clientY - y0); sh.style.transform = `translateY(${dy}px)`; },
+    up() { sh.style.transition = ''; const fast = dy > 40 && Date.now() - t0 < 250; if (dy > 120 || fast) { sh.style.transform = 'translateY(100%)'; closeSheet(); } else sh.style.transform = ''; },
+  };
+}
+function onKey(ev) {
+  S.lastInput = Date.now();
+  if (Saver.on) { Saver.hide(); ev.preventDefault(); return; }
+  if (Viewer.el) { Viewer.key(ev); return; }
+  if (ev.key === 'Escape' && S.sheet) { closeSheet(); return; }
+  const t = ev.target;
+  if (t && t.getAttribute && t.getAttribute('role') === 'slider' && t.dataset.slider === 'dial' && (ev.key === 'ArrowUp' || ev.key === 'ArrowRight' || ev.key === 'ArrowDown' || ev.key === 'ArrowLeft')) {
+    ev.preventDefault(); ACT.tgt(ev.key === 'ArrowUp' || ev.key === 'ArrowRight' ? 1 : -1);
+  }
+  if (t && t.dataset && t.dataset.slider === 'bri' && /Arrow/.test(ev.key)) { ev.preventDefault(); const e = t.dataset.e; setBri(e, clamp(brightness(e) + (ev.key === 'ArrowUp' || ev.key === 'ArrowRight' ? 10 : -10), 0, 100)); }
+}
+
+// ==== src/60-viewer.js
+// ------------------------------------------------------------------ podgląd kamery na pełnym ekranie
+// Gesty: szczypanie = zoom, dwuklik = 2,5x w tym miejscu, przesuwanie przy zoomie, w bok = następna kamera,
+// w dół = zamknij, dotknięcie = pokaż/ukryj przyciski. Migawka = zrzut do HA (przy zoomie zapisuje kadr).
+const CAMCACHE = {};
+const SHORT = { car: 'auto', person: 'osoba', motorcycle: 'motor', bicycle: 'rower' };
+const Viewer = {
+  el: null, eid: null, live: null, z: { s: 1, x: 0, y: 0 }, uiT: 0, alertT: 0, clockT: 0, evMode: null,
+  open(eid, opt = {}) {
+    if (Saver.on) Saver.hide(true);
+    if (this.el && this.eid === eid) { if (opt.alert) this.setAlert(opt.alert); return; }
+    if (this.el) this.close(true);
+    this.eid = eid; this.z = { s: 1, x: 0, y: 0 }; this.evMode = null;
+    const X = index(); const cams = X.cameras;
+    const el = document.createElement('div'); el.className = 'viewer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+    el.innerHTML = `<div class="v-stage"><div class="v-media"></div><div class="v-flash"></div><div class="v-spin">${ic('cam', 28)}<span>Łączę z kamerą…</span></div></div>
+      <div class="v-top">
+        <button class="v-btn" data-v="close" aria-label="Zamknij">${ic('x', 22)}</button>
+        <div class="v-title"><b></b><span class="v-sub"><span class="v-live"><i></i><span>ŁĄCZĘ</span></span><span class="v-clock"></span></span></div>
+        <div class="v-dots" aria-hidden="true">${cams.map((c) => `<i data-c="${esc(c)}"></i>`).join('')}</div>
+        ${document.fullscreenEnabled ? `<button class="v-btn" data-v="full" aria-label="Pełny ekran">${ic('expand', 20)}</button>` : '<span class="v-sp"></span>'}
+      </div>
+      <div class="v-alert" hidden></div>
+      ${cams.length > 1 ? `<button class="v-nav l" data-v="prev" aria-label="Poprzednia kamera">${ic('left', 28)}</button><button class="v-nav r" data-v="next" aria-label="Następna kamera">${ic('right', 28)}</button>` : ''}
+      <div class="v-bottom">
+        <div class="v-evs" role="list"></div>
+        <div class="v-gate"></div>
+        <div class="v-ctrl">
+          <div class="v-zoom" role="group" aria-label="Przybliżenie"><button data-v="z1" class="on">1×</button><button data-v="z2">2×</button><button data-v="z4">4×</button></div>
+          <button class="v-shutter" data-v="snap" aria-label="Zrób zrzut ekranu"><i></i></button>
+          <button class="v-gal" data-v="gallery" aria-label="Zrzuty"><span class="v-gal-in">${ic('images', 22)}</span></button>
+        </div>
+      </div>`;
+    document.body.appendChild(el); this.el = el;
+    document.documentElement.classList.add('viewer-open');
+    el.addEventListener('click', (e) => this.onClick(e));
+    const stage = el.querySelector('.v-stage');
+    stage.addEventListener('pointerdown', (e) => this.down(e));
+    stage.addEventListener('pointermove', (e) => this.move(e));
+    stage.addEventListener('pointerup', (e) => this.up(e));
+    stage.addEventListener('pointercancel', (e) => this.up(e));
+    stage.addEventListener('wheel', (e) => { e.preventDefault(); const r = stage.getBoundingClientRect(); this.zoomAt(this.z.s * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+    this.ptr = new Map();
+    this.load(eid);
+    this.clockT = setInterval(() => { const c = el.querySelector('.v-clock'); if (c) { const d = new Date(); c.textContent = hhmm(d) + ':' + pad(d.getSeconds()); } }, 1000);
+    if (opt.alert) this.setAlert(opt.alert);
+    this.poke();
+    requestAnimationFrame(() => el.classList.add('show'));
+    loadEvents(true); loadShots();
+  },
+  load(eid) {
+    const el = this.el; this.eid = eid; this.evMode = null;
+    if (this.live) { this.live.stop(); this.live = null; }
+    el.querySelector('.v-title b').textContent = camName(eid);
+    el.setAttribute('aria-label', 'Kamera ' + camName(eid));
+    el.querySelectorAll('.v-dots i').forEach((d) => d.classList.toggle('on', d.dataset.c === eid));
+    const media = el.querySelector('.v-media'); media.innerHTML = '';
+    if (CAMCACHE[eid]) { const img = document.createElement('img'); img.src = CAMCACHE[eid]; img.className = 'v-poster'; img.alt = ''; media.appendChild(img); }
+    el.classList.remove('is-live', 'is-still', 'is-ev'); el.classList.add('is-loading');
+    this.setLive('ŁĄCZĘ');
+    const lv = API.live(eid, (stt) => {
+      if (this.live !== lv) return;
+      el.classList.remove('is-loading');
+      if (stt === 'live') { el.classList.add('is-live'); el.classList.remove('is-still'); this.setLive('NA ŻYWO'); }
+      else if (stt === 'still') { el.classList.add('is-still'); this.setLive('KLATKI 1/s'); }
+      else this.setLive('BRAK OBRAZU');
+      const p = media.querySelector('.v-poster'); if (p && stt !== 'error') p.remove();
+    });
+    this.live = lv; media.appendChild(lv.el);
+    this.resetZoom(true);
+    this.renderGate(); this.renderEvents();
+  },
+  setLive(t) { const s = this.el && this.el.querySelector('.v-live span'); if (s) s.textContent = t; },
+  renderGate() {
+    const box = this.el.querySelector('.v-gate'); const g = garage();
+    if (g && g.okk && this.eid === gateCam()) { TPL.innerHTML = slideCtl(g); box.replaceChildren(TPL.content); box.hidden = false; } else { box.innerHTML = ''; box.hidden = true; }
+  },
+  renderEvents() {
+    const box = this.el.querySelector('.v-evs'); const base = this.eid.split('.')[1];
+    const evs = (S.events || []).filter((e) => e.camera === base).slice(0, 14);
+    box.innerHTML = evs.length ? `<button class="v-ev live ${this.evMode ? '' : 'on'}" data-v="live">${ic('live', 18)}<span>Na żywo</span></button>` + evs.map((e) => `<button class="v-ev ${this.evMode === e.id ? 'on' : ''}" data-v="ev" data-id="${esc(e.id)}"><img alt="" loading="lazy" src="${esc(API.eventThumb(e))}"><span>${esc(hhmm(new Date(e.start * 1000)))} · ${esc(SHORT[e.label] || OBJ[e.label] || e.label)}</span></button>`).join('') : '';
+    box.hidden = !evs.length;
+  },
+  showEvent(id) {
+    const ev = (S.events || []).find((x) => String(x.id) === String(id)); if (!ev) return;
+    if (this.live) { this.live.stop(); this.live = null; }
+    this.evMode = ev.id; this.resetZoom(true);
+    const media = this.el.querySelector('.v-media'); const clip = API.eventClip(ev);
+    media.innerHTML = clip ? `<div class="live-el"><video autoplay muted playsinline controls loop poster="${esc(API.eventSnap(ev))}" src="${esc(clip)}"></video></div>` : `<div class="live-el"><img alt="" src="${esc(API.eventSnap(ev))}"></div>`;
+    this.el.classList.remove('is-live', 'is-still', 'is-loading'); this.el.classList.add('is-ev');
+    this.setLive((OBJ[ev.label] || ev.label).toUpperCase() + ' · ' + rel(ev.start * 1000));
+    this.renderEvents();
+  },
+  setAlert(text) {
+    const a = this.el.querySelector('.v-alert');
+    a.innerHTML = `${ic('bell', 18)}<span><b>Ktoś przy bramie</b> · ${esc(text)}</span><span class="v-cd"></span>`;
+    a.hidden = false; this.el.classList.add('alerting'); buzz([60, 80, 60]);
+    let left = 60; clearInterval(this.alertT);
+    const cd = a.querySelector('.v-cd');
+    this.alertT = setInterval(() => { left--; if (cd) cd.textContent = 'zamknę za ' + left + ' s'; if (left <= 0) this.close(); }, 1000);
+  },
+  stopAlert() { clearInterval(this.alertT); this.alertT = 0; const a = this.el && this.el.querySelector('.v-cd'); if (a) a.textContent = ''; },
+  close(instant) {
+    if (!this.el) return;
+    const el = this.el; this.el = null;
+    if (this.live) { this.live.stop(); this.live = null; }
+    clearInterval(this.clockT); clearInterval(this.alertT); clearTimeout(this.uiT);
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    document.documentElement.classList.remove('viewer-open');
+    if (instant) el.remove(); else { el.classList.remove('show'); el.classList.add('hiding'); setTimeout(() => el.remove(), 260); }
+    S.lastInput = Date.now(); schedule();
+  },
+  step(dir) {
+    const cams = index().cameras; if (cams.length < 2) return;
+    const i = cams.indexOf(this.eid); const n = cams[(i + dir + cams.length) % cams.length];
+    const m = this.el.querySelector('.v-media'); m.style.transition = 'none'; m.style.opacity = '0';
+    this.load(n); buzz(6);
+    requestAnimationFrame(() => { m.style.transition = ''; m.style.opacity = ''; });
+  },
+  poke() {
+    if (!this.el) return;
+    this.el.classList.remove('hide-ui'); clearTimeout(this.uiT);
+    this.uiT = setTimeout(() => { if (this.el && !this.el.classList.contains('alerting')) this.el.classList.add('hide-ui'); }, 5000);
+  },
+  onClick(e) {
+    const b = e.target.closest('[data-v],[data-act]'); this.poke(); if (this.alertT) this.stopAlert();
+    if (!b) return;
+    if (b.hasAttribute('data-act')) return; // suwak bramy obsługuje wspólny kod
+    e.stopPropagation();
+    const v = b.dataset.v;
+    if (v === 'close') this.close();
+    else if (v === 'prev') this.step(-1);
+    else if (v === 'next') this.step(1);
+    else if (v === 'snap') this.snap();
+    else if (v === 'gallery') { this.close(); go('cams'); }
+    else if (v === 'full') { if (document.fullscreenElement) document.exitFullscreen(); else this.el.requestFullscreen().catch(() => toast('Pełny ekran niedostępny w tej aplikacji')); }
+    else if (v === 'z1' || v === 'z2' || v === 'z4') { const r = this.el.querySelector('.v-stage').getBoundingClientRect(); const s = +v.slice(1); this.zoomAt(s, r.width / 2, r.height / 2, true, true); }
+    else if (v === 'live') this.load(this.eid);
+    else if (v === 'ev') this.showEvent(b.dataset.id);
+  },
+  key(e) {
+    if (e.key === 'Escape') this.close();
+    else if (e.key === 'ArrowRight') this.step(1);
+    else if (e.key === 'ArrowLeft') this.step(-1);
+    else if (e.key === ' ') { e.preventDefault(); this.snap(); }
+    else if (e.key === '+' || e.key === '=') { const r = this.el.querySelector('.v-stage').getBoundingClientRect(); this.zoomAt(this.z.s * 1.5, r.width / 2, r.height / 2, true); }
+    else if (e.key === '-') { const r = this.el.querySelector('.v-stage').getBoundingClientRect(); this.zoomAt(this.z.s / 1.5, r.width / 2, r.height / 2, true); }
+    this.poke();
+  },
+  // --- zoom i przesuwanie
+  apply(anim) {
+    const m = this.el.querySelector('.v-media');
+    m.style.transition = anim ? 'transform .28s cubic-bezier(.2,.8,.2,1)' : 'none';
+    m.style.transform = `translate(${this.z.x}px, ${this.z.y}px) scale(${this.z.s})`;
+    this.el.classList.toggle('zoomed', this.z.s > 1.02);
+    this.el.querySelectorAll('.v-zoom button').forEach((b) => b.classList.toggle('on', Math.abs(+b.dataset.v.slice(1) - this.z.s) < 0.15));
+  },
+  bounds() { const r = this.el.querySelector('.v-stage').getBoundingClientRect(); return { w: r.width, h: r.height }; },
+  clampZ() { const { w, h } = this.bounds(); const s = this.z.s; this.z.x = clamp(this.z.x, w - w * s, 0); this.z.y = clamp(this.z.y, h - h * s, 0); },
+  zoomAt(s1, px, py, anim, abs) {
+    s1 = clamp(s1, 1, 6); const s0 = this.z.s;
+    this.z.x = px - (px - this.z.x) * (s1 / s0); this.z.y = py - (py - this.z.y) * (s1 / s0); this.z.s = s1;
+    if (abs && s1 === 1) { this.z.x = 0; this.z.y = 0; }
+    this.clampZ(); this.apply(anim); this.poke();
+  },
+  resetZoom(instant) { this.z = { s: 1, x: 0, y: 0 }; if (this.el) this.apply(!instant); },
+  down(e) {
+    const stage = e.currentTarget; try { stage.setPointerCapture(e.pointerId); } catch (x) { /* */ }
+    this.ptr.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: Date.now() });
+    if (this.alertT) this.stopAlert();
+    if (this.ptr.size === 2) { const [a, b] = [...this.ptr.values()]; this.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), s: this.z.s }; this.swipe = null; }
+    else { this.swipe = { dx: 0, dy: 0 }; this.pan0 = { x: this.z.x, y: this.z.y }; }
+  },
+  move(e) {
+    const p = this.ptr.get(e.pointerId); if (!p) return;
+    p.x = e.clientX; p.y = e.clientY;
+    const r = this.el.querySelector('.v-stage').getBoundingClientRect();
+    if (this.ptr.size >= 2 && this.pinch) {
+      const [a, b] = [...this.ptr.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
+      this.zoomAt(this.pinch.s * d / this.pinch.d, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top, false);
+      return;
+    }
+    if (!this.swipe) return;
+    const dx = p.x - p.x0; const dy = p.y - p.y0; this.swipe = { dx, dy };
+    if (this.z.s > 1.02) { this.z.x = this.pan0.x + dx; this.z.y = this.pan0.y + dy; this.clampZ(); this.apply(false); return; }
+    const m = this.el.querySelector('.v-media');
+    if (Math.abs(dy) > Math.abs(dx) && dy > 0) { m.style.transition = 'none'; m.style.transform = `translateY(${dy}px) scale(${1 - Math.min(dy, 400) / 2000})`; this.el.style.setProperty('--fade', Math.max(0.35, 1 - dy / 500)); }
+    else if (Math.abs(dx) > 8 && index().cameras.length > 1) { m.style.transition = 'none'; m.style.transform = `translateX(${dx}px)`; }
+  },
+  up(e) {
+    const p = this.ptr.get(e.pointerId); this.ptr.delete(e.pointerId);
+    if (this.pinch) { if (this.ptr.size < 2) { this.pinch = null; if (this.z.s < 1.05) this.resetZoom(); } return; }
+    if (!p || !this.swipe) return;
+    const { dx, dy } = this.swipe; this.swipe = null; this.el.style.setProperty('--fade', 1);
+    const m = this.el.querySelector('.v-media');
+    const tap = Math.hypot(dx, dy) < 9 && Date.now() - p.t < 300;
+    if (tap) {
+      const r = this.el.querySelector('.v-stage').getBoundingClientRect(); const x = p.x - r.left; const y = p.y - r.top;
+      if (this.lastTap && Date.now() - this.lastTap.t < 300 && Math.hypot(x - this.lastTap.x, y - this.lastTap.y) < 40) {
+        clearTimeout(this.tapT); this.lastTap = null;
+        if (this.z.s > 1.02) this.resetZoom(); else this.zoomAt(2.5, x, y, true);
+        buzz(5);
+      } else {
+        this.lastTap = { t: Date.now(), x, y };
+        clearTimeout(this.tapT); this.tapT = setTimeout(() => { if (!this.el) return; if (this.el.classList.contains('hide-ui')) this.poke(); else { this.el.classList.add('hide-ui'); clearTimeout(this.uiT); } }, 300);
+      }
+      return;
+    }
+    if (this.z.s > 1.02) return;
+    if (dy > 110 && Math.abs(dy) > Math.abs(dx)) { this.close(); return; }
+    if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) && index().cameras.length > 1) { m.style.transition = 'transform .18s ease, opacity .18s'; m.style.transform = `translateX(${dx > 0 ? 160 : -160}px)`; m.style.opacity = '0'; setTimeout(() => { if (this.el) { m.style.transform = ''; this.step(dx > 0 ? -1 : 1); } }, 170); return; }
+    this.apply(true);
+  },
+  cropRect() {
+    // widoczny kadr w ułamkach obrazu (0-1), gdy jest zoom
+    if (this.z.s <= 1.05) return null;
+    const media = this.live && this.live.media(); if (!media) return null;
+    const nw = media.naturalWidth || media.videoWidth || media.width; const nh = media.naturalHeight || media.videoHeight || media.height;
+    if (!nw || !nh) return null;
+    const { w, h } = this.bounds(); const k = Math.min(w / nw, h / nh); const ox = (w - nw * k) / 2; const oy = (h - nh * k) / 2;
+    const u0 = (0 - this.z.x) / this.z.s; const v0 = (0 - this.z.y) / this.z.s; const u1 = (w - this.z.x) / this.z.s; const v1 = (h - this.z.y) / this.z.s;
+    const x0 = clamp((u0 - ox) / (nw * k), 0, 1); const y0 = clamp((v0 - oy) / (nh * k), 0, 1); const x1 = clamp((u1 - ox) / (nw * k), 0, 1); const y1 = clamp((v1 - oy) / (nh * k), 0, 1);
+    if (x1 - x0 < 0.02 || y1 - y0 < 0.02) return null;
+    return { x: +x0.toFixed(4), y: +y0.toFixed(4), w: +(x1 - x0).toFixed(4), h: +(y1 - y0).toFixed(4) };
+  },
+  async snap() {
+    if (!this.el || this.snapping) return; this.snapping = true;
+    const el = this.el; const f = el.querySelector('.v-flash');
+    f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); buzz(20);
+    const sh = el.querySelector('.v-shutter'); sh.classList.add('busy');
+    const crop = this.cropRect();
+    try {
+      const r = await API.snapshot(this.eid, crop);
+      S.shots = [r].concat((S.shots || []).filter((x) => x.file !== r.file));
+      const g = el.querySelector('.v-gal-in');
+      if (g) { g.innerHTML = `<img alt="" src="${esc(r.thumb || r.url || API.shotUrl(r.file))}">`; g.parentElement.classList.remove('pop'); void g.offsetWidth; g.parentElement.classList.add('pop'); }
+      toast(crop ? 'Zapisano przybliżony kadr w HA' : 'Zapisano zrzut w HA', { icon: 'images', action: ['Udostępnij', () => shareShot(r)] });
+      schedule();
+    } catch (e) { toast('Nie udało się zrobić zrzutu'); }
+    sh.classList.remove('busy'); this.snapping = false;
   },
 };
-async function saveSettings() {
+// odświeżanie kafelków kamer (tylko widoczne, tylko gdy ekran aktywny)
+const camBusy = {};
+async function camRefresh() {
   try {
-    const r = await fetch('api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ map: S.settings.map || {}, night: S.settings.night }) });
-    if (r.ok) { const j = await r.json(); S.settings = j.settings; toast('Zapisane'); invalidate(); } else toast('Nie zapisano: ' + (await r.text()));
-  } catch (e) { toast('Nie zapisano'); }
+    if (document.hidden || Saver.on || Viewer.el || !S.loaded) return;
+    const imgs = Array.from(document.querySelectorAll('img[data-camimg]'));
+    const vh = innerHeight;
+    await Promise.all(imgs.map(async (img) => {
+      const r = img.getBoundingClientRect(); if (r.bottom < 0 || r.top > vh || !r.width) return;
+      const e = img.dataset.camimg; if (camBusy[e]) return; camBusy[e] = true;
+      try {
+        const u = await API.camFrame(e, r.width > 500 ? 960 : 640);
+        const old = CAMCACHE[e]; CAMCACHE[e] = u;
+        document.querySelectorAll(`img[data-camimg="${CSS.escape(e)}"]`).forEach((x) => { x.src = u; });
+        if (old && old !== u && old.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(old), 3000);
+      } catch (x) { /* kamera chwilowo niedostępna */ }
+      camBusy[e] = false;
+    }));
+  } catch (x) { /* */ }
 }
-$app.addEventListener('click', (ev) => {
-  const el = ev.target.closest('[data-act]'); if (!el || el.disabled) return;
-  if (el.tagName === 'SELECT') return;
-  const f = ACT[el.dataset.act]; if (f) { ev.preventDefault(); f(el); }
-});
-$app.addEventListener('change', (ev) => {
-  const el = ev.target;
-  if (el.dataset && el.dataset.act === 'mode') { const e = index().roles.heat_mode; if (e) call('input_select', 'select_option', { entity_id: e, option: el.value }).then((r) => { if (r.success) toast('Tryb: ' + el.value); }); el.blur(); }
-});
-$app.addEventListener('focusout', () => setTimeout(schedule, 50));
-document.addEventListener('keydown', (ev) => {
-  if (S.theme !== 'b' || S.view !== 'start' || ev.target.tagName === 'INPUT' || ev.target.tagName === 'SELECT') return;
-  const i = { F1: 0, F2: 1, F3: 2 }[ev.key]; if (i === undefined) return; ev.preventDefault(); runScene(scenes()[i].eid);
-});
-
-// zegar, kamery, tryb nocny
-let wasNight = null;
-setInterval(() => {
-  const d = new Date();
-  document.querySelectorAll('[data-clock]').forEach((el) => { el.textContent = el.hasAttribute('data-sec') ? hhmm(d) + ':' + pad(d.getSeconds()) : hhmm(d); });
-  const n = isNight(); if (wasNight !== null && n !== wasNight) render(); wasNight = n;
-}, 1000);
-let camBusy = false;
-setInterval(async () => {
-  if (document.hidden || camBusy) return;
-  const cams = [...new Set([...document.querySelectorAll('img[data-cam]')].map((i) => i.dataset.cam))];
-  if (!cams.length) return;
-  camBusy = true;
-  for (const e of cams) {
-    try {
-      const r = await fetch('api/camera/' + encodeURIComponent(e) + '?t=' + Date.now());
-      if (!r.ok) continue;
-      const u = URL.createObjectURL(await r.blob()); const old = CAM[e]; CAM[e] = u;
-      document.querySelectorAll('img[data-cam]').forEach((i) => { if (i.dataset.cam === e) i.src = u; });
-      if (old) setTimeout(() => URL.revokeObjectURL(old), 8000);
-    } catch (x) { /* kamera chwilowo niedostępna */ }
-  }
-  camBusy = false;
-}, 3000);
-setInterval(() => { loadCalendar(); if (S.view.startsWith('a_')) schedule(); }, 60 * 1000);
-
-// sesja ingress, gdy panel siedzi w pulpicie HA (karta Strona internetowa) - podtrzymanie co minutę
-let SESS = (location.hash.match(/s=([^&]+)/) || [])[1] || null;
-function parentHass() {
-  let w = window;
-  for (let i = 0; i < 5; i++) {
-    try { if (w === w.parent) break; w = w.parent; const ha = w.document.querySelector('home-assistant'); if (ha && ha.hass && ha.hass.connection) return ha.hass; } catch (e) { break; }
-  }
-  return null;
+function camLoop() {
+  const wait = document.documentElement.classList.contains('wide') ? 2500 : 4000;
+  camRefresh().finally(() => setTimeout(camLoop, wait));
 }
-if (SESS) history.replaceState(null, '', location.pathname + location.search);
-setInterval(async () => {
-  const h = parentHass(); if (!h) return;
-  const sv = (endpoint, data) => h.callWS({ type: 'supervisor/api', endpoint, method: 'post', ...(data ? { data } : {}) });
-  try { if (SESS) { await sv('/ingress/validate_session', { session: SESS }); return; } } catch (e) { /* sesja wygasła */ }
-  try { const r = await sv('/ingress/session'); if (r && r.session) { SESS = r.session; document.cookie = 'ingress_session=' + SESS + ';path=/api/hassio_ingress/;SameSite=Strict' + (location.protocol === 'https:' ? ';Secure' : ''); } } catch (e) { /* spróbuje za minutę */ }
-}, 60000);
 
-render();
-connect();
+// ==== src/70-saver.js
+// ------------------------------------------------------------------ wygaszacz tabletu, nocne przyciemnianie, alert z bramy
+const Saver = {
+  on: false, el: null, t: 0, shiftT: 0,
+  show() {
+    if (this.on || Viewer.el) return;
+    if (S.sheet) { S.sheet = null; schedule(); }
+    this.on = true;
+    const el = document.createElement('div'); el.className = 'saver'; el.setAttribute('aria-label', 'Wygaszacz - dotknij, żeby wrócić');
+    el.innerHTML = '<div class="sv-in"></div><span class="sv-hint">dotknij, żeby wrócić</span>';
+    document.body.appendChild(el); this.el = el;
+    const stop = (e) => { e.preventDefault(); e.stopPropagation(); this.hide(); };
+    el.addEventListener('pointerdown', stop); el.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
+    this.render(); this.t = setInterval(() => this.render(), 10000);
+    this.shift(); this.shiftT = setInterval(() => this.shift(), 60000);
+    requestAnimationFrame(() => el.classList.add('show'));
+  },
+  hide(instant) {
+    if (!this.on) return;
+    this.on = false; clearInterval(this.t); clearInterval(this.shiftT);
+    const el = this.el; this.el = null; S.lastInput = Date.now();
+    S.held = Date.now() - 300;
+    if (instant) el.remove(); else { el.classList.remove('show'); setTimeout(() => el.remove(), 400); }
+    schedule();
+  },
+  shift() { const i = this.el && this.el.querySelector('.sv-in'); if (i) i.style.transform = `translate(${Math.round(Math.random() * 40 - 20)}px, ${Math.round(Math.random() * 30 - 15)}px)`; },
+  items() {
+    const out = []; const g = garage(); const w = washer(); const sc = S.loaded ? school() : { kids: [] };
+    if (g && g.open) out.push(['warn', 'garage', 'Brama otwarta ' + rel(g.last)]);
+    if (w && w.running) out.push(['', 'wash', 'Pralka' + (w.fin ? ' skończy o ' + hhmm(w.fin) : ' pierze')]);
+    if (w && w.done) out.push(['ok', 'wash', 'Pranie gotowe']);
+    sc.kids.forEach((k) => {
+      if (k.cur) out.push(['', 'school', k.name + ': ' + k.cur.subject + ' do ' + k.cur.end]);
+      else if (k.day && k.day.count) out.push(['', 'school', k.name + ' ' + (k.isToday ? 'dziś' : (k.day.label || 'jutro')) + ' ' + (k.day.start || '') + '-' + (k.day.end || '')]);
+      const x = k.exams.find((y) => y.days_left <= 1); if (x) out.push(['warn', 'alert', k.name + ': ' + (x.title || x.kind) + (x.days_left === 0 ? ' dziś' : ' jutro')]);
+    });
+    const ev = calDay(0).filter((e) => e.allDay || new Date(e.start) > new Date()).concat(calDay(1)).slice(0, 2);
+    ev.forEach((e) => out.push(['', 'cal', (new Date(e.start).toDateString() === new Date().toDateString() ? (e.allDay ? 'Dziś' : hhmm(new Date(e.start))) : 'Jutro ' + (e.allDay ? '' : hhmm(new Date(e.start)))) + ' · ' + e.summary]));
+    return out.slice(0, 5);
+  },
+  render() {
+    if (!this.el) return;
+    const d = new Date(); const w = S.loaded ? weather() : null; const out = S.loaded ? outside() : NaN; const h = S.loaded ? houseTemp() : { t: NaN };
+    this.el.classList.toggle('night', S.dev.dim && isNight());
+    this.el.querySelector('.sv-in').innerHTML = `<div class="sv-time">${hhmm(d)}</div><div class="sv-date">${esc(dateLine(d))}</div>
+      <div class="sv-w">${Number.isFinite(out) ? `<span>${ic(w && /sun|clear/.test(w.key || '') ? (isNight() ? 'moon' : 'sun') : 'cloud', 26)}${f1(out, 0)}°${w ? ' ' + esc(w.cond) : ''}</span>` : ''}${Number.isFinite(h.t) ? `<span>${ic('home', 24)}${f1(h.t)}° w domu</span>` : ''}</div>
+      <div class="sv-items">${this.items().map(([tone, icon, t]) => `<div class="sv-it ${tone}">${ic(icon, 20)}<span>${esc(t)}</span></div>`).join('')}</div>`;
+  },
+};
+function idleLoop() {
+  if (S.dev.saver && !Saver.on && !Viewer.el && S.loaded && Date.now() - S.lastInput > S.dev.saverMin * 60000) Saver.show();
+  const night = S.dev.dim && isNight() && !Saver.on;
+  document.documentElement.classList.toggle('dimmed', night);
+  setTimeout(idleLoop, 5000);
+}
+const lastAlert = {};
+function onStateChange(eid, prev, next) {
+  if (!next) return;
+  const was = prev ? prev.state : null; const now = next.state;
+  // alert z bramy: Frigate wykrył osobę lub auto na kamerze przy bramie
+  if (S.dev.gate && now === 'on' && was !== 'on' && /_(person|car)_occupancy$/.test(eid)) {
+    const X = index(); const cam = gateCam();
+    if (cam && (X.camObj[cam] || []).includes(eid) && Date.now() - (lastAlert[cam] || 0) > 90000) {
+      lastAlert[cam] = Date.now();
+      Viewer.open(cam, { alert: /_person_/.test(eid) ? 'osoba' : 'samochód' });
+    }
+  }
+  // pralka skończyła
+  const R = IDX ? IDX.roles : null;
+  if (R && eid === R.washer_state && was && was !== now && /skoncz|finish|koniec|gotow/.test(norm(now)) && !/skoncz|finish|koniec|gotow/.test(norm(was))) toast('Pranie skończone', { icon: 'wash', ms: 8000 });
+  if (R && eid === R.garage && was && was !== now && (now === 'open' || now === 'closed') && !S.sheet) toast(now === 'open' ? 'Brama otwarta' : 'Brama zamknięta', { icon: 'garage' });
+}
+function onStatesLoaded() { loadEvents(); setTimeout(camRefresh, 300); }
+
+// ==== src/90-init.js
+// ------------------------------------------------------------------ start
+function render() {
+  lastFull = Date.now();
+  const html = document.documentElement;
+  const dark = darkNow();
+  if (html.dataset.theme !== (dark ? 'dark' : 'light')) {
+    html.dataset.theme = dark ? 'dark' : 'light';
+    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = dark ? '#000000' : '#F4F4F4';
+  }
+  html.classList.toggle('kiosk', S.dev.kiosk);
+  const a = document.activeElement;
+  if (a && $root.contains(a) && a.tagName === 'SELECT') { dirty = true; return; }
+  patch($root, layout());
+  patch($sheet, sheetHtml());
+  html.classList.toggle('sheet-open', !!S.sheet);
+  if (Viewer.el && S.loaded) Viewer.renderEvents && Viewer.el.querySelector('.v-evs') && !Viewer.el.querySelector('.v-evs').children.length && Viewer.renderEvents();
+}
+function init() {
+  document.addEventListener('click', onClick);
+  document.addEventListener('pointerdown', onDown, { passive: false });
+  document.addEventListener('pointermove', onMove, { passive: true });
+  document.addEventListener('pointerup', onUp);
+  document.addEventListener('pointercancel', onUp);
+  document.addEventListener('keydown', onKey);
+  document.addEventListener('contextmenu', (e) => { if (e.target.closest('[data-hold],.v-stage')) e.preventDefault(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { S.lastInput = Date.now(); schedule(); } });
+  ['pointerdown', 'wheel', 'touchstart'].forEach((t) => document.addEventListener(t, () => { S.lastInput = Date.now(); }, { passive: true, capture: true }));
+  addEventListener('resize', () => schedule());
+  document.addEventListener('pointerleave', (e) => { const ch = e.target.closest && e.target.closest('svg[data-chart]'); if (ch) { const g = ch.querySelector('.xh'); if (g) g.style.display = 'none'; } }, true);
+  API.connect(onMsg);
+  setInterval(() => schedule(), 15000);
+  camLoop(); idleLoop();
+  if (API.demo) setTimeout(() => toast('Podgląd z przykładowymi danymi', { icon: 'info', ms: 4000 }), 1400);
+  schedule();
+}
+init();
 })();

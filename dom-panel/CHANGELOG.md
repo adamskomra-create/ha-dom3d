@@ -1,3 +1,13 @@
+## 0.2.0
+
+- Nowy wygląd w stylu Tesla i Apple w miejsce motywów Jasny i Kineskop: jasny w dzień, ciemny nocą.
+- Tablet: dom z oświetlonymi piętrami i bramą, dok z celem ogrzewania. Telefon: kafelki jak w Apple Home.
+- Kamera na pełnym ekranie: zoom gestami, przełączanie kamer, zrzuty do `/media/dom-panel` (z kadrem przy zoomie), zdarzenia Frigate, suwak bramy.
+- Światła: przytrzymanie otwiera jasność, barwę i kolor; „Wyłącz wszystkie” z cofnięciem.
+- Klimat: tarcza celu, pokoje względem celu, wykres 24 h.
+- Wychodzę i Dobranoc: lista do sprawdzenia i jeden przycisk.
+- Tablet na ścianie: wygaszacz, alert „Ktoś przy bramie”, nocne przyciemnianie.
+
 ## 0.1.6
 
 - Pulpity działają na zwykłej karcie „Strona internetowa” (`/local/dom-panel/start.html?theme=a|b`) - bez własnego zasobu, także w aplikacji na telefonie bez przeładowania.

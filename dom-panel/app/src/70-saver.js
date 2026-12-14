@@ -1,0 +1,72 @@
+// ------------------------------------------------------------------ wygaszacz tabletu, nocne przyciemnianie, alert z bramy
+const Saver = {
+  on: false, el: null, t: 0, shiftT: 0,
+  show() {
+    if (this.on || Viewer.el) return;
+    if (S.sheet) { S.sheet = null; schedule(); }
+    this.on = true;
+    const el = document.createElement('div'); el.className = 'saver'; el.setAttribute('aria-label', 'Wygaszacz - dotknij, żeby wrócić');
+    el.innerHTML = '<div class="sv-in"></div><span class="sv-hint">dotknij, żeby wrócić</span>';
+    document.body.appendChild(el); this.el = el;
+    const stop = (e) => { e.preventDefault(); e.stopPropagation(); this.hide(); };
+    el.addEventListener('pointerdown', stop); el.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
+    this.render(); this.t = setInterval(() => this.render(), 10000);
+    this.shift(); this.shiftT = setInterval(() => this.shift(), 60000);
+    requestAnimationFrame(() => el.classList.add('show'));
+  },
+  hide(instant) {
+    if (!this.on) return;
+    this.on = false; clearInterval(this.t); clearInterval(this.shiftT);
+    const el = this.el; this.el = null; S.lastInput = Date.now();
+    S.held = Date.now() - 300;
+    if (instant) el.remove(); else { el.classList.remove('show'); setTimeout(() => el.remove(), 400); }
+    schedule();
+  },
+  shift() { const i = this.el && this.el.querySelector('.sv-in'); if (i) i.style.transform = `translate(${Math.round(Math.random() * 40 - 20)}px, ${Math.round(Math.random() * 30 - 15)}px)`; },
+  items() {
+    const out = []; const g = garage(); const w = washer(); const sc = S.loaded ? school() : { kids: [] };
+    if (g && g.open) out.push(['warn', 'garage', 'Brama otwarta ' + rel(g.last)]);
+    if (w && w.running) out.push(['', 'wash', 'Pralka' + (w.fin ? ' skończy o ' + hhmm(w.fin) : ' pierze')]);
+    if (w && w.done) out.push(['ok', 'wash', 'Pranie gotowe']);
+    sc.kids.forEach((k) => {
+      if (k.cur) out.push(['', 'school', k.name + ': ' + k.cur.subject + ' do ' + k.cur.end]);
+      else if (k.day && k.day.count) out.push(['', 'school', k.name + ' ' + (k.isToday ? 'dziś' : (k.day.label || 'jutro')) + ' ' + (k.day.start || '') + '-' + (k.day.end || '')]);
+      const x = k.exams.find((y) => y.days_left <= 1); if (x) out.push(['warn', 'alert', k.name + ': ' + (x.title || x.kind) + (x.days_left === 0 ? ' dziś' : ' jutro')]);
+    });
+    const ev = calDay(0).filter((e) => e.allDay || new Date(e.start) > new Date()).concat(calDay(1)).slice(0, 2);
+    ev.forEach((e) => out.push(['', 'cal', (new Date(e.start).toDateString() === new Date().toDateString() ? (e.allDay ? 'Dziś' : hhmm(new Date(e.start))) : 'Jutro ' + (e.allDay ? '' : hhmm(new Date(e.start)))) + ' · ' + e.summary]));
+    return out.slice(0, 5);
+  },
+  render() {
+    if (!this.el) return;
+    const d = new Date(); const w = S.loaded ? weather() : null; const out = S.loaded ? outside() : NaN; const h = S.loaded ? houseTemp() : { t: NaN };
+    this.el.classList.toggle('night', S.dev.dim && isNight());
+    this.el.querySelector('.sv-in').innerHTML = `<div class="sv-time">${hhmm(d)}</div><div class="sv-date">${esc(dateLine(d))}</div>
+      <div class="sv-w">${Number.isFinite(out) ? `<span>${ic(w && /sun|clear/.test(w.key || '') ? (isNight() ? 'moon' : 'sun') : 'cloud', 26)}${f1(out, 0)}°${w ? ' ' + esc(w.cond) : ''}</span>` : ''}${Number.isFinite(h.t) ? `<span>${ic('home', 24)}${f1(h.t)}° w domu</span>` : ''}</div>
+      <div class="sv-items">${this.items().map(([tone, icon, t]) => `<div class="sv-it ${tone}">${ic(icon, 20)}<span>${esc(t)}</span></div>`).join('')}</div>`;
+  },
+};
+function idleLoop() {
+  if (S.dev.saver && !Saver.on && !Viewer.el && S.loaded && Date.now() - S.lastInput > S.dev.saverMin * 60000) Saver.show();
+  const night = S.dev.dim && isNight() && !Saver.on;
+  document.documentElement.classList.toggle('dimmed', night);
+  setTimeout(idleLoop, 5000);
+}
+const lastAlert = {};
+function onStateChange(eid, prev, next) {
+  if (!next) return;
+  const was = prev ? prev.state : null; const now = next.state;
+  // alert z bramy: Frigate wykrył osobę lub auto na kamerze przy bramie
+  if (S.dev.gate && now === 'on' && was !== 'on' && /_(person|car)_occupancy$/.test(eid)) {
+    const X = index(); const cam = gateCam();
+    if (cam && (X.camObj[cam] || []).includes(eid) && Date.now() - (lastAlert[cam] || 0) > 90000) {
+      lastAlert[cam] = Date.now();
+      Viewer.open(cam, { alert: /_person_/.test(eid) ? 'osoba' : 'samochód' });
+    }
+  }
+  // pralka skończyła
+  const R = IDX ? IDX.roles : null;
+  if (R && eid === R.washer_state && was && was !== now && /skoncz|finish|koniec|gotow/.test(norm(now)) && !/skoncz|finish|koniec|gotow/.test(norm(was))) toast('Pranie skończone', { icon: 'wash', ms: 8000 });
+  if (R && eid === R.garage && was && was !== now && (now === 'open' || now === 'closed') && !S.sheet) toast(now === 'open' ? 'Brama otwarta' : 'Brama zamknięta', { icon: 'garage' });
+}
+function onStatesLoaded() { loadEvents(); setTimeout(camRefresh, 300); }

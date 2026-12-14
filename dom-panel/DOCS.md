@@ -1,33 +1,45 @@
-# Dom - panel rodziny i admina
+# Dom - panel domu
 
-Prosty panel domu w menu bocznym Home Assistant. Dane bierze na żywo z HA, niczego nie dubluje.
+Panel domu w stylu ekranu Tesli i aplikacji Apple Home. Dane bierze na żywo z Home Assistant, niczego nie dubluje.
+Jasny w dzień, ciemny 22:00-6:30 (albo na stałe, w Ustawieniach na każdym urządzeniu osobno).
+
+## Tablet i telefon
+
+- **Tablet (poziomo):** po lewej dom z oświetlonymi piętrami i bramą, na dole dok z widokami i celem ogrzewania.
+- **Telefon:** duży tytuł, kafelki jak w Apple Home, pasek widoków na dole.
 
 ## Widoki
 
-- **Rodzina:** Start (ciepło, szkoła, pralka, brama, światła, kamera, sceny), Pokoje (piętra i obszary z HA), Kamery. Na tablecie w motywie Jasnym między 22:00 a 6:30 włącza się ekran nocny.
-- **Admin** (tylko użytkownicy HA z uprawnieniami administratora): Ciepło, Energia (G12w), Światło i pokoje, System, Ustawienia.
+- **Dom** - stan domu w jednym rzędzie, kamery, klimat, pralka, włączone światła, szkoła, energia, kalendarz.
+- **Kamery** - dotknięcie otwiera kamerę na pełnym ekranie: szczypanie i dwuklik przybliżają, przesunięcie w bok zmienia kamerę, w dół zamyka. Migawka zapisuje zrzut w HA (przy przybliżeniu zapisuje widoczny kadr), pod obrazem są zdarzenia z Frigate, przy kamerze bramy jest suwak otwierania.
+- **Światła** - piętra i pokoje z obszarów HA. Dotknięcie włącza, przytrzymanie otwiera jasność, barwę i kolor. „Wyłącz wszystkie” można cofnąć.
+- **Klimat** - tarcza celu ogrzewania, pokoje względem celu, pompa ciepła, wykres 24 h z tanimi strefami.
+- **Energia** - strefy G12w, pobór, koszt z cen w HA, kto teraz bierze prąd.
+- **Szkoła** - plan lekcji z mobiDziennika, zmiany, sprawdziany, oceny.
+- **System** (tylko admin) - baterie, czujniki, aktualizacje, niedostępne encje, automatyzacje.
+- **Ustawienia** - wygląd, tablet na ścianie, encje dla panelu (admin).
 
-## Motywy
+## Tablet na ścianie
 
-Każde urządzenie wybiera motyw osobno (ikona palety w nagłówku albo Admin › System › Wygląd):
+W **Ustawienia › Tablet na ścianie**: wygaszacz (zegar, pogoda, plan dnia), alert „Ktoś przy bramie” (kamera na pełny ekran, gdy Frigate wykryje osobę lub auto) i nocne przyciemnianie. Adres z `?kiosk=1` włącza to od razu.
 
-- **Jasny** - spokojny, czytelny, z trybem nocnym.
-- **Kineskop** - zielony fosfor, linie obrazu, animacje. Efekty można wyłączyć w Admin › System.
+## Zrzuty z kamer
 
-## Encje
+Zapisują się w `/media/dom-panel/<kamera>/` - widać je w **Media** w HA i w widoku Kamery, skąd można je udostępnić.
 
-Panel sam wykrywa encje (temperatury z obszarów, pralka, brama `cover`, kamera, pompa EMS-ESP, mobiDziennik, ceny G12w).
-Jeśli coś wykrył źle, w **Admin › Ustawienia** wybierasz właściwą encję. Pokoje i piętra biorą się z obszarów i pięter HA.
+## Zdarzenia Frigate
+
+Panel czyta zdarzenia przez integrację Frigate w HA (instancja `frigate`). Miniatury i klipy idą przez jej adresy powiadomień.
 
 ## Jako pulpit
 
-Dodatek publikuje stronę `/local/dom-panel/start.html`. Utwórz pulpit z widokiem typu **Panel** i jedną kartą **Strona internetowa**:
+Dodatek publikuje stronę `/local/dom-panel/start.html`. Pulpit z widokiem typu **Panel** i jedną kartą **Strona internetowa**:
 
 ```yaml
 type: iframe
-url: /local/dom-panel/start.html?theme=a   # a = Jasny, b = Kineskop
+url: /local/dom-panel/start.html
 ```
 
 ## Uprawnienia
 
-Rodzina może włączać światła, bramę, sceny i zmieniać cel ogrzewania. Tryb ogrzewania, ustawienia i widoki admina są tylko dla administratorów HA.
+Rodzina może włączać światła, bramę, sceny, zmieniać cel ogrzewania i robić zrzuty. Tryb ogrzewania, automatyzacje, System i encje panelu są tylko dla administratorów HA.

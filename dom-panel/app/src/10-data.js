@@ -1,0 +1,223 @@
+// ------------------------------------------------------------------ indeks domu (struktura; wartości liczone na bieżąco)
+let IDX = null;
+const LIGHTY = /swiat|lamp|oswietl|wlacznik|kinkiet|zyrandol|zarowk|led|lustro|light|tasm|reflektor/;
+const NOT_LIGHT = /a1mini|bambu|printer|drukark|wskaznik|indicator|turbo|detach|network_led|dock|grill|child_lock|blokad/;
+const NOT_COMFORT = /garaz|taras|ogrod|strych|kotlown|zewn|balkon/;
+const NOT_CAM = /a1mini|bambu|printer|drukark/;
+function index() {
+  if (IDX) return IDX;
+  const states = S.states; const R = S.reg; const map = S.settings.map || {};
+  const ids = Object.keys(states);
+  const er = {}; (R.entities || []).forEach((e) => { er[e.ei] = e; });
+  const devArea = {}; (R.devices || []).forEach((d) => { if (d.area_id) devArea[d.id] = d.area_id; });
+  const areaOf = (eid) => { const e = er[eid]; if (!e) return null; return e.ai || (e.di && devArea[e.di]) || null; };
+  const skip = (eid) => { const e = er[eid]; return !!(e && (e.hb || (e.ec !== undefined && e.ec !== null))); };
+  const plat = (eid) => (er[eid] && er[eid].pl) || '';
+  const areas = {};
+  (R.areas || []).forEach((a) => { areas[a.area_id] = { id: a.area_id, name: a.name, floor: a.floor_id || null, ents: [] }; });
+  ids.forEach((eid) => { const a = areaOf(eid); if (a && areas[a]) areas[a].ents.push(eid); });
+  let floors = (R.floors || []).slice().sort((a, b) => (b.level ?? 0) - (a.level ?? 0)).map((f) => ({ id: f.floor_id, name: f.name, level: f.level ?? 0 }));
+  if (!floors.length) floors = [{ id: null, name: 'Dom', level: 0 }];
+
+  const pick = (role, test, prefer) => {
+    if (map[role] && states[map[role]]) return map[role];
+    const c = ids.filter((e) => { try { return test(e); } catch (x) { return false; } });
+    if (prefer) c.sort((a, b) => prefer(b) - prefer(a));
+    return c.find((e) => ok(e)) || c[0] || null;
+  };
+  const has = (e, re) => re.test(norm(e) + ' ' + norm(fname(e)));
+  const roles = {
+    temp_avg: pick('temp_avg', (e) => e === 'sensor.dom_temperatura_srednia' || (e.startsWith('sensor.') && has(e, /temperatura_srednia|srednia_temp|average_temp/))),
+    temp_out: pick('temp_out', (e) => e === 'sensor.boiler_outside_temperature' || (e.startsWith('sensor.') && dc(e) === 'temperature' && has(e, /outside|zewn|na_dworze|outdoor/))),
+    heat_target: pick('heat_target', (e) => e.startsWith('input_number.') && has(e, /co_cel|temperatura_cel|cel_temp|target_temp/)),
+    climate: pick('climate', (e) => e.startsWith('climate.')),
+    heat_mode: pick('heat_mode', (e) => e === 'input_select.pompa_co_tryb' || (e.startsWith('input_select.') && has(e, /pompa_co_tryb|tryb_ogrzew|heating_mode/))),
+    washer_state: pick('washer_state', (e) => e === 'sensor.pralka_stan_pl' || (e.startsWith('sensor.') && has(e, /pralka|washer|washing/) && has(e, /stan|status|operation/)), (e) => (/_pl$|stan/.test(e) ? 1 : 0)),
+    washer_finish: pick('washer_finish', (e) => e.startsWith('sensor.') && has(e, /pralka|washer|washing/) && dc(e) === 'timestamp'),
+    washer_progress: pick('washer_progress', (e) => e.startsWith('sensor.') && has(e, /pralka|washer|washing/) && unit(e) === '%'),
+    garage: pick('garage', (e) => e.startsWith('cover.') && (dc(e) === 'garage' || dc(e) === 'gate' || has(e, /brama|garaz|garage/))),
+    camera: pick('camera', (e) => e.startsWith('camera.') && !has(e, NOT_CAM), (e) => (has(e, /brama|front|przod|wejsc|drzwi|gate/) ? 1 : 0)),
+    weather: pick('weather', (e) => e.startsWith('weather.')),
+    power: pick('power', (e) => e.startsWith('sensor.') && dc(e) === 'power' && has(e, /dom|total|licznik|sieci|grid|house|calkowit/)),
+    hp_power: pick('hp_power', (e) => e.startsWith('sensor.') && dc(e) === 'power' && has(e, /boiler|compressor|sprezar|pompa/)),
+    hp_energy: pick('hp_energy', (e) => e.startsWith('sensor.') && dc(e) === 'energy' && has(e, /boiler|compressor|sprezar|pompa|heat/)),
+    hp_flow: pick('hp_flow', (e) => e.startsWith('sensor.boiler') && has(e, /flow_temp|curflowtemp|zasilan/) && !has(e, /selected|target|set/)),
+    hp_return: pick('hp_return', (e) => e.startsWith('sensor.boiler') && has(e, /return_temp|rettemp|powrot/)),
+    hp_dhw: pick('hp_dhw', (e) => e.startsWith('sensor.boiler') && has(e, /dhw|ww_|cwu/) && dc(e) === 'temperature' && !has(e, /_set_|setpoint|selected|target/), (e) => (has(e, /current|curr/) ? 2 : 0) + (has(e, /intern/) ? 1 : 0)),
+    hp_pressure: pick('hp_pressure', (e) => e.startsWith('sensor.') && (unit(e) === 'bar' || dc(e) === 'pressure') && has(e, /boiler|system|instalac|cisnien|pressure/) && !has(e, /atmos|baro|weather|pogod/)),
+    hp_error: pick('hp_error', (e) => e === 'sensor.boiler_last_error_code' || (e.startsWith('sensor.boiler') && has(e, /last_error|service_code/))),
+    hp_compressor: pick('hp_compressor', (e) => e === 'binary_sensor.boiler_hp_compressor' || (e.startsWith('binary_sensor.boiler') && has(e, /compressor|sprezar/))),
+    price_cheap: pick('price_cheap', (e) => e.startsWith('input_number.') && has(e, /cena_tania|price_cheap|tania_cena/)),
+    price_peak: pick('price_peak', (e) => e.startsWith('input_number.') && has(e, /cena_droga|price_peak|droga_cena/)),
+    scene_away: pick('scene_away', (e) => /^(scene|script)\./.test(e) && has(e, /wychodz|away|leave/)),
+    scene_film: pick('scene_film', (e) => /^(scene|script)\./.test(e) && has(e, /film|movie|kino/)),
+    scene_night: pick('scene_night', (e) => /^(scene|script)\./.test(e) && has(e, /dobranoc|good_?night|bedtime/)),
+  };
+  const lights = ids.filter((e) => !skip(e) && !has(e, NOT_LIGHT) && (dom(e) === 'light' || (dom(e) === 'switch' && has(e, LIGHTY))))
+    .sort((a, b) => fname(a).localeCompare(fname(b), 'pl'));
+  const lightSet = new Set(lights);
+  const kids = ids.filter((e) => e.startsWith('sensor.') && attr(e, 'student') && attr(e, 'today') !== undefined)
+    .map((e) => ({ eid: e, name: attr(e, 'student') || fname(e) })).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+  const schoolMsg = ids.find((e) => /^sensor\.mobi_nieprzeczytane$/.test(e)) || null;
+  const persons = ids.filter((e) => e.startsWith('person.') && ok(e) && (attr(e, 'device_trackers') || []).length);
+  const cameras = ids.filter((e) => e.startsWith('camera.') && !has(e, NOT_CAM) && !skip(e))
+    .sort((a, b) => (a === roles.camera ? -1 : b === roles.camera ? 1 : fname(a).localeCompare(fname(b), 'pl')));
+  const motionOK = (e) => e.startsWith('binary_sensor.') && ['motion', 'occupancy', 'presence'].includes(dc(e)) && !skip(e) && plat(e) !== 'frigate';
+  // Frigate: czujniki osoby/auta dla każdej kamery (binary_sensor.<kamera>_person_occupancy)
+  const camObj = {};
+  cameras.forEach((c) => {
+    const base = c.split('.')[1];
+    camObj[c] = ids.filter((e) => e.startsWith('binary_sensor.' + base + '_') && /_(person|car|dog|cat|bicycle|motorcycle)_occupancy$/.test(e));
+  });
+  const autos = ids.filter((e) => e.startsWith('automation.'));
+  const rooms = Object.values(areas).map((a) => {
+    const ents = a.ents.filter((e) => !skip(e));
+    const temps = ents.filter((e) => e.startsWith('sensor.') && dc(e) === 'temperature');
+    const hums = ents.filter((e) => e.startsWith('sensor.') && dc(e) === 'humidity');
+    const motion = ents.filter(motionOK);
+    const ls = ents.filter((e) => lightSet.has(e));
+    const bats = ents.filter((e) => e.startsWith('sensor.') && dc(e) === 'battery');
+    const an = ' ' + norm(a.name).replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+    const auto = an.length > 4 ? autos.find((e) => has(e, /ruch|motion|obecn|presence/) && (' ' + norm(fname(e) + ' ' + e.split('.')[1]).replace(/[^a-z0-9]+/g, ' ') + ' ').includes(an)) || null : null;
+    return { ...a, temps, hums, motion, lights: ls, bats, auto, comfort: !NOT_COMFORT.test(norm(a.name)) };
+  }).filter((r) => r.temps.length || r.lights.length || r.motion.length)
+    .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+  const floorOf = (fid) => floors.find((f) => f.id === fid) || null;
+  IDX = { er, areaOf, skip, plat, areas, floors, floorOf, roles, lights, kids, schoolMsg, persons, cameras, camObj, rooms };
+  return IDX;
+}
+
+// ------------------------------------------------------------------ wartości bieżące
+const avgOf = (ents) => { const v = ents.map(num).filter((n) => Number.isFinite(n) && ok2(n)); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : NaN; };
+const ok2 = (n) => n > -40 && n < 70;
+function roomTemp(r) { return avgOf(r.temps.filter(ok)); }
+function roomHum(r) { return avgOf(r.hums.filter(ok)); }
+function roomMotion(r) {
+  let last = null; let now = false;
+  r.motion.forEach((e) => { if (sv(e) === 'on') now = true; const lc = st(e) && st(e).last_changed; if (lc && (!last || lc > last)) last = lc; });
+  return { now, last };
+}
+function floorTemp(f) {
+  const rs = IDX.rooms.filter((r) => (f.id ? r.floor === f.id : true) && r.comfort).map(roomTemp).filter(Number.isFinite);
+  return rs.length ? rs.reduce((s, x) => s + x, 0) / rs.length : NaN;
+}
+function houseTemp() {
+  const X = index();
+  let avg = num(X.roles.temp_avg); let src = 'sensor';
+  const rooms = X.rooms.filter((r) => r.comfort).map(roomTemp).filter(Number.isFinite);
+  if (!(avg > 5 && avg < 40)) avg = NaN;
+  if (!Number.isFinite(avg) && rooms.length) { avg = rooms.reduce((s, x) => s + x, 0) / rooms.length; src = 'rooms'; }
+  if (!Number.isFinite(avg) && X.roles.climate) { const c = parseFloat(attr(X.roles.climate, 'current_temperature')); if (Number.isFinite(c)) { avg = c; src = 'climate'; } }
+  const dead = X.rooms.filter((r) => r.comfort && r.temps.length && !r.temps.some(ok)).length;
+  return { t: avg, src, dead };
+}
+function heatTarget() {
+  const X = index();
+  if (X.roles.heat_target) return { val: num(X.roles.heat_target), eid: X.roles.heat_target, kind: 'input', min: +(attr(X.roles.heat_target, 'min') ?? 15), max: +(attr(X.roles.heat_target, 'max') ?? 26), step: +(attr(X.roles.heat_target, 'step') ?? 0.5) };
+  if (X.roles.climate) return { val: parseFloat(attr(X.roles.climate, 'temperature')), eid: X.roles.climate, kind: 'climate', min: +(attr(X.roles.climate, 'min_temp') ?? 15), max: +(attr(X.roles.climate, 'max_temp') ?? 26), step: 0.5 };
+  return null;
+}
+let targetT = 0;
+function setTarget(v, now) {
+  const t = heatTarget(); if (!t) return;
+  v = clamp(Math.round(v / t.step) * t.step, t.min, t.max);
+  if (S.states[t.eid]) { if (t.kind === 'input') S.states[t.eid] = { ...S.states[t.eid], state: String(v) }; else S.states[t.eid] = { ...S.states[t.eid], attributes: { ...S.states[t.eid].attributes, temperature: v } }; }
+  schedule(); clearTimeout(targetT);
+  targetT = setTimeout(() => {
+    if (t.kind === 'input') call('input_number', 'set_value', { entity_id: t.eid, value: v });
+    else call('climate', 'set_temperature', { entity_id: t.eid, temperature: v });
+  }, now ? 0 : 700);
+}
+function washer() {
+  const R = index().roles;
+  if (!R.washer_state && !R.washer_finish) return null;
+  const state = R.washer_state ? sv(R.washer_state) : null;
+  const fin = R.washer_finish && ok(R.washer_finish) ? new Date(sv(R.washer_finish)) : null;
+  const left = fin && fin > new Date() ? Math.round((fin - new Date()) / 60000) : null;
+  const prog = num(R.washer_progress);
+  const running = left !== null || !!(state && /pierz|^run|wiruj|plucz|suszen|w toku|dziala/i.test(norm(state)));
+  const PL = { inactive: 'wyłączona', ready: 'gotowa', run: 'pierze', running: 'pierze', finished: 'skończone', delayedstart: 'start opóźniony', pause: 'pauza', actionrequired: 'wymaga uwagi', aborting: 'przerywa', error: 'błąd' };
+  const sKey = state ? norm(state).replace(/[^a-z]/g, '') : '';
+  const label = state && state !== 'unknown' && state !== 'unavailable' ? (PL[sKey] || state) : (running ? 'pierze' : 'wyłączona');
+  const done = !running && /skoncz|finish|koniec|gotow/.test(norm(label)) && R.washer_state && Date.now() - new Date(st(R.washer_state).last_changed) < 3 * 3600e3;
+  return { label, left, fin, prog, running, done, since: R.washer_state && st(R.washer_state) ? st(R.washer_state).last_changed : null };
+}
+function garage() {
+  const e = index().roles.garage; if (!e) return null;
+  const s = sv(e);
+  const open = s === 'open' || s === 'opening';
+  const moving = s === 'opening' || s === 'closing';
+  const label = { open: 'Otwarta', opening: 'Otwiera się', closing: 'Zamyka się', closed: 'Zamknięta' }[s] || 'Brak danych';
+  return { eid: e, s, open, moving, label, last: st(e) && st(e).last_changed, okk: ok(e) };
+}
+function weather() {
+  const e = index().roles.weather; if (!e) return null;
+  return { t: parseFloat(attr(e, 'temperature')), cond: WEATHER[sv(e)] || sv(e), key: sv(e) };
+}
+function outside() { const X = index(); const n = num(X.roles.temp_out); if (Number.isFinite(n)) return n; const w = weather(); return w ? w.t : NaN; }
+function g12w(d = new Date()) {
+  const day = d.getDay(); const h = d.getHours() + d.getMinutes() / 60;
+  if (day === 0 || day === 6) return true;
+  return h < 6 || (h >= 13 && h < 15) || h >= 22;
+}
+function nextZone(d = new Date()) {
+  const cur = g12w(d); const t = new Date(d); t.setSeconds(0, 0); t.setMinutes(Math.floor(t.getMinutes() / 15) * 15);
+  for (let i = 0; i < 7 * 24 * 4; i++) { t.setMinutes(t.getMinutes() + 15); if (g12w(t) !== cur) return { cheap: !cur, at: new Date(t) }; }
+  return null;
+}
+function whenText(at) { return at.toDateString() === new Date().toDateString() ? hhmm(at) : DAYS3[at.getDay()] + ' ' + hhmm(at); }
+function lightsOn(list) { return (list || index().lights).filter((e) => sv(e) === 'on'); }
+function brightness(e) { if (dom(e) !== 'light') return sv(e) === 'on' ? 100 : 0; const b = attr(e, 'brightness'); if (sv(e) !== 'on') return 0; return Number.isFinite(+b) && b !== null ? Math.max(1, Math.round(b / 2.55)) : 100; }
+function lightCaps(e) {
+  if (dom(e) !== 'light') return { dim: false, ct: false, color: false };
+  const m = attr(e, 'supported_color_modes') || [];
+  return { dim: m.some((x) => x !== 'onoff'), ct: m.includes('color_temp'), color: m.some((x) => ['hs', 'xy', 'rgb', 'rgbw', 'rgbww'].includes(x)) };
+}
+function lightIcon(e) {
+  const n = norm(fname(e) + ' ' + e);
+  if (/tasm|strip|led/.test(n)) return 'strip';
+  if (/lamp|solna|stojac|nocn/.test(n)) return 'lamp';
+  if (dom(e) === 'switch' && /gniazd|socket|plug/.test(n)) return 'socket';
+  return 'bulb';
+}
+function lightsByFloor(f) {
+  const X = index();
+  return X.rooms.filter((r) => r.floor === f.id).flatMap((r) => r.lights);
+}
+function scenes() {
+  const R = index().roles;
+  return [['away', 'Wychodzę', 'out', R.scene_away], ['night', 'Dobranoc', 'moon', R.scene_night], ['film', 'Film', 'film', R.scene_film]];
+}
+function school() {
+  const X = index(); const now = new Date(); const today = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+  const kids = X.kids.map((k) => {
+    const a = (st(k.eid) || {}).attributes || {};
+    const td = a.today || null; const nx = a.next || null;
+    const endT = td && td.end ? new Date(today + 'T' + td.end) : null;
+    const done = !td || !td.count || (endT && now > endT);
+    const day = done ? nx : td;
+    const lessons = (day && day.lessons) || [];
+    let cur = null;
+    if (!done) cur = lessons.find((l) => l.start && l.end && now >= new Date(today + 'T' + l.start) && now <= new Date(today + 'T' + l.end)) || null;
+    const nextL = !done ? lessons.find((l) => l.start && new Date(today + 'T' + l.start) > now) || null : null;
+    const exams = (a.exams || []).filter((x) => x.days_left !== undefined && x.days_left <= 7 && x.kind !== 'informacja');
+    const changes = (a.changes || []).filter((c) => c.date >= today);
+    return { eid: k.eid, name: k.name, where: a.where || sv(k.eid), day, isToday: !done, lessons, cur, nextL, exams, changes, grades: (a.grades || []).slice(0, 6), hw: a.homework_count || 0, homework: a.homework || [], status: sv(k.eid) };
+  });
+  const unread = X.schoolMsg ? num(X.schoolMsg) : NaN;
+  return { kids, unread };
+}
+function calDay(off) {
+  const d = new Date(); d.setDate(d.getDate() + off); const t = d.toDateString();
+  return (S.cal || []).filter((e) => e.start && new Date(e.start).toDateString() === t);
+}
+function isNight(d = new Date()) { const h = d.getHours() + d.getMinutes() / 60; return h >= 22 || h < 6.5; }
+function darkNow() { return S.dev.theme === 'dark' || (S.dev.theme === 'auto' && isNight()); }
+function issues() {
+  const X = index(); const out = []; const g = garage(); const h = houseTemp();
+  if (!S.connected) out.push({ lv: 'bad', icon: 'wifi', t: 'Brak połączenia z domem' });
+  if (g && g.open) out.push({ lv: 'warn', icon: 'garage', t: 'Brama otwarta' + (g.last ? ' · ' + rel(g.last) : ''), act: 'gate' });
+  const p = num(X.roles.hp_pressure); if (Number.isFinite(p) && p > 0 && p < 1) out.push({ lv: 'bad', icon: 'alert', t: 'Niskie ciśnienie: ' + f1(p) + ' bar', act: 'go:climate' });
+  if (h.dead && S.me.admin) out.push({ lv: 'info', icon: 'therm', t: h.dead + ' ' + plural(h.dead, 'czujnik temperatury nie odpowiada', 'czujniki temperatury nie odpowiadają', 'czujników temperatury nie odpowiada'), act: 'go:system' });
+  return out;
+}

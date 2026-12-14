@@ -1,17 +1,24 @@
 """Dom - prosty panel domu dla rodziny i admina (dodatek Home Assistant).
 
 Ingress (panel w HA) -> ten serwer:
-  /                     aplikacja (motywy: Jasny i Kineskop)
-  api/me                kto ogląda (admin czy rodzina)
-  api/settings          GET ustawienia / PUT (tylko admin)
-  api/ws                most websocket do Home Assistant (stany, rejestry, usługi)
-  api/camera/<encja>    klatka z kamery (camera_proxy)
-  api/calendar          wydarzenia ze wszystkich kalendarzy w zakresie dat
-  api/history           historia encji (wykresy)
+  /                         aplikacja (styl Tesla x Apple, jasny w dzień, ciemny nocą)
+  api/me                    kto ogląda (admin czy rodzina)
+  api/settings              GET ustawienia / PUT (tylko admin)
+  api/ws                    most websocket do Home Assistant (stany, rejestry, usługi)
+  api/camera/<encja>        klatka z kamery (camera_proxy, ?w= szerokość)
+  api/stream/<encja>        obraz na żywo MJPEG (camera_proxy_stream)
+  api/hls/<encja>           adres HLS z HA (camera/stream) dla Safari i iPhone
+  api/snapshot/<encja>      POST: zrzut do /media/dom-panel/<kamera>/ (opcjonalnie wycięty kadr)
+  api/shots                 lista zrzutów; api/shots/<plik> GET/DELETE (?w= miniatura)
+  api/events                zdarzenia Frigate (integracja frigate w HA)
+  api/events/<id>/<plik>    miniatura, klatka i klip zdarzenia (proxy powiadomień Frigate)
+  api/calendar              wydarzenia ze wszystkich kalendarzy w zakresie dat
+  api/history               historia encji (wykresy)
 
-Dane domu zostają w Home Assistant. Ustawienia panelu: /data/settings.json.
+Dane domu zostają w Home Assistant. Ustawienia panelu: /data/settings.json. Zrzuty: /media/dom-panel.
 """
 import asyncio
+import io
 import json
 import logging
 import os
@@ -20,10 +27,15 @@ from urllib.parse import quote
 
 from aiohttp import web, WSMsgType, ClientSession, ClientTimeout
 
+try:
+    from PIL import Image
+except Exception:  # noqa
+    Image = None
+
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.1.6"
+VERSION = "0.2.0"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -32,6 +44,8 @@ SETTINGS = os.path.join(DATA, "settings.json")
 PORT = int(os.environ.get("DOM_PORT", "8098"))
 HA_WS = os.environ.get("DOM_HA_WS", "ws://supervisor/core/websocket")
 HA_API = os.environ.get("DOM_HA_API", "http://supervisor/core/api")
+MEDIA = os.environ.get("DOM_MEDIA", os.path.join(DATA, "media") if DEV else "/media/dom-panel")
+THUMBS = os.path.join(DATA, "thumbs")
 
 FAMILY_DOMAINS = {"light", "switch", "cover", "climate", "scene", "script", "button", "input_boolean", "fan", "vacuum"}
 WS_ALLOWED = {"config/area_registry/list", "config/floor_registry/list",
@@ -258,21 +272,223 @@ async def put_settings(request):
     if not isinstance(data, dict):
         raise web.HTTPBadRequest(text="Oczekiwany obiekt")
     cur = load_settings()
-    cur.update({k: v for k, v in data.items() if k in ("map", "admins", "scenes", "night")})
+    cur.update({k: v for k, v in data.items() if k in ("map", "admins", "scenes", "night", "frigate_instance")})
     cur["saved"] = time.strftime("%Y-%m-%dT%H:%M:%S")
     save_settings(cur)
     await BRIDGE.broadcast({"type": "settings", "settings": cur})
     return web.json_response({"ok": True, "settings": cur})
 
 
-async def camera(request):
+def cam_eid(request):
     eid = request.match_info["eid"]
-    if not eid.startswith("camera.") or eid not in BRIDGE.states and TOKEN:
+    if not eid.startswith("camera.") or (TOKEN and eid not in BRIDGE.states):
         raise web.HTTPNotFound()
-    status, ctype, body = await ha_get("/camera_proxy/" + quote(eid), raw=True)
+    return eid
+
+
+async def camera(request):
+    eid = cam_eid(request)
+    params = {}
+    w = request.query.get("w")
+    if w and w.isdigit():
+        params["width"] = str(min(int(w), 3840))
+    status, ctype, body = await ha_get("/camera_proxy/" + quote(eid), params=params or None, raw=True)
     if status != 200:
         raise web.HTTPBadGateway(text="Kamera niedostępna (%s)" % status)
     return web.Response(body=body, content_type=ctype.split(";")[0], headers={"Cache-Control": "no-store"})
+
+
+async def proxy_stream(request, path, params=None, pass_range=False, timeout=None):
+    """Przekazuje odpowiedź HA strumieniowo (MJPEG, klipy z obsługą Range)."""
+    if not TOKEN:
+        raise web.HTTPServiceUnavailable(text="Brak połączenia z Home Assistant")
+    headers = {"Authorization": "Bearer " + TOKEN}
+    if pass_range and request.headers.get("Range"):
+        headers["Range"] = request.headers["Range"]
+    async with ClientSession(timeout=ClientTimeout(total=timeout, sock_connect=10)) as sess:
+        async with sess.get(HA_API + path, params=params, headers=headers) as r:
+            if r.status >= 400:
+                raise web.HTTPBadGateway(text="HA %s: %s" % (r.status, (await r.text())[:200]))
+            out = web.StreamResponse(status=r.status)
+            for h in ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges", "Last-Modified", "ETag"):
+                if h in r.headers:
+                    out.headers[h] = r.headers[h]
+            out.headers["Cache-Control"] = "no-store"
+            await out.prepare(request)
+            try:
+                async for chunk in r.content.iter_chunked(32768):
+                    await out.write(chunk)
+            except (ConnectionResetError, ConnectionError):
+                pass
+            return out
+
+
+async def stream(request):
+    eid = cam_eid(request)
+    return await proxy_stream(request, "/camera_proxy_stream/" + quote(eid))
+
+
+async def hls(request):
+    eid = cam_eid(request)
+    res = await BRIDGE.call({"type": "camera/stream", "entity_id": eid, "format": "hls"})
+    url = (res.get("result") or {}).get("url") if res.get("success") else None
+    return web.json_response({"url": url})
+
+
+def media_path(rel):
+    root = os.path.realpath(MEDIA)
+    p = os.path.realpath(os.path.join(root, rel))
+    if not p.startswith(root + os.sep) or not p.lower().endswith((".jpg", ".jpeg")):
+        raise web.HTTPNotFound()
+    return p
+
+
+def _save_shot(path, data, crop):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if crop and Image is not None:
+        im = Image.open(io.BytesIO(data))
+        W, H = im.size
+        x, y, w, h = (float(crop.get(k, 0)) for k in ("x", "y", "w", "h"))
+        box = (max(0, int(x * W)), max(0, int(y * H)), min(W, int((x + w) * W)), min(H, int((y + h) * H)))
+        if box[2] - box[0] > 8 and box[3] - box[1] > 8:
+            im = im.crop(box)
+            buf = io.BytesIO()
+            im.convert("RGB").save(buf, "JPEG", quality=92)
+            data = buf.getvalue()
+    with open(path, "wb") as fh:
+        fh.write(data)
+
+
+async def snapshot(request):
+    eid = cam_eid(request)
+    crop = None
+    if request.can_read_body:
+        try:
+            body = await request.json()
+            crop = body.get("crop") if isinstance(body, dict) else None
+        except Exception:  # noqa
+            crop = None
+    status, ctype, data = await ha_get("/camera_proxy/" + quote(eid), raw=True)
+    if status != 200:
+        raise web.HTTPBadGateway(text="Kamera niedostępna (%s)" % status)
+    cam = eid.split(".", 1)[1]
+    ts = time.time()
+    name = time.strftime("%Y-%m-%d_%H-%M-%S", time.localtime(ts)) + ("_kadr" if crop else "") + ".jpg"
+    rel = cam + "/" + name
+    await asyncio.get_running_loop().run_in_executor(None, _save_shot, os.path.join(MEDIA, cam, name), data, crop)
+    LOG.info("Zrzut %s (%s)", rel, viewer(request).get("name") or "?")
+    return web.json_response({"file": rel, "camera": cam, "ts": ts, "crop": bool(crop), "thumb": "api/shots/" + quote(rel) + "?w=360"})
+
+
+def _list_shots(limit=150):
+    out = []
+    if not os.path.isdir(MEDIA):
+        return out
+    for cam in os.listdir(MEDIA):
+        d = os.path.join(MEDIA, cam)
+        if not os.path.isdir(d):
+            continue
+        for f in os.listdir(d):
+            if f.lower().endswith((".jpg", ".jpeg")):
+                st = os.stat(os.path.join(d, f))
+                out.append({"file": cam + "/" + f, "camera": cam, "ts": st.st_mtime, "size": st.st_size, "crop": "_kadr" in f,
+                            "thumb": "api/shots/" + quote(cam + "/" + f) + "?w=360"})
+    out.sort(key=lambda x: -x["ts"])
+    return out[:limit]
+
+
+async def shots(request):
+    return web.json_response(await asyncio.get_running_loop().run_in_executor(None, _list_shots))
+
+
+def _thumb(path, w):
+    key = "%s_%d_%d.jpg" % (path.replace(os.sep, "_"), w, int(os.path.getmtime(path)))
+    tp = os.path.join(THUMBS, key)
+    if not os.path.exists(tp):
+        os.makedirs(THUMBS, exist_ok=True)
+        im = Image.open(path)
+        im.thumbnail((w, w * 2))
+        im.convert("RGB").save(tp, "JPEG", quality=80)
+    return tp
+
+
+async def shot_get(request):
+    p = media_path(request.match_info["path"])
+    if not os.path.isfile(p):
+        raise web.HTTPNotFound()
+    w = request.query.get("w")
+    if w and w.isdigit() and Image is not None:
+        try:
+            p = await asyncio.get_running_loop().run_in_executor(None, _thumb, p, min(int(w), 1200))
+        except Exception as e:  # noqa
+            LOG.warning("Miniatura: %s", e)
+    name = os.path.basename(request.match_info["path"])
+    return web.FileResponse(p, headers={"Cache-Control": "max-age=3600", "Content-Disposition": 'inline; filename="%s"' % name})
+
+
+async def shot_delete(request):
+    p = media_path(request.match_info["path"])
+    if os.path.isfile(p):
+        os.remove(p)
+        LOG.info("Usunięto zrzut %s (%s)", request.match_info["path"], viewer(request).get("name") or "?")
+    return web.json_response({"ok": True})
+
+
+EV_CACHE = {"at": 0, "data": []}
+
+
+def _ev(e):
+    d = e.get("data") or {}
+    score = e.get("top_score") or d.get("top_score") or d.get("score") or e.get("score")
+    return {"id": e.get("id"), "camera": e.get("camera"), "label": e.get("label"), "sub_label": e.get("sub_label"),
+            "score": score, "start": e.get("start_time"), "end": e.get("end_time"), "has_clip": bool(e.get("has_clip")),
+            "has_snapshot": bool(e.get("has_snapshot")), "zones": e.get("zones") or []}
+
+
+async def events(request):
+    limit = min(int(request.query.get("limit", "40") or 40), 200)
+    cam = request.query.get("camera")
+    if time.time() - EV_CACHE["at"] < 20 and not cam:
+        return web.json_response(EV_CACHE["data"][:limit])
+    inst = (load_settings().get("frigate_instance") or "frigate")
+    msg = {"type": "frigate/events/get", "instance_id": inst, "limit": limit, "decode_json": True,
+           "after": int(time.time() - 3 * 86400)}
+    if cam:
+        msg["cameras"] = [cam]
+    res = await BRIDGE.call(msg)
+    if not res.get("success"):
+        LOG.info("Zdarzenia Frigate niedostępne: %s", (res.get("error") or {}).get("message"))
+        return web.json_response([])
+    raw = res.get("result")
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            raw = []
+    out = [_ev(e) for e in (raw or []) if isinstance(e, dict) and e.get("id")]
+    if not cam:
+        EV_CACHE.update(at=time.time(), data=out)
+    return web.json_response(out)
+
+
+async def event_file(request):
+    eid = request.match_info["id"]
+    what = request.match_info["what"]
+    if not all(c.isalnum() or c in "-._" for c in eid):
+        raise web.HTTPNotFound()
+    inst = load_settings().get("frigate_instance")
+    base = "/frigate/" + (quote(inst) + "/" if inst and inst != "frigate" else "") + "notifications/" + quote(eid)
+    if what == "clip.mp4":
+        cam = request.query.get("camera", "")
+        if not cam or not all(c.isalnum() or c in "-_" for c in cam):
+            raise web.HTTPNotFound()
+        return await proxy_stream(request, base + "/" + quote(cam) + "/clip.mp4", pass_range=True, timeout=120)
+    if what not in ("thumbnail.jpg", "snapshot.jpg"):
+        raise web.HTTPNotFound()
+    status, ctype, body = await ha_get(base + "/" + what, raw=True)
+    if status != 200:
+        raise web.HTTPNotFound()
+    return web.Response(body=body, content_type=ctype.split(";")[0], headers={"Cache-Control": "max-age=86400"})
 
 
 async def calendar(request):
@@ -427,6 +643,14 @@ def make_app():
     app.router.add_get("/api/settings", get_settings)
     app.router.add_put("/api/settings", put_settings)
     app.router.add_get("/api/camera/{eid}", camera)
+    app.router.add_get("/api/stream/{eid}", stream)
+    app.router.add_get("/api/hls/{eid}", hls)
+    app.router.add_post("/api/snapshot/{eid}", snapshot)
+    app.router.add_get("/api/shots", shots)
+    app.router.add_get("/api/shots/{path:.+}", shot_get)
+    app.router.add_delete("/api/shots/{path:.+}", shot_delete)
+    app.router.add_get("/api/events", events)
+    app.router.add_get("/api/events/{id}/{what}", event_file)
     app.router.add_get("/api/calendar", calendar)
     app.router.add_get("/api/history", history)
     app.router.add_get("/api/ws", ws_handler)

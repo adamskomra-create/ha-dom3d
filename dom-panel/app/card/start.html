@@ -6,22 +6,23 @@
 <title>Dom</title>
 <style>
 html,body{margin:0;height:100%}
-body{display:flex;align-items:center;justify-content:center;background:#F3F2EE;color:#4F535C;font:15px/1.5 system-ui,-apple-system,sans-serif;text-align:center;padding:24px;box-sizing:border-box}
-body.b{background:#04120A;color:#4FD487;font-family:ui-monospace,Menlo,monospace}
+body{display:flex;align-items:center;justify-content:center;background:#F2F2F4;color:#6B6E76;font:15px/1.5 -apple-system,system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box}
+body.n{background:#000;color:#9A9AA1}
 </style>
 </head>
 <body>
 <div id="m">Łączenie z panelem Dom…</div>
+<script>var h=new Date().getHours()+new Date().getMinutes()/60;if(h>=22||h<6.5)document.body.className='n';</script>
 <script>
 /* Most z pulpitu HA (karta "Strona internetowa") do panelu dodatku Dom.
    Bierze zalogowane połączenie z okna HA, otwiera sesję ingress i przechodzi do panelu. */
 (async () => {
   const SLUG = '__DOM_SLUG__';
   const q = new URLSearchParams(location.search);
-  const theme = q.get('theme') === 'b' ? 'b' : 'a';
-  const view = q.get('view') || 'start';
+  const pass = new URLSearchParams();
+  ['view', 'kiosk'].forEach((k) => { if (q.get(k)) pass.set(k, q.get(k)); });
+  pass.set('embed', '1');
   const m = document.getElementById('m');
-  if (theme === 'b') document.body.className = 'b';
   const findHass = () => {
     let w = window;
     for (let i = 0; i < 5; i++) {
@@ -46,7 +47,7 @@ body.b{background:#04120A;color:#4FD487;font-family:ui-monospace,Menlo,monospace
     const s = res && res.session;
     if (!s) throw new Error('brak sesji ingress');
     document.cookie = 'ingress_session=' + s + ';path=/api/hassio_ingress/;SameSite=Strict' + (location.protocol === 'https:' ? ';Secure' : '');
-    location.replace(url + '?theme=' + theme + '&view=' + encodeURIComponent(view) + '&embed=1#s=' + encodeURIComponent(s));
+    location.replace(url + '?' + pass.toString() + '#s=' + encodeURIComponent(s));
   } catch (e) {
     m.textContent = 'Nie mogę otworzyć panelu Dom: ' + ((e && e.message) || e);
   }

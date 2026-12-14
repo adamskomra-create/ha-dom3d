@@ -1,3 +1,7 @@
+## 0.1.4
+
+- Ciśnienie instalacji tylko z czujnika w barach; CWU z aktualnej temperatury, nie z zadanej.
+
 ## 0.1.3
 
 - Średnia 0° z szablonu ignorowana, gdy czujniki pokojowe nie odpowiadają; informacja o tym w pasku stanu.

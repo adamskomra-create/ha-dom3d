@@ -75,5 +75,5 @@ Object.assign(ACT, {
   },
   cwu: (e) => { call('script', 'turn_on', { entity_id: e }).then((r) => { if (r.success) toast('Grzeję ciepłą wodę', { icon: 'drop' }); }); buzz(15); },
   flag: (e) => { const on = sv(e) === 'on'; const prev = optimistic(e, on ? 'off' : 'on'); schedule(); call('input_boolean', on ? 'turn_off' : 'turn_on', { entity_id: e }).then((r) => { if (!r.success && prev) { S.states[e] = prev; schedule(); } }); },
-  style: (v) => { S.dev.style = v; LS.set('style', v); schedule(); },
+  style: (v) => { S.dev.style = v; if (!PIN.style) LS.set('style', v); schedule(); },
 });

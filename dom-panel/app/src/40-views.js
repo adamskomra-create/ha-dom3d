@@ -390,8 +390,8 @@ function viewSettings(wide) {
   const row = (label, sub, ctl) => `<div class="set"><div><b>${label}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</div>${ctl}</div>`;
   return `<div class="view settings">${viewHead('Ustawienia|panelu', 'Ten ekran zapamiętuje swoje ustawienia osobno.')}
     <section class="card set-card"><div class="w-h">${ic('sun', 18)}<span>Wygląd</span></div>
-      ${row('Styl', 'Klasyczny jak Tesla i Apple, Studio z grafitem i gradientami albo Kineskop: telewizor, zielony fosfor, rybie oko', seg([['classic', 'Klasyczny'], ['studio', 'Studio'], ['crt', 'Kineskop']], D.style, 'style:', 'Styl'))}
-      ${D.style === 'crt' ? row('Telewizor', 'Na szerokim ekranie panel siedzi w szybie telewizora', seg([['wall', 'W ścianie'], ['esper', 'Esper']], D.tv, 'tv:', 'Telewizor')) : ''}
+      ${row('Styl', PIN.style ? 'Ten pulpit ma swój styl na stałe. Zmiana tutaj działa do odświeżenia strony.' : 'Klasyczny jak Tesla i Apple, Studio z grafitem i gradientami albo Kineskop: telewizor, zielony fosfor, rybie oko', seg([['classic', 'Klasyczny'], ['studio', 'Studio'], ['crt', 'Kineskop']], D.style, 'style:', 'Styl'))}
+      ${D.style === 'crt' ? row('Telewizor', PIN.tv ? 'Ten pulpit ma swój telewizor na stałe. Zmiana tutaj działa do odświeżenia strony.' : 'Na szerokim ekranie panel siedzi w szybie telewizora', seg([['wall', 'W ścianie'], ['esper', 'Esper']], D.tv, 'tv:', 'Telewizor')) : ''}
       ${D.style === 'crt' ? row('Rybie oko', 'Wypukła szyba kineskopu. Wyłącz, jeśli tablet zwalnia.', seg([['0', 'Wyłączone'], ['1', 'Lekkie'], ['2', 'Mocne']], String(D.fish), 'fish:', 'Rybie oko')) : ''}
       ${row('Kolory', 'Auto: jasny w dzień, ciemny 22:00-6:30', seg([['auto', 'Auto'], ['light', 'Jasny'], ['dark', 'Ciemny']], D.theme, 'theme:', 'Kolory'))}
     </section>

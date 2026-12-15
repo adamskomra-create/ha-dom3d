@@ -77,6 +77,6 @@ function vp() {
 }
 Object.assign(ACT, {
   fish: (v) => { S.dev.fish = clamp(+v || 0, 0, 2); LS.set('fish', String(S.dev.fish)); schedule(); },
-  tv: (v) => { S.dev.tv = TVS[v] ? v : 'wall'; LS.set('tv', S.dev.tv); schedule(); },
+  tv: (v) => { S.dev.tv = TVS[v] ? v : 'wall'; if (!PIN.tv) LS.set('tv', S.dev.tv); schedule(); },
 });
 addEventListener('resize', () => crtLayout());

@@ -20,7 +20,7 @@ body.n{background:#000;color:#9A9AA1}
   const SLUG = '__DOM_SLUG__';
   const q = new URLSearchParams(location.search);
   const pass = new URLSearchParams();
-  ['view', 'kiosk'].forEach((k) => { if (q.get(k)) pass.set(k, q.get(k)); });
+  ['view', 'kiosk', 'style', 'tv'].forEach((k) => { if (q.get(k)) pass.set(k, q.get(k)); });
   pass.set('embed', '1');
   const m = document.getElementById('m');
   const findHass = () => {

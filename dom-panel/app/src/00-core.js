@@ -3,6 +3,11 @@
 const $root = document.getElementById('root');
 const $sheet = document.getElementById('sheet');
 const qs = new URLSearchParams(location.search);
+// pulpit może mieć styl i telewizor na stałe (Dom Studio, Dom Esper): wtedy nie nadpisują ustawień tego urządzenia
+const PIN = {
+  style: ['classic', 'studio', 'crt'].includes(qs.get('style')) ? qs.get('style') : '',
+  tv: ['wall', 'esper'].includes(qs.get('tv')) ? qs.get('tv') : '',
+};
 const LS = {
   get(k, d) { try { const v = localStorage.getItem('dom2.' + k); return v === null ? d : v; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('dom2.' + k, v); } catch (e) { /* tryb prywatny */ } },
@@ -17,9 +22,9 @@ const S = {
   view: qs.get('view') || LS.get('view', 'home'), lightFloor: LS.get('lfloor', 'all'), sheet: null,
   dev: {
     theme: LS.get('theme', 'auto'),
-    style: LS.get('style', qs.get('style') || 'classic'),
+    style: PIN.style || LS.get('style', 'classic'),
     fish: Math.min(2, Math.max(0, +LS.get('fish', '1') || 0)),
-    tv: LS.get('tv', 'wall'),
+    tv: PIN.tv || LS.get('tv', 'wall'),
     kiosk: LS.get('kiosk', KIOSK_DEFAULT ? '1' : '0') === '1',
     saver: LS.get('saver', KIOSK_DEFAULT ? '1' : '0') === '1',
     saverMin: +LS.get('saverMin', '2'),

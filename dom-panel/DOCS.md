@@ -3,6 +3,8 @@
 Panel domu w stylu ekranu Tesli i aplikacji Apple Home. Dane bierze na żywo z Home Assistant, niczego nie dubluje.
 Jasny w dzień, ciemny 22:00-6:30 (albo na stałe). Trzy style do wyboru: Klasyczny, Studio i Kineskop (telewizor, zielony fosfor, wypukła szyba) - każde urządzenie wybiera w Ustawieniach. W Kineskopie są dwa telewizory (W ścianie, Esper) i trzy stopnie rybiego oka (Wyłączone, Lekkie, Mocne).
 
+Osobny pulpit z ustalonym stylem: karta „Strona internetowa” z adresem `/local/dom-panel/start.html?style=studio` (Studio) albo `/local/dom-panel/start.html?style=crt&tv=esper` (Kineskop w telewizorze Esper). Parametr `tv` przyjmuje `wall` albo `esper`.
+
 ## Tablet i telefon
 
 - **Tablet (poziomo):** po lewej dom z oświetlonymi piętrami i bramą, na dole dok z widokami i celem ogrzewania.

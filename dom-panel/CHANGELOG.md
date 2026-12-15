@@ -1,3 +1,7 @@
+## 0.2.8
+
+- Pulpit może mieć styl i telewizor na stałe: adres karty `/local/dom-panel/start.html?style=studio` albo `?style=crt&tv=esper`. Takie pulpity nie zmieniają ustawień urządzenia w pozostałych.
+
 ## 0.2.7
 
 - Kineskop: układ liczony od rozmiaru ekranu telewizora, nie okna przeglądarki - kolumny Klimatu i boczny panel nie wychodzą poza szybę.

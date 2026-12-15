@@ -102,6 +102,7 @@ const buzz = (ms = 8) => { try { if (navigator.vibrate) navigator.vibrate(ms); }
 // ------------------------------------------------------------------ ikony (linie 1.7 px, styl SF Symbols)
 const I = {
   home: '<path d="M3.5 10.2 12 3.5l8.5 6.7"/><path d="M5.5 8.8V20.5h13V8.8"/><path d="M10 20.5v-5.5h4v5.5"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   sidebar: '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M9 4.5v15"/>',
   cam: '<rect x="2.5" y="6.5" width="14" height="11" rx="2.5"/><path d="m16.5 10.5 5-3v9l-5-3"/>',
   photo: '<path d="M4 8h3l1.6-2.4h6.8L17 8h3a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V9.5A1.5 1.5 0 0 1 4 8Z"/><circle cx="12" cy="13.5" r="3.6"/>',
@@ -954,7 +955,7 @@ function topBar() {
   const people = X.persons.map((p) => { const home = sv(p) === 'home'; const n = fname(p); return `<span class="av ${home ? '' : 'away'}" title="${esc(n)}: ${home ? 'w domu' : 'poza domem'}" aria-label="${esc(n)}: ${home ? 'w domu' : 'poza domem'}">${esc(n.slice(0, 1).toUpperCase())}</span>`; }).join('');
   const d = new Date();
   return `<header class="top">
-    <div class="tb-l"><button class="tb-side ${S.dev.sideOff ? '' : 'on'}" data-act="sidebar" aria-pressed="${!S.dev.sideOff}" aria-label="${S.dev.sideOff ? 'Pokaż' : 'Ukryj'} lewą kolumnę" title="${S.dev.sideOff ? 'Pokaż' : 'Ukryj'} lewą kolumnę">${ic('sidebar', 18)}</button><b class="tb-time">${hhmm(d)}</b><span>${esc(dateLine(d))}</span><span class="crumb">Dom / ${esc(S.view === 'home' ? 'Przegląd' : (VIEWS.find((v) => v[0] === S.view) || VIEWS[0])[1])}</span></div>
+    <div class="tb-l">${HAK.active() ? `<button class="tb-side tb-ha" data-act="haMenu" aria-label="Menu Home Assistant" title="Menu Home Assistant">${ic('menu', 18)}</button>` : ''}<button class="tb-side ${S.dev.sideOff ? '' : 'on'}" data-act="sidebar" aria-pressed="${!S.dev.sideOff}" aria-label="${S.dev.sideOff ? 'Pokaż' : 'Ukryj'} lewą kolumnę" title="${S.dev.sideOff ? 'Pokaż' : 'Ukryj'} lewą kolumnę">${ic('sidebar', 18)}</button><b class="tb-time">${hhmm(d)}</b><span>${esc(dateLine(d))}</span><span class="crumb">Dom / ${esc(S.view === 'home' ? 'Przegląd' : (VIEWS.find((v) => v[0] === S.view) || VIEWS[0])[1])}</span></div>
     <div class="tb-c">${iss.slice(0, 2).map((x) => `<button class="pill ${x.lv}" ${x.act ? `data-act="${esc(x.act)}"` : ''}>${ic(x.icon, 16)}<span>${esc(x.t)}</span></button>`).join('')}</div>
     <div class="tb-r">${Number.isFinite(out) ? `<span class="tb-w">${ic(w && /sun|clear/.test(w.key || '') ? (isNight() ? 'moon' : 'sun') : 'cloud', 18)}${f1(out, 0)}°${w ? ' · ' + esc(w.cond) : ''}</span>` : ''}<span class="avs">${people}</span>
       <button class="tb-btn" data-act="go:settings" aria-label="Ustawienia">${ic('gear', 20)}</button></div>
@@ -2379,6 +2380,8 @@ const HAK = {
     const m = this.main(); const p = m && m.shadowRoot && m.shadowRoot.querySelector('partial-panel-resolver');
     const l = p && p.querySelector('ha-panel-lovelace'); return l && l.shadowRoot ? l.shadowRoot.querySelector('hui-root') : null;
   },
+  // pełny ekran działa tylko w pulpicie HA (rodzic z <home-assistant>)
+  active() { return !API.demo && !!this.ha() && this.want(); },
   want() { const v = S.dev.haFull; return v === '1' || (v === '' && S.hello && !!S.me && !S.me.admin); },
   dock(mode) { const ha = this.ha(); if (ha) ha.dispatchEvent(new CustomEvent('hass-dock-sidebar', { detail: { dock: mode }, bubbles: true, composed: true })); },
   apply() {
@@ -2397,7 +2400,8 @@ const HAK = {
     } else if (!on && st) st.remove();
   },
   // wysuwa menu HA (w trybie „zawsze ukryte” jako nakładka)
-  menu() { const m = this.main(); if (!m) { toast('Menu Home Assistant jest dostępne tylko w pulpicie HA'); return; } m.dispatchEvent(new CustomEvent('hass-toggle-menu', { bubbles: true, composed: true })); },
+  menu() {
+    clearTimeout(this.reT); this.reT = setTimeout(() => schedule(), 300); const m = this.main(); if (!m) { toast('Menu Home Assistant jest dostępne tylko w pulpicie HA'); return; } m.dispatchEvent(new CustomEvent('hass-toggle-menu', { bubbles: true, composed: true })); },
 };
 Object.assign(ACT, {
   haFull: () => { S.dev.haFull = HAK.want() ? '0' : '1'; LS.set('hafull', S.dev.haFull); HAK.apply(); schedule(); },
@@ -2412,7 +2416,8 @@ Object.assign(ACT, {
     clearTimeout(t); t = setTimeout(() => { p0 = null; S.held = Date.now(); buzz(18); HAK.menu(); }, 800);
   }, true);
   const stop = () => { clearTimeout(t); p0 = null; };
-  document.addEventListener('pointerup', stop, true); document.addEventListener('pointercancel', stop, true);
+  document.addEventListener('pointerup', stop, true);
+  document.addEventListener('contextmenu', (e) => { if (e.target.closest('.tb-time')) e.preventDefault(); }, true);
   document.addEventListener('pointermove', (e) => { if (p0 && Math.hypot(e.clientX - p0.x, e.clientY - p0.y) > 12) stop(); }, true);
 })();
 setInterval(() => HAK.apply(), 4000);

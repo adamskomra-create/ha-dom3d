@@ -10,6 +10,8 @@ const HAK = {
     const m = this.main(); const p = m && m.shadowRoot && m.shadowRoot.querySelector('partial-panel-resolver');
     const l = p && p.querySelector('ha-panel-lovelace'); return l && l.shadowRoot ? l.shadowRoot.querySelector('hui-root') : null;
   },
+  // pełny ekran działa tylko w pulpicie HA (rodzic z <home-assistant>)
+  active() { return !API.demo && !!this.ha() && this.want(); },
   want() { const v = S.dev.haFull; return v === '1' || (v === '' && S.hello && !!S.me && !S.me.admin); },
   dock(mode) { const ha = this.ha(); if (ha) ha.dispatchEvent(new CustomEvent('hass-dock-sidebar', { detail: { dock: mode }, bubbles: true, composed: true })); },
   apply() {
@@ -28,7 +30,8 @@ const HAK = {
     } else if (!on && st) st.remove();
   },
   // wysuwa menu HA (w trybie „zawsze ukryte” jako nakładka)
-  menu() { const m = this.main(); if (!m) { toast('Menu Home Assistant jest dostępne tylko w pulpicie HA'); return; } m.dispatchEvent(new CustomEvent('hass-toggle-menu', { bubbles: true, composed: true })); },
+  menu() {
+    clearTimeout(this.reT); this.reT = setTimeout(() => schedule(), 300); const m = this.main(); if (!m) { toast('Menu Home Assistant jest dostępne tylko w pulpicie HA'); return; } m.dispatchEvent(new CustomEvent('hass-toggle-menu', { bubbles: true, composed: true })); },
 };
 Object.assign(ACT, {
   haFull: () => { S.dev.haFull = HAK.want() ? '0' : '1'; LS.set('hafull', S.dev.haFull); HAK.apply(); schedule(); },
@@ -43,7 +46,8 @@ Object.assign(ACT, {
     clearTimeout(t); t = setTimeout(() => { p0 = null; S.held = Date.now(); buzz(18); HAK.menu(); }, 800);
   }, true);
   const stop = () => { clearTimeout(t); p0 = null; };
-  document.addEventListener('pointerup', stop, true); document.addEventListener('pointercancel', stop, true);
+  document.addEventListener('pointerup', stop, true);
+  document.addEventListener('contextmenu', (e) => { if (e.target.closest('.tb-time')) e.preventDefault(); }, true);
   document.addEventListener('pointermove', (e) => { if (p0 && Math.hypot(e.clientX - p0.x, e.clientY - p0.y) > 12) stop(); }, true);
 })();
 setInterval(() => HAK.apply(), 4000);

@@ -1,3 +1,8 @@
+## 0.2.18
+
+- Pełny ekran: widoczny przycisk menu HA (☰) w lewym górnym rogu panelu - jedno dotknięcie wysuwa menu HA.
+- Przytrzymanie godziny działa też na dotyku (Android przerywał gest zaznaczaniem tekstu).
+
 ## 0.2.17
 
 - Pełny ekran: stan menu HA czytany z HA (nie z pamięci przeglądarki), więc wyłączenie pełnego ekranu poprawnie przywraca menu.

@@ -23,6 +23,7 @@ const S = {
   dev: {
     theme: LS.get('theme', 'auto'),
     style: LS.get('style', qs.get('style') || 'classic'),
+    fish: LS.get('fish', '1') === '1',
     kiosk: LS.get('kiosk', KIOSK_DEFAULT ? '1' : '0') === '1',
     saver: LS.get('saver', KIOSK_DEFAULT ? '1' : '0') === '1',
     saverMin: +LS.get('saverMin', '2'),
@@ -897,7 +898,7 @@ function tabBar() {
 }
 function anyDetect() { const X = index(); return Object.values(X.camObj).some((l) => l.some((e) => sv(e) === 'on')); }
 function layout() {
-  const wide = innerWidth >= 900 && innerHeight >= 560;
+  const V = vp(); const wide = V.w >= 900 && V.h >= 560;
   document.documentElement.classList.toggle('wide', wide);
   if (!S.loaded) return `<div class="boot"><div class="boot-in">${ic('home', 34)}<b>Dom</b><span>${S.connected ? 'Wczytuję dom…' : 'Łączę z domem…'}</span></div></div>`;
   const v = viewHtml(wide);
@@ -1238,7 +1239,8 @@ function viewSettings(wide) {
   const row = (label, sub, ctl) => `<div class="set"><div><b>${label}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</div>${ctl}</div>`;
   return `<div class="view settings">${viewHead('Ustawienia|panelu', 'Ten ekran zapamiętuje swoje ustawienia osobno.')}
     <section class="card set-card"><div class="w-h">${ic('sun', 18)}<span>Wygląd</span></div>
-      ${row('Styl', 'Klasyczny jak Tesla i Apple albo Studio: grafit, mocne nagłówki, gradienty', seg([['classic', 'Klasyczny'], ['studio', 'Studio']], D.style, 'style:', 'Styl'))}
+      ${row('Styl', 'Klasyczny jak Tesla i Apple, Studio z grafitem i gradientami albo Kineskop: telewizor, zielony fosfor, rybie oko', seg([['classic', 'Klasyczny'], ['studio', 'Studio'], ['crt', 'Kineskop']], D.style, 'style:', 'Styl'))}
+      ${D.style === 'crt' ? row('Rybie oko i linie obrazu', 'Wygięty obraz jak na wypukłym kineskopie. Wyłącz, jeśli tablet zwalnia.', sw(D.fish, 'fish', 'Rybie oko')) : ''}
       ${row('Kolory', 'Auto: jasny w dzień, ciemny 22:00-6:30', seg([['auto', 'Auto'], ['light', 'Jasny'], ['dark', 'Ciemny']], D.theme, 'theme:', 'Kolory'))}
     </section>
     <section class="card set-card"><div class="w-h">${ic('grid', 18)}<span>Tablet na ścianie</span></div>
@@ -1552,13 +1554,14 @@ function startSlider(el, ev) {
     const max = tr.width - kr.width - 8; const x0 = ev.clientX; let off = 0;
     const fill = track.querySelector('.slide-fill');
     el.style.transition = 'none'; if (fill) fill.style.transition = 'none';
-    const set = (cx) => { off = clamp(cx - x0, 0, max); el.style.transform = `translateX(${off}px)`; if (fill) fill.style.width = (off + kr.width + 4) + 'px'; track.style.setProperty('--p', (off / max).toFixed(2)); };
+    const k = S.scale || 1; const max2 = max / k;
+    const set = (cx) => { off = clamp((cx - x0) / k, 0, max2); el.style.transform = `translateX(${off}px)`; if (fill) fill.style.width = (off + kr.width + 4) + 'px'; track.style.setProperty('--p', (off / max2).toFixed(2)); };
     S.drag = {
       el, move(m) { moved = true; set(m.clientX); },
       up(u) {
         el.style.transition = ''; if (fill) fill.style.transition = '';
-        if (off > max * 0.86) {
-          el.style.transform = `translateX(${max}px)`; S.held = Date.now();
+        if (off > max2 * 0.86) {
+          el.style.transform = `translateX(${max2}px)`; S.held = Date.now();
           coverDo(e, el.dataset.do);
           setTimeout(() => { el.style.transform = ''; if (fill) fill.style.width = ''; track.style.setProperty('--p', 0); }, 1400);
         } else {
@@ -1580,7 +1583,7 @@ function startSheetDrag(gr, ev) {
   sh.style.transition = 'none';
   S.drag = {
     el: sh,
-    move(m) { dy = Math.max(0, m.clientY - y0); sh.style.transform = `translateY(${dy}px)`; },
+    move(m) { dy = Math.max(0, (m.clientY - y0) / (S.scale || 1)); sh.style.transform = `translateY(${dy}px)`; },
     up() { sh.style.transition = ''; const fast = dy > 40 && Date.now() - t0 < 250; if (dy > 120 || fast) { sh.style.transform = 'translateY(100%)'; closeSheet(); } else sh.style.transform = ''; },
   };
 }
@@ -1629,7 +1632,7 @@ const Viewer = {
           <button class="v-gal" data-v="gallery" aria-label="Zrzuty"><span class="v-gal-in">${ic('images', 22)}</span></button>
         </div>
       </div>`;
-    document.body.appendChild(el); this.el = el;
+    (S.dev.style === 'crt' ? document.documentElement : document.body).appendChild(el); this.el = el;
     document.documentElement.classList.add('viewer-open');
     el.addEventListener('click', (e) => this.onClick(e));
     const stage = el.querySelector('.v-stage');
@@ -2018,6 +2021,65 @@ Object.assign(ACT, {
   style: (v) => { S.dev.style = v; LS.set('style', v); schedule(); },
 });
 
+// ==== src/85-crt.js
+// ------------------------------------------------------------------ styl Kineskop: ekran w obudowie telewizora, zielony fosfor, rybie oko
+// Na szerokim ekranie panel siedzi w szybie telewizora (obraz tv.webp przycięty do brzegów strony).
+// Rybie oko to filtr SVG (mapa przesunięć) na całym ekranie; linie obrazu i winieta wyginają się razem z treścią.
+const TV = { w: 1912, h: 1406, hole: { x: 204, y: 243, w: 1046, h: 805 } };
+let crtReady = false;
+function crtDefs() {
+  if (crtReady) return; crtReady = true;
+  const n = 128; const cv = document.createElement('canvas'); cv.width = n; cv.height = n;
+  const g = cv.getContext('2d'); const img = g.createImageData(n, n);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const u = x / (n - 1) * 2 - 1; const v = y / (n - 1) * 2 - 1;
+      const i = (y * n + x) * 4;
+      img.data[i] = Math.round(128 + 127 * u * v * v); img.data[i + 1] = Math.round(128 + 127 * v * u * u); img.data[i + 2] = 128; img.data[i + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('id', 'crt-defs'); svg.setAttribute('width', '0'); svg.setAttribute('height', '0'); svg.setAttribute('aria-hidden', 'true');
+  svg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+  svg.innerHTML = `<filter id="fisheye" x="0" y="0" width="1" height="1" filterUnits="objectBoundingBox" primitiveUnits="objectBoundingBox" color-interpolation-filters="sRGB">
+    <feImage href="${cv.toDataURL('image/png')}" x="0" y="0" width="1" height="1" preserveAspectRatio="none" result="m"/>
+    <feDisplacementMap in="SourceGraphic" in2="m" scale="0.06" xChannelSelector="R" yChannelSelector="G"/></filter>`;
+  document.documentElement.appendChild(svg);
+  document.documentElement.style.setProperty('--tv-img', `url("${window.DOM_TV || 'tv.webp'}")`);
+}
+function crtLayout() {
+  const html = document.documentElement; const b = document.body;
+  const on = S.dev.style === 'crt';
+  html.classList.toggle('crt', on);
+  html.classList.toggle('fish', on && S.dev.fish);
+  if (!on) { S.scale = 1; if (b.style.length) b.removeAttribute('style'); html.classList.remove('crt-tv'); return; }
+  crtDefs();
+  const W = innerWidth; const H = innerHeight;
+  const tv = W >= 900 && W / H >= 1.12;
+  html.classList.toggle('crt-tv', tv);
+  let x; let y; let w; let h; let z = 1;
+  if (tv) {
+    const s = Math.min(H * 0.93 / TV.hole.h, W * 0.8 / TV.hole.w);
+    w = TV.hole.w * s; h = TV.hole.h * s; x = Math.round((W - w) * 0.22); y = Math.round((H - h) / 2);
+    html.style.setProperty('--tv-x', (x - TV.hole.x * s).toFixed(1) + 'px'); html.style.setProperty('--tv-y', (y - TV.hole.y * s).toFixed(1) + 'px');
+    html.style.setProperty('--tv-w', (TV.w * s).toFixed(1) + 'px'); html.style.setProperty('--tv-h', (TV.h * s).toFixed(1) + 'px');
+    const ins = Math.round(w * 0.012); x += ins; y += ins; w -= 2 * ins; h -= 2 * ins;
+    z = clamp(w / 1180, 0.6, 1);
+  } else { x = 8; y = 8; w = W - 16; h = H - 16; }
+  ['x', 'y', 'w', 'h'].forEach((k, i) => html.style.setProperty('--scr-' + k, [x, y, w, h][i] + 'px'));
+  // skala przez transform (nie zoom), żeby mapa rybiego oka leżała dokładnie na ekranie
+  S.scale = z;
+  const css = `left:${x}px;top:${y}px;width:${(w / z).toFixed(2)}px;height:${(h / z).toFixed(2)}px;transform:scale(${z.toFixed(4)});transform-origin:0 0`;
+  if (b.getAttribute('style') !== css) b.setAttribute('style', css);
+}
+function vp() {
+  if (S.dev.style === 'crt' && document.body.clientWidth) return { w: document.body.clientWidth, h: document.body.clientHeight };
+  return { w: innerWidth, h: innerHeight };
+}
+Object.assign(ACT, { fish: () => { S.dev.fish = !S.dev.fish; LS.set('fish', S.dev.fish ? '1' : '0'); schedule(); } });
+addEventListener('resize', () => crtLayout());
+
 // ==== src/90-init.js
 // ------------------------------------------------------------------ start
 function render() {
@@ -2029,6 +2091,7 @@ function render() {
     const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = dark ? '#000000' : '#F4F4F4';
   }
   html.classList.toggle('kiosk', S.dev.kiosk);
+  crtLayout();
   if (html.dataset.style !== S.dev.style) html.dataset.style = S.dev.style;
   const a = document.activeElement;
   if (a && $root.contains(a) && a.tagName === 'SELECT') { dirty = true; return; }

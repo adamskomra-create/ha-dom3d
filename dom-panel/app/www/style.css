@@ -769,3 +769,96 @@ section.card[data-act]:active { transform: scale(.99); }
 @media (max-width: 380px) { .main.phone .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ls { grid-template-columns: 110px 1fr; gap: 14px; } }
 @media (max-width: 520px) { .ls { grid-template-columns: 118px 1fr; gap: 16px; } .vslider { height: 300px; } .brow { grid-template-columns: minmax(100px, 1fr) 1fr 64px; } .kid-grid { grid-template-columns: 1fr; } .stats { gap: 10px; } .stat b { font-size: 22px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+
+/* ==================================================================== STYL KINESKOP
+   Panel na ekranie telewizora: zielony fosfor, bursztyn dla świateł i ostrzeżeń, rybie oko, linie obrazu. */
+html[data-style="crt"] { background: #050505; color-scheme: dark; }
+html[data-style="crt"][data-theme] {
+  --font: "IBM Plex Mono", ui-monospace, Menlo, monospace; --disp: "VT323", "IBM Plex Mono", ui-monospace, monospace; --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --r: 4px; --r-sm: 3px;
+  --bg: #03110A; --side: rgba(124, 255, 170, .035); --card: rgba(124, 255, 170, .045); --card2: #052016; --row: rgba(124, 255, 170, .06); --glass: rgba(3, 17, 10, .94);
+  --ink: #A8FFCA; --ink2: #82EBA9; --mute: #55B07D; --faint: #2F7350; --line: rgba(124, 255, 170, .18); --edge: rgba(124, 255, 170, .32);
+  --fill: rgba(124, 255, 170, .08); --fill2: rgba(124, 255, 170, .2); --seg-on: #A8FFCA;
+  --acc: #8CFFB4; --acc-fg: #03110A; --acc-ink: #A8FFCA; --acc-soft: rgba(124, 255, 170, .12);
+  --warm: #FFB347; --warm-ink: #FFC872; --warm-soft: rgba(255, 179, 71, .14);
+  --tile: rgba(124, 255, 170, .04); --tile-on: rgba(255, 179, 71, .13); --tile-on-ink: #FFD08A;
+  --heat: #FF8A4C; --heat2: #FFB347; --heat-soft: rgba(255, 138, 76, .15); --heat-ink: #FFB347;
+  --ok: #6CFF9E; --ok-soft: rgba(108, 255, 158, .12); --warn: #FFB347; --warn-soft: rgba(255, 179, 71, .14); --bad: #FF6B57; --bad-soft: rgba(255, 107, 87, .14);
+  --sh: none; --sh-tile: none;
+  --h-wall1: #0C2A1B; --h-wall2: #071A10; --h-clad1: #04120B; --h-clad2: #031008; --h-glass1: #082015; --h-glass2: #0E2E1E;
+  --h-frame: #021007; --h-rail: rgba(124, 255, 170, .12); --h-par: #021007; --h-ghost: #061A10; --h-ghost2: #04140C; --h-ghostwin: #0A2417;
+  --h-inside: #010603; --h-car: #0F3A24; --h-gdoor: #123A26; --h-slat: #0A2A1A; --h-door: #031008; --h-handle: #FFB347;
+  --h-plant: #0F3A24; --h-plant2: #0B2E1C; --h-shadow: #000; --h-drive: #062016; --h-ground: rgba(124, 255, 170, .25);
+}
+html.crt body { position: fixed; margin: 0; overflow: hidden; background: var(--bg); border-radius: 18px; text-shadow: 0 0 6px rgba(124, 255, 170, .32); filter: brightness(1); animation: crt-on .9s ease-out both; }
+html.crt.fish body { filter: url(#fisheye); }
+html.crt:not(.crt-tv) body { box-shadow: 0 0 0 2px #000, 0 0 0 7px #232321, 0 0 0 8px #3a3936; }
+html.crt-tv body { border-radius: 2.2% / 3%; }
+html.crt.viewer-open body { filter: brightness(1); }
+@keyframes crt-on { 0% { opacity: 0; } 30% { opacity: 1; } 34% { opacity: .4; } 40% { opacity: 1; } 100% { opacity: 1; } }
+@keyframes crt-flick { 0%, 100% { opacity: .9; } 47% { opacity: .82; } 50% { opacity: .95; } 53% { opacity: .85; } }
+@keyframes crt-roll { from { transform: translateY(-30%); } to { transform: translateY(130%); } }
+/* linie obrazu, maska RGB, winieta i odblask szyby - wewnątrz ekranu, więc wyginają się razem z obrazem */
+html.crt body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 95;
+  background: repeating-linear-gradient(rgba(0, 0, 0, .28) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(255, 60, 60, .025) 0 1px, rgba(60, 255, 120, .025) 1px 2px, rgba(60, 120, 255, .025) 2px 3px);
+  animation: crt-flick 6s infinite; }
+html.crt body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 96;
+  background: radial-gradient(120% 100% at 50% 50%, transparent 58%, rgba(0, 0, 0, .55) 100%), radial-gradient(40% 30% at 22% 14%, rgba(255, 255, 255, .07), transparent 70%), linear-gradient(transparent 0 46%, rgba(124, 255, 170, .05) 50%, transparent 54%);
+  background-size: 100% 100%, 100% 100%, 100% 300%; animation: crt-scan 9s linear infinite; }
+@keyframes crt-scan { from { background-position: 0 0, 0 0, 0 100%; } to { background-position: 0 0, 0 0, 0 -200%; } }
+/* obudowa telewizora przycięta do brzegów strony */
+html.crt-tv::after { content: ""; position: fixed; left: var(--tv-x); top: var(--tv-y); width: var(--tv-w); height: var(--tv-h); background: var(--tv-img) center / 100% 100% no-repeat; pointer-events: none; z-index: 200; }
+html.crt:not(.crt-tv) { background: radial-gradient(120% 80% at 30% 0%, #2b2a27, #121211 70%); }
+html.crt .viewer { inset: auto; left: var(--scr-x); top: var(--scr-y); width: var(--scr-w); height: var(--scr-h); border-radius: 2.2% / 3%; overflow: hidden; z-index: 150; }
+html.crt .viewer .v-stage { filter: saturate(.8) contrast(1.05); }
+html.crt .viewer::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(rgba(0, 0, 0, .22) 0 1px, transparent 1px 3px), radial-gradient(120% 100% at 50% 50%, transparent 60%, rgba(0, 0, 0, .5) 100%); }
+/* typografia: VT323 na liczbach i nagłówkach */
+html.crt .vh h1, html.crt .lt h1 { font-family: var(--disp); font-weight: 400; font-size: clamp(44px, 5vw, 64px); letter-spacing: .02em; text-transform: uppercase; line-height: .95; }
+html.crt .vh h1 .t2 { color: var(--faint); }
+html.crt .tbig, html.crt .big, html.crt .dial-v, html.crt .hc-big, html.crt .stat b, html.crt .dk-t b, html.crt .kv b, html.crt .sv-time, html.crt .tb-time, html.crt .wash-c b, html.crt .zone, html.crt .w-wash-b b, html.crt .stepper > div b, html.crt .eb-v, html.crt .mp-t {
+  font-family: var(--disp); font-weight: 400; letter-spacing: .02em; }
+html.crt .tbig { font-size: clamp(84px, 8vw, 120px); }
+html.crt .big, html.crt .hc-big { font-size: 64px; }
+html.crt .dial-v { font-size: 86px; }
+html.crt .stat b { font-size: 36px; }
+html.crt .sv-time { letter-spacing: 0; }
+html.crt .eyebrow, html.crt .tag, html.crt .seg button, html.crt .kv span, html.crt .stat > span:first-child, html.crt .sub-h, html.crt .hs span, html.crt .fchip span, html.crt .crumb, html.crt .dk span, html.crt .tab span {
+  text-transform: uppercase; letter-spacing: .08em; font-family: var(--mono); }
+html.crt .crumb { display: inline; font-size: 11px; color: var(--mute); margin-left: 10px; }
+html.crt .crumb::before { content: "> "; }
+/* ramki zamiast kart */
+html.crt .card, html.crt .stat, html.crt .chip, html.crt .tile, html.crt .cam-tile, html.crt .side, html.crt .qi, html.crt .status, html.crt .hs, html.crt .fchip, html.crt .mp-b, html.crt .stepper button, html.crt .btn.ghost, html.crt .tag-btn, html.crt .preset, html.crt .mode, html.crt .seg, html.crt .pk, html.crt .grade, html.crt .exam, html.crt .chk, html.crt .li {
+  border: 1px solid var(--edge); box-shadow: inset 0 0 18px rgba(124, 255, 170, .05); background-color: var(--card); }
+html.crt .li { border-width: 0 0 1px; background: none; box-shadow: none; border-radius: 0; }
+html.crt .side { background: rgba(124, 255, 170, .025); border-radius: 6px; }
+html.crt .dock, html.crt .tabbar { background: rgba(3, 17, 10, .96); border-top: 1px solid var(--edge); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.crt .dk.on, html.crt .tab.on { background: var(--ink); color: var(--bg); text-shadow: none; }
+html.crt .seg button.on, html.crt .mode.on { background: var(--ink); color: var(--bg); text-shadow: none; }
+html.crt .btn { background: var(--ink); color: var(--bg); text-shadow: none; border-radius: 4px; }
+html.crt .btn.ghost { color: var(--ink); }
+html.crt .chip.warm .ic, html.crt .tile.on .ti, html.crt .qb.on .qi { background: var(--warm); color: #1A0E00; }
+html.crt .tile.on { border-color: rgba(255, 179, 71, .6); color: var(--tile-on-ink); text-shadow: 0 0 6px rgba(255, 179, 71, .4); }
+html.crt .tile.on .ts { color: var(--warm-ink); }
+html.crt .tile .ti, html.crt .qi, html.crt .sh-ic, html.crt .chk-i, html.crt .av { background: var(--fill); color: var(--ink); }
+html.crt .qb.warn .qi, html.crt .chip.warn, html.crt .hs.warn, html.crt .status.warn { background: var(--warn); color: #1A0E00; text-shadow: none; }
+html.crt .chip.warn .ic { color: #1A0E00; }
+html.crt .tag { background: none; box-shadow: inset 0 0 0 1px currentColor; }
+html.crt .sw { background: var(--fill2); } html.crt .sw.on { background: var(--ink); } html.crt .sw i { background: var(--bg); box-shadow: 0 0 0 1px var(--ink); }
+html.crt .cam-tile img, html.crt .evt img, html.crt .shot img, html.crt .v-ev img { filter: grayscale(1) sepia(1) hue-rotate(78deg) saturate(2.4) brightness(.82) contrast(1.15); }
+html.crt .cam-bot { background: linear-gradient(transparent, rgba(2, 12, 6, .8)); }
+html.crt .live-dot { background: var(--warm); animation: none; box-shadow: 0 0 8px var(--warm); }
+html.crt .w-climate, html.crt .w-energy { background: var(--card); color: var(--ink); }
+html.crt .vfill { background: linear-gradient(var(--warm), #FF8A4C); }
+html.crt .eb-col { background: var(--fill); border-radius: 2px; } html.crt .eb-col i.p { background: var(--warm); }
+html.crt .zstrip i.c { background: var(--acc); opacity: .7; } html.crt .zstrip i.p { background: var(--warm); opacity: .8; }
+html.crt .rbar i, html.crt .bbar i { background: var(--ink); } html.crt .rbar i.cold { background: #6FC3FF; }
+html.crt .house .win.on .glow { opacity: 1; }
+html.crt .sheet { background: #031A0F; border: 1px solid var(--edge); }
+html.crt .sh-h { background: #031A0F; }
+html.crt #toast { background: #031A0F; border: 1px solid var(--edge); color: var(--ink); border-radius: 4px; }
+html.crt #toast button { color: var(--warm); background: var(--fill); }
+html.crt .saver { background: var(--bg) !important; color: var(--ink) !important; }
+html.crt .saver .sv-time { color: var(--ink); text-shadow: 0 0 18px rgba(124, 255, 170, .5); }
+html.crt .chart .gl { stroke: rgba(124, 255, 170, .12); }
+html.crt :focus-visible { outline-color: var(--warm); }
+@media (prefers-reduced-motion: reduce) { html.crt body, html.crt body::before, html.crt body::after { animation: none; } }

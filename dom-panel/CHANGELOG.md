@@ -1,3 +1,9 @@
+## 0.2.3
+
+- Trzeci styl: Kineskop. Na szerokim ekranie panel siedzi w szybie telewizora przyciętego do brzegów strony, na telefonie w zaokrąglonym kineskopie.
+- Zielony fosfor (VT323 i IBM Plex Mono), bursztyn dla świateł i ostrzeżeń, linie obrazu, winieta, odblask szyby.
+- Rybie oko: obraz wygięty jak na wypukłym kineskopie (do wyłączenia w Ustawieniach).
+
 ## 0.2.2
 
 - Historia dłuższa niż doba (słupki energii z 8 dni) pobierana w całości.

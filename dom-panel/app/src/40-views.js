@@ -49,7 +49,7 @@ function tabBar() {
 }
 function anyDetect() { const X = index(); return Object.values(X.camObj).some((l) => l.some((e) => sv(e) === 'on')); }
 function layout() {
-  const wide = innerWidth >= 900 && innerHeight >= 560;
+  const V = vp(); const wide = V.w >= 900 && V.h >= 560;
   document.documentElement.classList.toggle('wide', wide);
   if (!S.loaded) return `<div class="boot"><div class="boot-in">${ic('home', 34)}<b>Dom</b><span>${S.connected ? 'Wczytuję dom…' : 'Łączę z domem…'}</span></div></div>`;
   const v = viewHtml(wide);
@@ -390,7 +390,8 @@ function viewSettings(wide) {
   const row = (label, sub, ctl) => `<div class="set"><div><b>${label}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</div>${ctl}</div>`;
   return `<div class="view settings">${viewHead('Ustawienia|panelu', 'Ten ekran zapamiętuje swoje ustawienia osobno.')}
     <section class="card set-card"><div class="w-h">${ic('sun', 18)}<span>Wygląd</span></div>
-      ${row('Styl', 'Klasyczny jak Tesla i Apple albo Studio: grafit, mocne nagłówki, gradienty', seg([['classic', 'Klasyczny'], ['studio', 'Studio']], D.style, 'style:', 'Styl'))}
+      ${row('Styl', 'Klasyczny jak Tesla i Apple, Studio z grafitem i gradientami albo Kineskop: telewizor, zielony fosfor, rybie oko', seg([['classic', 'Klasyczny'], ['studio', 'Studio'], ['crt', 'Kineskop']], D.style, 'style:', 'Styl'))}
+      ${D.style === 'crt' ? row('Rybie oko i linie obrazu', 'Wygięty obraz jak na wypukłym kineskopie. Wyłącz, jeśli tablet zwalnia.', sw(D.fish, 'fish', 'Rybie oko')) : ''}
       ${row('Kolory', 'Auto: jasny w dzień, ciemny 22:00-6:30', seg([['auto', 'Auto'], ['light', 'Jasny'], ['dark', 'Ciemny']], D.theme, 'theme:', 'Kolory'))}
     </section>
     <section class="card set-card"><div class="w-h">${ic('grid', 18)}<span>Tablet na ścianie</span></div>

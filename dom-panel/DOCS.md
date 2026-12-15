@@ -1,7 +1,7 @@
 # Dom - panel domu
 
 Panel domu w stylu ekranu Tesli i aplikacji Apple Home. Dane bierze na żywo z Home Assistant, niczego nie dubluje.
-Jasny w dzień, ciemny 22:00-6:30 (albo na stałe). Dwa style do wyboru: Klasyczny i Studio - każde urządzenie wybiera w Ustawieniach.
+Jasny w dzień, ciemny 22:00-6:30 (albo na stałe). Trzy style do wyboru: Klasyczny, Studio i Kineskop (telewizor, zielony fosfor, rybie oko) - każde urządzenie wybiera w Ustawieniach.
 
 ## Tablet i telefon
 

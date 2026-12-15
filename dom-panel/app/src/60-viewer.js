@@ -30,7 +30,7 @@ const Viewer = {
           <button class="v-gal" data-v="gallery" aria-label="Zrzuty"><span class="v-gal-in">${ic('images', 22)}</span></button>
         </div>
       </div>`;
-    document.body.appendChild(el); this.el = el;
+    (S.dev.style === 'crt' ? document.documentElement : document.body).appendChild(el); this.el = el;
     document.documentElement.classList.add('viewer-open');
     el.addEventListener('click', (e) => this.onClick(e));
     const stage = el.querySelector('.v-stage');

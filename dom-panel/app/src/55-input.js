@@ -67,13 +67,14 @@ function startSlider(el, ev) {
     const max = tr.width - kr.width - 8; const x0 = ev.clientX; let off = 0;
     const fill = track.querySelector('.slide-fill');
     el.style.transition = 'none'; if (fill) fill.style.transition = 'none';
-    const set = (cx) => { off = clamp(cx - x0, 0, max); el.style.transform = `translateX(${off}px)`; if (fill) fill.style.width = (off + kr.width + 4) + 'px'; track.style.setProperty('--p', (off / max).toFixed(2)); };
+    const k = S.scale || 1; const max2 = max / k;
+    const set = (cx) => { off = clamp((cx - x0) / k, 0, max2); el.style.transform = `translateX(${off}px)`; if (fill) fill.style.width = (off + kr.width + 4) + 'px'; track.style.setProperty('--p', (off / max2).toFixed(2)); };
     S.drag = {
       el, move(m) { moved = true; set(m.clientX); },
       up(u) {
         el.style.transition = ''; if (fill) fill.style.transition = '';
-        if (off > max * 0.86) {
-          el.style.transform = `translateX(${max}px)`; S.held = Date.now();
+        if (off > max2 * 0.86) {
+          el.style.transform = `translateX(${max2}px)`; S.held = Date.now();
           coverDo(e, el.dataset.do);
           setTimeout(() => { el.style.transform = ''; if (fill) fill.style.width = ''; track.style.setProperty('--p', 0); }, 1400);
         } else {
@@ -95,7 +96,7 @@ function startSheetDrag(gr, ev) {
   sh.style.transition = 'none';
   S.drag = {
     el: sh,
-    move(m) { dy = Math.max(0, m.clientY - y0); sh.style.transform = `translateY(${dy}px)`; },
+    move(m) { dy = Math.max(0, (m.clientY - y0) / (S.scale || 1)); sh.style.transform = `translateY(${dy}px)`; },
     up() { sh.style.transition = ''; const fast = dy > 40 && Date.now() - t0 < 250; if (dy > 120 || fast) { sh.style.transform = 'translateY(100%)'; closeSheet(); } else sh.style.transform = ''; },
   };
 }

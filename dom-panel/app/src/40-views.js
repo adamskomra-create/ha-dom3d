@@ -158,11 +158,11 @@ function wSchool() {
 function wEnergy() {
   const R = index().roles; const c = g12w(); const n = nextZone();
   const pe = R.power || R.hp_power; const pw = pe ? num(pe) : NaN; const kw = pe && unit(pe) === 'W' ? pw / 1000 : pw;
-  const price = num(c ? R.price_cheap : R.price_peak);
+  const price = num(c ? R.price_cheap : R.price_peak); const en = energyToday();
   return `<section class="card w-energy ${c ? 'z-cheap' : 'z-peak'}" data-act="go:energy"><div class="w-h">${ic('bolt', 18)}<span>Energia</span></div>
     <b class="zone ${c ? 'cheap' : 'peak'}">${c ? 'Tania strefa' : 'Droga strefa'}</b>
     <span class="sub">${n ? (c ? 'do ' : 'tania od ') + whenText(n.at) : ''}${Number.isFinite(price) ? ' · ' + f1(price, 2) + ' zł/kWh' : ''}</span>
-    ${Number.isFinite(kw) ? `<span class="sub">${R.power ? 'dom' : 'pompa'}: ${f1(kw, 2)} kW</span>` : ''}
+    ${en ? `<span class="sub">pompa dziś: ${f1(en.today.kwh, 0)} kWh${Number.isFinite(en.today.cost) ? ' · ' + f1(en.today.cost, 2) + ' zł' : ''}</span>` : Number.isFinite(kw) ? `<span class="sub">${R.power ? 'dom' : 'pompa'}: ${f1(kw, 2)} kW</span>` : ''}
     ${zoneStrip(true)}</section>`;
 }
 function zoneStrip(mini) {
@@ -245,7 +245,7 @@ function viewClimate(wide) {
   const comp = R.hp_compressor ? sv(R.hp_compressor) === 'on' : null;
   const press = num(R.hp_pressure);
   const kv = [['Na zewnątrz', f1(outside()) + '°', 'cloud'], ['Zasilanie', R.hp_flow ? f1(num(R.hp_flow)) + '°' : '–'], ['Powrót', R.hp_return ? f1(num(R.hp_return)) + '°' : '–'],
-    ['Ciepła woda', R.hp_dhw ? f1(num(R.hp_dhw), 0) + '°' : '–'], ['Moc', R.hp_power ? f1(unit(R.hp_power) === 'W' ? num(R.hp_power) / 1000 : num(R.hp_power), 2) + ' kW' : '–'], ['Ciśnienie', Number.isFinite(press) ? f1(press) + ' bar' : 'brak czujnika']];
+    ['Ciepła woda', R.hp_dhw ? f1(num(R.hp_dhw), 0) + '°' : '–'], R.hp_power ? ['Moc', f1(unit(R.hp_power) === 'W' ? num(R.hp_power) / 1000 : num(R.hp_power), 2) + ' kW'] : ['Prąd dziś', energyToday() ? f1(energyToday().today.kwh, 0) + ' kWh' : '–'], ['Ciśnienie', Number.isFinite(press) ? f1(press) + ' bar' : 'brak czujnika']];
   const err = R.hp_error ? sv(R.hp_error) : null; const errAge = R.hp_error && st(R.hp_error) ? Date.now() - new Date(st(R.hp_error).last_changed) : Infinity;
   const showErr = err && !/^(0|ok|brak|none|-+)?$/i.test(String(err).trim()) && errAge < 24 * 3600e3;
   const rooms = X.rooms.filter((r) => r.temps.length).map((r) => ({ r, t: roomTemp(r), h: roomHum(r) })).sort((a, b) => (Number.isFinite(a.t) ? a.t : 99) - (Number.isFinite(b.t) ? b.t : 99));
@@ -280,27 +280,28 @@ function viewEnergy(wide) {
   const hist = pe ? S.hist['p_' + pe] : null; if (pe && !hist) loadHistory('p_' + pe, [pe], 24);
   const kw = (e, v) => (unit(e) === 'W' ? v / 1000 : v);
   const pts = hist ? seriesFrom(hist, pe).map((p) => [p[0], kw(pe, p[1])]) : [];
-  let cheapKWh = 0; let peakKWh = 0;
-  for (let i = 1; i < pts.length; i++) { const dt = (pts[i][0] - pts[i - 1][0]) / 3600000; const e = pts[i - 1][1] * dt; if (g12w(new Date(pts[i - 1][0]))) cheapKWh += e; else peakKWh += e; }
+  const en = energyToday();
   const pc = num(R.price_cheap); const pp = num(R.price_peak);
-  const cost = Number.isFinite(pc) && Number.isFinite(pp) ? cheapKWh * pc + peakKWh * pp : NaN;
-  const consumers = Object.keys(S.states).filter((e) => e.startsWith('sensor.') && dc(e) === 'power' && ok(e) && !X.skip(e))
+  const consumers = Object.keys(S.states).filter((e) => e.startsWith('sensor.') && dc(e) === 'power' && ok(e) && !X.skip(e) && /^k?W$/.test(unit(e) || '') && e !== R.hp_power)
     .map((e) => [e, kw(e, num(e))]).filter((x) => Number.isFinite(x[1]) && x[1] > 0.001).sort((a, b) => b[1] - a[1]).slice(0, 8);
   const maxC = consumers.length ? consumers[0][1] : 1;
   const c = g12w(); const n = nextZone(); const price = c ? pc : pp;
+  const maxD = en ? Math.max(1, ...en.days.map((d) => d.kwh)) : 1;
+  const bars = en ? `<div class="ebars">${en.days.map((d, k) => { const dt = new Date(d.t); const today = k === en.days.length - 1; return `<div class="eb ${today ? 'today' : ''}" title="${f1(d.kwh, 0)} kWh"><span class="eb-v">${f1(d.kwh, 0)}</span><div class="eb-col"><i class="p" style="height:${(d.peak / maxD * 100).toFixed(1)}%"></i><i class="c" style="height:${(d.cheap / maxD * 100).toFixed(1)}%"></i></div><span class="eb-d">${today ? 'dziś' : DAYS3[dt.getDay()]}</span></div>`; }).join('')}</div>` : '';
+  const week = en ? en.days.slice(1).reduce((s, d) => s + d.kwh, 0) : 0; const weekCost = en ? en.days.slice(1).reduce((s, d) => s + (Number.isFinite(d.cost) ? d.cost : 0), 0) : NaN;
   return `<div class="view energy">${viewHead('Energia|dziś', 'taryfa G12w · weekendy w całości tanie')}
     <div class="stats">
       <div class="stat"><span>Teraz</span><b class="${c ? 'cheapc' : 'peakc'}">${c ? 'tania' : 'droga'}</b><span class="sub">${n ? (c ? 'do ' : 'tania od ') + whenText(n.at) : ''}</span></div>
       <div class="stat"><span>Cena kWh</span><b>${Number.isFinite(price) ? f1(price, 2) : '–'}<small> zł</small></b><span class="sub">ceny z HA</span></div>
-      <div class="stat"><span>${R.power ? 'Dom' : 'Pompa ciepła'}</span><b>${pe ? f1(kw(pe, num(pe)), 2) : '–'}<small> kW</small></b><span class="sub">pobór teraz</span></div>
-      <div class="stat"><span>24 h</span><b>${Number.isFinite(cost) ? f1(cost, 2) : '–'}<small> zł</small></b><span class="sub">${f1(cheapKWh + peakKWh, 1)} kWh</span></div>
+      <div class="stat"><span>Pompa dziś</span><b>${en ? f1(en.today.kwh, 0) : '–'}<small> kWh</small></b><span class="sub">${en ? f1(en.today.cheap, 0) + ' w taniej strefie' : 'brak licznika kWh'}</span></div>
+      <div class="stat"><span>Koszt dziś</span><b>${en && Number.isFinite(en.today.cost) ? f1(en.today.cost, 2) : '–'}<small> zł</small></b><span class="sub">${en ? 'tydzień: ' + f1(week, 0) + ' kWh' + (Number.isFinite(weekCost) ? ' · ' + f1(weekCost, 0) + ' zł' : '') : ''}</span></div>
     </div>
+    ${en ? `<section class="card"><div class="w-h">${ic('bolt', 18)}<span>Pompa ciepła · ostatnie dni</span><span class="legend"><span><i class="zc"></i>tania</span><span><i class="zp"></i>droga</span></span></div>${bars}<p class="muted">Z licznika ${esc(fname(R.hp_energy))}. Koszt liczony wg strefy, w której przybywało kWh.</p></section>` : ''}
     <section class="card"><div class="w-h">${ic('clock', 18)}<span>Strefy dziś</span><span class="legend"><span><i class="zc"></i>tania</span><span><i class="zp"></i>droga</span></span></div>${zoneStrip(false)}</section>
-    <section class="card"><div class="w-h">${ic('bolt', 18)}<span>${pe ? esc(R.power ? 'Pobór domu' : 'Pobór pompy ciepła') : 'Pobór'} · 24 h</span></div>
-      ${pe ? (hist ? lineChart([{ name: 'moc', pts, color: 'var(--acc)' }], { t0, t1, bands: cheapBands(t0, t1), unit: ' kW', dec: 1, tipDec: 2, label: 'Moc w ostatnich 24 godzinach', zero: true, pad: 0.2, minSpan: 1, area: true }) : '<p class="empty">Ładuję historię…</p>') : empty('Brak czujnika mocy - ustaw go w Ustawieniach.', 'bolt')}
-      <div class="split"><div><span class="sub">w taniej strefie</span><b>${f1(cheapKWh, 1)} kWh</b></div><div><span class="sub">w drogiej strefie</span><b>${f1(peakKWh, 1)} kWh</b></div></div></section>
-    <section class="card"><div class="w-h">${ic('socket', 18)}<span>Kto teraz bierze prąd</span></div>
-      <div class="bars">${consumers.map(([e, v]) => `<div class="brow"><span>${esc(fname(e))}</span><div class="bbar"><i style="width:${(v / maxC * 100).toFixed(0)}%"></i></div><b>${v < 1 ? f1(v * 1000, 0) + ' W' : f1(v, 2) + ' kW'}</b></div>`).join('') || empty('Żaden czujnik mocy nie pokazuje teraz poboru.')}</div></section>
+    ${pe ? `<section class="card"><div class="w-h">${ic('bolt', 18)}<span>${esc(R.power ? 'Pobór domu' : 'Pobór pompy ciepła')} · 24 h</span></div>
+      ${hist ? lineChart([{ name: 'moc', pts, color: 'var(--acc)' }], { t0, t1, bands: cheapBands(t0, t1), unit: ' kW', dec: 1, tipDec: 2, label: 'Moc w ostatnich 24 godzinach', zero: true, pad: 0.2, minSpan: 1, area: true }) : '<p class="empty">Ładuję historię…</p>'}</section>` : ''}
+    <section class="card"><div class="w-h">${ic('socket', 18)}<span>Kto teraz bierze prąd</span><span class="sub">gniazdka z pomiarem</span></div>
+      <div class="bars">${consumers.map(([e, v]) => `<div class="brow"><span>${esc(fname(e))}</span><div class="bbar"><i style="width:${(v / maxC * 100).toFixed(0)}%"></i></div><b>${v < 1 ? f1(v * 1000, 0) + ' W' : f1(v, 2) + ' kW'}</b></div>`).join('') || empty('Żadne gniazdko z pomiarem nie pokazuje teraz poboru.')}</div></section>
   </div>`;
 }
 
@@ -377,7 +378,7 @@ const ROLE_LABELS = [
   ['temp_avg', 'Średnia temperatura domu', 'sensor'], ['temp_out', 'Temperatura na zewnątrz', 'sensor'], ['heat_target', 'Cel ogrzewania', 'input_number'],
   ['climate', 'Termostat', 'climate'], ['heat_mode', 'Tryb ogrzewania', 'input_select'], ['washer_state', 'Pralka: stan', 'sensor'],
   ['washer_finish', 'Pralka: koniec programu', 'sensor'], ['washer_progress', 'Pralka: postęp %', 'sensor'], ['garage', 'Brama garażowa', 'cover'],
-  ['camera', 'Kamera przy bramie (alert)', 'camera'], ['weather', 'Pogoda', 'weather'], ['power', 'Moc całego domu', 'sensor'], ['hp_power', 'Moc pompy', 'sensor'],
+  ['camera', 'Kamera przy bramie (alert)', 'camera'], ['weather', 'Pogoda', 'weather'], ['power', 'Moc całego domu', 'sensor'], ['hp_power', 'Moc pompy (W/kW na żywo)', 'sensor'], ['hp_energy', 'Pompa: licznik energii (kWh)', 'sensor'],
   ['hp_flow', 'Pompa: zasilanie', 'sensor'], ['hp_return', 'Pompa: powrót', 'sensor'], ['hp_dhw', 'Pompa: ciepła woda', 'sensor'], ['hp_pressure', 'Pompa: ciśnienie', 'sensor'],
   ['hp_error', 'Pompa: kod błędu', 'sensor'], ['hp_compressor', 'Pompa: sprężarka', 'binary_sensor'], ['price_cheap', 'Cena kWh tania', 'input_number'],
   ['price_peak', 'Cena kWh droga', 'input_number'], ['scene_away', 'Scena: Wychodzę', 'scene|script'], ['scene_night', 'Scena: Dobranoc', 'scene|script'], ['scene_film', 'Scena: Film', 'scene|script'],

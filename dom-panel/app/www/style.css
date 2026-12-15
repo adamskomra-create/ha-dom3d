@@ -621,6 +621,19 @@ section.card[data-act]:active { transform: scale(.99); }
 .grade.fix b { color: var(--warn); }
 .exam .sub { display: block; }
 
+/* słupki energii (dni) */
+.ebars { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 10px; height: 190px; align-items: end; margin: 6px 0 10px; }
+.eb { display: grid; grid-template-rows: auto 1fr auto; height: 100%; justify-items: center; gap: 6px; }
+.eb-v { font-size: 12px; font-weight: 600; color: var(--mute); font-variant-numeric: tabular-nums; }
+.eb-col { position: relative; width: min(44px, 100%); height: 100%; border-radius: 12px; background: var(--fill); overflow: hidden; display: flex; flex-direction: column-reverse; }
+.eb-col i { display: block; width: 100%; }
+.eb-col i.c { background: var(--acc); } .eb-col i.p { background: var(--heat2); }
+.eb-d { font-size: 12px; color: var(--mute); }
+.eb.today .eb-v, .eb.today .eb-d { color: var(--ink); font-weight: 700; }
+[data-style="studio"] .eb-col { border-radius: 999px; background: rgba(255, 255, 255, .7); }
+[data-style="studio"][data-theme="dark"] .eb-col { background: rgba(255, 255, 255, .08); }
+[data-style="studio"] .eb-col i.p { background: var(--warm); }
+
 /* ==================================================================== STYL STUDIO
    Grafit i jasna szarość, ciemny panel boczny, mocne nagłówki Geist, pigułki, gradienty na kartach. */
 [data-style="studio"] { --font: "Geist", "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif; --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace; --r: 22px; --r-sm: 16px; }

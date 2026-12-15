@@ -1,3 +1,9 @@
+## 0.2.1
+
+- Kamera na żywo prosto z HA (MJPEG z tokenem kamery) - obraz od razu, bez opóźnienia HLS.
+- Miniatury, klatki i klipy zdarzeń Frigate prosto z integracji.
+- Energia z licznika kWh pompy (koszt dzienny wg stref G12w, słupki 8 dni) zamiast mocy znamionowej.
+
 ## 0.2.0
 
 - Nowy wygląd w stylu Tesla i Apple w miejsce motywów Jasny i Kineskop: jasny w dzień, ciemny nocą.

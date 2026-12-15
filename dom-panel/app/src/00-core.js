@@ -154,31 +154,37 @@ const REAL = {
     return URL.createObjectURL(await r.blob());
   },
   live(eid, onState) {
-    // 1) HLS tam, gdzie przeglądarka umie natywnie (iPhone, iPad, Safari); 2) MJPEG; 3) klatki co sekundę
+    // 1) MJPEG prosto z HA (token kamery z jej stanu) - obraz od razu i bez opóźnienia;
+    // 2) HLS tam, gdzie przeglądarka umie natywnie; 3) klatki co sekundę przez serwer dodatku
     const wrap = document.createElement('div'); wrap.className = 'live-el';
-    let stopped = false; let tm = 0; let el = null;
+    let stopped = false; let tm = 0; let el = null; let tries = 0;
     const still = () => {
       const img = document.createElement('img'); img.alt = ''; img.draggable = false; wrap.replaceChildren(img); el = img;
       const tick = async () => { if (stopped) return; try { const u = await REAL.camFrame(eid, 1920); const old = img.src; img.src = u; if (old.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(old), 2000); onState('still'); } catch (e) { onState('error'); } tm = setTimeout(tick, 1000); };
       tick();
     };
+    const hls = () => {
+      const v = document.createElement('video');
+      if (!v.canPlayType('application/vnd.apple.mpegurl')) { still(); return; }
+      REAL.json('api/hls/' + encodeURIComponent(eid)).then((r) => {
+        if (stopped) return; if (!r || !r.url) { still(); return; }
+        v.muted = true; v.playsInline = true; v.autoplay = true; v.setAttribute('playsinline', ''); v.src = r.url;
+        v.onplaying = () => onState('live'); v.onerror = () => { if (!stopped) still(); };
+        wrap.replaceChildren(v); el = v; v.play().catch(() => {});
+        tm = setTimeout(() => { if (v.readyState < 2 && !stopped) still(); }, 12000);
+      }).catch(() => still());
+    };
     const mjpeg = () => {
+      const tok = attr(eid, 'access_token');
+      if (!tok) { hls(); return; }
       const img = document.createElement('img'); img.alt = ''; img.draggable = false; let got = false;
       img.onload = () => { got = true; onState('live'); };
-      img.onerror = () => { if (!stopped) still(); };
-      img.src = 'api/stream/' + encodeURIComponent(eid) + '?t=' + Date.now(); wrap.replaceChildren(img); el = img;
-      tm = setTimeout(() => { if (!got && !stopped) still(); }, 6000);
+      img.onerror = () => { if (stopped) return; clearTimeout(tm); if (++tries < 2) setTimeout(mjpeg, 800); else hls(); };
+      img.src = '/api/camera_proxy_stream/' + encodeURIComponent(eid) + '?token=' + encodeURIComponent(tok) + '&t=' + Date.now();
+      wrap.replaceChildren(img); el = img;
+      clearTimeout(tm); tm = setTimeout(() => { if (!got && !stopped) { img.src = ''; hls(); } }, 7000);
     };
-    const v = document.createElement('video');
-    if (v.canPlayType('application/vnd.apple.mpegurl')) {
-      REAL.json('api/hls/' + encodeURIComponent(eid)).then((r) => {
-        if (stopped) return; if (!r || !r.url) { mjpeg(); return; }
-        v.muted = true; v.playsInline = true; v.autoplay = true; v.setAttribute('playsinline', ''); v.src = r.url;
-        v.onplaying = () => onState('live'); v.onerror = () => { if (!stopped) mjpeg(); };
-        wrap.replaceChildren(v); el = v; v.play().catch(() => {});
-        tm = setTimeout(() => { if (v.readyState < 2 && !stopped) mjpeg(); }, 8000);
-      }).catch(() => mjpeg());
-    } else mjpeg();
+    if (location.pathname.indexOf('/api/hassio_ingress/') === 0) mjpeg(); else still();
     return { el: wrap, media: () => el, stop() { stopped = true; clearTimeout(tm); if (el && el.tagName === 'IMG') el.src = ''; if (el && el.tagName === 'VIDEO') { el.pause(); el.removeAttribute('src'); el.load(); } } };
   },
   snapshot(eid, crop) { return REAL.json('api/snapshot/' + encodeURIComponent(eid), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(crop ? { crop } : {}) }); },
@@ -186,9 +192,11 @@ const REAL = {
   shotUrl(f) { return 'api/shots/' + f.split('/').map(encodeURIComponent).join('/'); },
   delShot(f) { return REAL.json(REAL.shotUrl(f), { method: 'DELETE' }); },
   events(cam, limit) { return REAL.json('api/events?limit=' + (limit || 30) + (cam ? '&camera=' + encodeURIComponent(cam) : '')); },
-  eventThumb(ev) { return 'api/events/' + encodeURIComponent(ev.id) + '/thumbnail.jpg'; },
-  eventSnap(ev) { return 'api/events/' + encodeURIComponent(ev.id) + '/snapshot.jpg'; },
-  eventClip(ev) { return ev.has_clip ? 'api/events/' + encodeURIComponent(ev.id) + '/clip.mp4?camera=' + encodeURIComponent(ev.camera) : null; },
+  // miniatury, klatki i klipy zdarzeń prosto z integracji Frigate w HA (adresy powiadomień, bez logowania)
+  frig(ev) { const inst = attr(camOfEvent(ev), 'client_id'); const base = location.pathname.indexOf('/api/hassio_ingress/') === 0 ? '/api/frigate/' : 'api/events-proxy/'; return base + (inst && inst !== 'frigate' ? encodeURIComponent(inst) + '/' : '') + 'notifications/' + encodeURIComponent(ev.id); },
+  eventThumb(ev) { return location.pathname.indexOf('/api/hassio_ingress/') === 0 ? REAL.frig(ev) + '/thumbnail.jpg' : 'api/events/' + encodeURIComponent(ev.id) + '/thumbnail.jpg'; },
+  eventSnap(ev) { return location.pathname.indexOf('/api/hassio_ingress/') === 0 ? REAL.frig(ev) + '/snapshot.jpg' : 'api/events/' + encodeURIComponent(ev.id) + '/snapshot.jpg'; },
+  eventClip(ev) { if (!ev.has_clip) return null; return location.pathname.indexOf('/api/hassio_ingress/') === 0 ? REAL.frig(ev) + '/' + encodeURIComponent(ev.camera) + '/clip.mp4' : 'api/events/' + encodeURIComponent(ev.id) + '/clip.mp4?camera=' + encodeURIComponent(ev.camera); },
   history(ents, hours) { return REAL.json('api/history?hours=' + hours + '&entities=' + encodeURIComponent(ents.join(','))); },
   calendar(a, b) { return REAL.json('api/calendar?start=' + encodeURIComponent(a.toISOString()) + '&end=' + encodeURIComponent(b.toISOString())); },
   saveSettings(data) { return REAL.json('api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }); },

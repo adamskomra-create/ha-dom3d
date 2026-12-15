@@ -39,8 +39,8 @@ function index() {
     camera: pick('camera', (e) => e.startsWith('camera.') && !has(e, NOT_CAM), (e) => (has(e, /brama|front|przod|wejsc|drzwi|gate/) ? 1 : 0)),
     weather: pick('weather', (e) => e.startsWith('weather.')),
     power: pick('power', (e) => e.startsWith('sensor.') && dc(e) === 'power' && has(e, /dom|total|licznik|sieci|grid|house|calkowit/)),
-    hp_power: pick('hp_power', (e) => e.startsWith('sensor.') && dc(e) === 'power' && has(e, /boiler|compressor|sprezar|pompa/)),
-    hp_energy: pick('hp_energy', (e) => e.startsWith('sensor.') && dc(e) === 'energy' && has(e, /boiler|compressor|sprezar|pompa|heat/)),
+    hp_power: pick('hp_power', (e) => e.startsWith('sensor.') && dc(e) === 'power' && attr(e, 'state_class') === 'measurement' && /^k?W$/.test(unit(e) || '') && has(e, /boiler|compressor|sprezar|pompa|heat_?pump/) && !has(e, /output|nominal|max|rated|setpoint|znamion/)),
+    hp_energy: pick('hp_energy', (e) => e.startsWith('sensor.') && dc(e) === 'energy' && attr(e, 'state_class') === 'total_increasing' && has(e, /boiler|compressor|sprezar|pompa|heat/) && !has(e, /cooling|pool|chlodz|basen|_dhw_|cwu/) && num(e) < 1e8, (e) => (has(e, /total_energy_consumption$/) ? 3 : 0) + (has(e, /total/) ? 1 : 0)),
     hp_flow: pick('hp_flow', (e) => e.startsWith('sensor.boiler') && has(e, /flow_temp|curflowtemp|zasilan/) && !has(e, /selected|target|set/)),
     hp_return: pick('hp_return', (e) => e.startsWith('sensor.boiler') && has(e, /return_temp|rettemp|powrot/)),
     hp_dhw: pick('hp_dhw', (e) => e.startsWith('sensor.boiler') && has(e, /dhw|ww_|cwu/) && dc(e) === 'temperature' && !has(e, /_set_|setpoint|selected|target/), (e) => (has(e, /current|curr/) ? 2 : 0) + (has(e, /intern/) ? 1 : 0)),
@@ -171,6 +171,25 @@ function nextZone(d = new Date()) {
   return null;
 }
 function whenText(at) { return at.toDateString() === new Date().toDateString() ? hhmm(at) : DAYS3[at.getDay()] + ' ' + hhmm(at); }
+// zużycie z licznika kWh (EMS-ESP): przyrosty przypisane do strefy G12w, w której się pojawiły
+function energyDays(pts, ndays) {
+  const days = []; const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+  for (let i = ndays - 1; i >= 0; i--) { const d = new Date(d0); d.setDate(d.getDate() - i); days.push({ t: d.getTime(), kwh: 0, cheap: 0, peak: 0 }); }
+  for (let i = 1; i < pts.length; i++) {
+    const dv = pts[i][1] - pts[i - 1][1]; if (!(dv > 0 && dv < 200)) continue;
+    const t = pts[i][0]; const day = days.filter((x) => x.t <= t).pop(); if (!day) continue;
+    day.kwh += dv; if (g12w(new Date(t))) day.cheap += dv; else day.peak += dv;
+  }
+  return days;
+}
+function energyToday() {
+  const R = index().roles; if (!R.hp_energy) return null;
+  const h = S.hist['e8_' + R.hp_energy]; if (!h) { loadHistory('e8_' + R.hp_energy, [R.hp_energy], 24 * 8); return null; }
+  const days = energyDays(seriesFrom(h, R.hp_energy).concat(ok(R.hp_energy) ? [[Date.now(), num(R.hp_energy)]] : []), 8);
+  const pc = num(R.price_cheap); const pp = num(R.price_peak);
+  days.forEach((d) => { d.cost = Number.isFinite(pc) && Number.isFinite(pp) ? d.cheap * pc + d.peak * pp : NaN; });
+  return { days, today: days[days.length - 1] };
+}
 function lightsOn(list) { return (list || index().lights).filter((e) => sv(e) === 'on'); }
 function brightness(e) { if (dom(e) !== 'light') return sv(e) === 'on' ? 100 : 0; const b = attr(e, 'brightness'); if (sv(e) !== 'on') return 0; return Number.isFinite(+b) && b !== null ? Math.max(1, Math.round(b / 2.55)) : 100; }
 function lightCaps(e) {

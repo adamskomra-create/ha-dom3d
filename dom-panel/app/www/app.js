@@ -171,13 +171,15 @@ const REAL = {
     // 1) MJPEG prosto z HA (token kamery z jej stanu) - obraz od razu i bez opóźnienia;
     // 2) HLS tam, gdzie przeglądarka umie natywnie; 3) klatki co sekundę przez serwer dodatku
     const wrap = document.createElement('div'); wrap.className = 'live-el';
-    let stopped = false; let tm = 0; let el = null; let tries = 0;
+    let stopped = false; let tm = 0; let el = null; let tries = 0; let hd = false;
     const still = () => {
+      if (hd) return;
       const img = document.createElement('img'); img.alt = ''; img.draggable = false; wrap.replaceChildren(img); el = img;
-      const tick = async () => { if (stopped) return; try { const u = await REAL.camFrame(eid, 1920); const old = img.src; img.src = u; if (old.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(old), 2000); onState('still'); } catch (e) { onState('error'); } tm = setTimeout(tick, 1000); };
+      const tick = async () => { if (stopped || hd) return; try { const u = await REAL.camFrame(eid, 1920); const old = img.src; img.src = u; if (old.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(old), 2000); onState('still'); } catch (e) { onState('error'); } if (!hd) tm = setTimeout(tick, 1000); };
       tick();
     };
     const hls = () => {
+      if (hd) return;
       const v = document.createElement('video');
       if (!v.canPlayType('application/vnd.apple.mpegurl')) { still(); return; }
       REAL.json('api/hls/' + encodeURIComponent(eid)).then((r) => {
@@ -189,6 +191,7 @@ const REAL = {
       }).catch(() => still());
     };
     const mjpeg = () => {
+      if (hd) return;
       const tok = attr(eid, 'access_token');
       if (!tok) { hls(); return; }
       const img = document.createElement('img'); img.alt = ''; img.draggable = false; let got = false;
@@ -218,7 +221,10 @@ const REAL = {
       const fail = () => { if (pc) { try { pc.close(); } catch (e) { /* */ } pc = null; } if (unsub) { unsub(); unsub = null; } };
       v.addEventListener('playing', () => {
         if (stopped || !v.videoWidth) return;
-        clearTimeout(tm); const old = el; wrap.replaceChildren(v); el = v; if (old && old.tagName === 'IMG') old.src = '';
+        // wyłączamy MJPEG bez jego obsługi błędu (inaczej uznałby zerwanie za awarię i wrócił na ekran)
+        hd = true; clearTimeout(tm); const old = el; wrap.replaceChildren(v); el = v;
+        if (old && old.tagName === 'IMG') { old.onload = null; old.onerror = null; old.src = ''; }
+        if (old && old.tagName === 'VIDEO') { old.onerror = null; old.pause(); old.removeAttribute('src'); old.load(); }
         onState('live', 'hd');
       });
       setTimeout(() => { if (!stopped && el !== v) fail(); }, 12000);

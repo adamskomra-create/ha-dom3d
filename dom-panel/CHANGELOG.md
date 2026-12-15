@@ -1,3 +1,7 @@
+## 0.2.10
+
+- Podgląd HD: po przełączeniu na WebRTC wyłączony MJPEG nie wraca już na ekran.
+
 ## 0.2.9
 
 - Podgląd kamery: zamknięcie (X) i przycisk aparatu na obrazie są zawsze widoczne, także gdy reszta przycisków się schowa. Ruch myszy pokazuje przyciski.

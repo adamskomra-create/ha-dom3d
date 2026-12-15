@@ -282,7 +282,7 @@ function viewEnergy(wide) {
   const pts = hist ? seriesFrom(hist, pe).map((p) => [p[0], kw(pe, p[1])]) : [];
   const en = energyToday();
   const pc = num(R.price_cheap); const pp = num(R.price_peak);
-  const consumers = Object.keys(S.states).filter((e) => e.startsWith('sensor.') && dc(e) === 'power' && ok(e) && !X.skip(e) && /^k?W$/.test(unit(e) || '') && e !== R.hp_power)
+  const consumers = Object.keys(S.states).filter((e) => e.startsWith('sensor.') && dc(e) === 'power' && ok(e) && !X.skip(e) && /^k?W$/.test(unit(e) || '') && e !== R.hp_power && !/output|nominal|rated|znamion|max/.test(norm(e + ' ' + fname(e))))
     .map((e) => [e, kw(e, num(e))]).filter((x) => Number.isFinite(x[1]) && x[1] > 0.001).sort((a, b) => b[1] - a[1]).slice(0, 8);
   const maxC = consumers.length ? consumers[0][1] : 1;
   const c = g12w(); const n = nextZone(); const price = c ? pc : pp;

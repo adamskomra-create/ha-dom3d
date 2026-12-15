@@ -1,3 +1,8 @@
+## 0.2.2
+
+- Historia dłuższa niż doba (słupki energii z 8 dni) pobierana w całości.
+- Lista „Kto teraz bierze prąd” bez mocy znamionowych.
+
 ## 0.2.1
 
 - Kamera na żywo prosto z HA (MJPEG z tokenem kamery) - obraz od razu, bez opóźnienia HLS.

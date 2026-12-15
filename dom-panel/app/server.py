@@ -35,7 +35,7 @@ except Exception:  # noqa
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.2.1"
+VERSION = "0.2.2"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -568,9 +568,10 @@ async def history(request):
     if not ents:
         return web.json_response([])
     hours = min(int(request.query.get("hours", "24")), 24 * 31)
-    start = time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(time.time() - hours * 3600))
+    start = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - hours * 3600))
+    end = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 60))
     data = await ha_get("/history/period/" + quote(start),
-                        {"filter_entity_id": ",".join(ents), "minimal_response": "", "no_attributes": ""})
+                        {"filter_entity_id": ",".join(ents), "end_time": end, "minimal_response": "", "no_attributes": ""})
     return web.json_response(data)
 
 

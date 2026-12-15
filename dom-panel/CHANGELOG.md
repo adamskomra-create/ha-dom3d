@@ -1,9 +1,13 @@
+## 0.2.5
+
+- Długie nazwy encji (System, Niedostępne encje) zawijają się w karcie zamiast wychodzić poza ekran.
+
 ## 0.2.4
 
 - Kineskop: widać cały telewizor razem z tabliczką esper pod ekranem.
 - Rybie oko jako wybrzuszenie szyby: ramki zostają prostokątne i symetryczne, wygina się tylko przy brzegach.
 - Dom na ekranie głównym jako rysunek techniczny: linie fosforu, okna w bursztynie, siatka, poziomy pięter, skan.
-- Kafel Klimat i długie nazwy encji nie wychodzą poza karty przy wąskim ekranie.
+- Kafel Klimat nie nachodzi na sąsiedni kafel przy wąskim ekranie.
 
 ## 0.2.3
 

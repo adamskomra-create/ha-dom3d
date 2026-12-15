@@ -44,7 +44,7 @@ const Viewer = {
     this.ptr = new Map();
     this.load(eid);
     this.clockT = setInterval(() => { const c = el.querySelector('.v-clock'); if (c) { const d = new Date(); c.textContent = hhmm(d) + ':' + pad(d.getSeconds()); } }, 1000);
-    if (opt.alert) this.setAlert(opt.alert);
+    if (opt.alert) { this.setAlert(opt.alert); SFX.play('alarm'); }
     this.poke();
     requestAnimationFrame(() => el.classList.add('show'));
     loadEvents(true); loadShots();
@@ -130,6 +130,7 @@ const Viewer = {
     if (b.hasAttribute('data-act')) return; // suwak bramy obsługuje wspólny kod
     e.stopPropagation();
     const v = b.dataset.v;
+    if (v !== 'snap' && !/^z\d$/.test(v)) SFX.play('tap');
     if (v === 'close') this.close();
     else if (v === 'prev') this.step(-1);
     else if (v === 'next') this.step(1);
@@ -161,6 +162,7 @@ const Viewer = {
   clampZ() { const { w, h } = this.bounds(); const s = this.z.s; this.z.x = clamp(this.z.x, w - w * s, 0); this.z.y = clamp(this.z.y, h - h * s, 0); },
   zoomAt(s1, px, py, anim, abs) {
     s1 = clamp(s1, 1, 6); const s0 = this.z.s;
+    if (Math.abs(s1 - s0) > 0.05) SFX.play('zoom', s1 > s0);
     this.z.x = px - (px - this.z.x) * (s1 / s0); this.z.y = py - (py - this.z.y) * (s1 / s0); this.z.s = s1;
     if (abs && s1 === 1) { this.z.x = 0; this.z.y = 0; }
     this.clampZ(); this.apply(anim); this.poke();
@@ -228,6 +230,7 @@ const Viewer = {
   },
   async snap() {
     if (!this.el || this.snapping) return; this.snapping = true;
+    SFX.play('shutter');
     const el = this.el; const f = el.querySelector('.v-flash');
     f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); buzz(20);
     const sh = el.querySelector('.v-shutter'); sh.classList.add('busy'); el.classList.add('busy-snap');

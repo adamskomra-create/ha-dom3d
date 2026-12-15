@@ -26,6 +26,7 @@ const S = {
     fish: Math.min(2, Math.max(0, +LS.get('fish', '1') || 0)),
     tv: PIN.tv || LS.get('tv', 'wall'),
     side: LS.get('side', 'info'),
+    sfx: LS.get('sfx', '1') === '1',
     sideOff: LS.get('sideoff' + (PIN.style ? '.' + PIN.style + (PIN.tv ? '.' + PIN.tv : '') : ''), '0') === '1',
     kiosk: LS.get('kiosk', KIOSK_DEFAULT ? '1' : '0') === '1',
     saver: LS.get('saver', KIOSK_DEFAULT ? '1' : '0') === '1',

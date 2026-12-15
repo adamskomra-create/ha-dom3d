@@ -5,6 +5,8 @@ Jasny w dzień, ciemny 22:00-6:30 (albo na stałe). Trzy style do wyboru: Klasyc
 
 Osobny pulpit z ustalonym stylem: karta „Strona internetowa” z adresem `/local/dom-panel/start.html?style=studio` (Studio) albo `/local/dom-panel/start.html?style=crt&tv=esper` (Kineskop w telewizorze Esper). Parametr `tv` przyjmuje `wall` albo `esper`.
 
+Kineskop ma własne dźwięki (Ustawienia → Dźwięki). Przeglądarka pozwala na dźwięk dopiero po pierwszym dotknięciu ekranu.
+
 ## Tablet i telefon
 
 - **Tablet (poziomo):** po lewej dom z oświetlonymi piętrami i bramą, na dole dok z widokami i celem ogrzewania.

@@ -7,6 +7,7 @@ function onClick(ev) {
   const name = i < 0 ? a : a.slice(0, i); const arg = i < 0 ? '' : a.slice(i + 1);
   const f = ACT[name]; if (!f) return;
   ev.preventDefault(); ev.stopPropagation();
+  SFX.play(name === 'go' ? 'nav' : 'tap');
   f(arg, el, ev);
 }
 let holdT = 0; let holdStart = null;

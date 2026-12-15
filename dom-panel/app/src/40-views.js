@@ -415,6 +415,7 @@ function viewSettings(wide) {
     <section class="card set-card"><div class="w-h">${ic('sun', 18)}<span>Wygląd</span></div>
       ${row('Styl', PIN.style ? 'Ten pulpit ma swój styl na stałe. Zmiana tutaj działa do odświeżenia strony.' : 'Klasyczny jak Tesla i Apple, Studio z grafitem i gradientami albo Kineskop: telewizor, zielony fosfor, rybie oko', seg([['classic', 'Klasyczny'], ['studio', 'Studio'], ['crt', 'Kineskop']], D.style, 'style:', 'Styl'))}
       ${D.style === 'crt' ? row('Telewizor', PIN.tv ? 'Ten pulpit ma swój telewizor na stałe. Zmiana tutaj działa do odświeżenia strony.' : 'Na szerokim ekranie panel siedzi w szybie telewizora', seg([['wall', 'W ścianie'], ['esper', 'Esper']], D.tv, 'tv:', 'Telewizor')) : ''}
+      ${D.style === 'crt' ? row('Dźwięki', 'Własne dźwięki terminala: klawisze, przybliżanie, zdjęcie, włączenie lampy, alarm garażu i bramy. 22:00-6:30 tylko ciche alarmy.', sw(D.sfx, 'sfx', 'Dźwięki')) : ''}
       ${D.style === 'crt' ? row('Rybie oko', 'Wypukła szyba kineskopu. Wyłącz, jeśli tablet zwalnia.', seg([['0', 'Wyłączone'], ['1', 'Lekkie'], ['2', 'Mocne']], String(D.fish), 'fish:', 'Rybie oko')) : ''}
       ${row('Pokaż lewą kolumnę', 'Ukryta daje więcej miejsca na kamery i kafle. Ten sam przycisk jest w lewym górnym rogu. Każdy pulpit pamięta to osobno.', sw(!D.sideOff, 'sidebar', 'Lewa kolumna'))}
       ${row('Lewa kolumna', 'Pogoda, domownicy i kalendarz albo schemat domu ze światłami na piętrach', seg([['info', 'Pogoda i domownicy'], ['house', 'Schemat domu']], D.side, 'side:', 'Lewa kolumna'))}

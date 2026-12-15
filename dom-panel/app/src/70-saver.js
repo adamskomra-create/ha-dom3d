@@ -19,7 +19,7 @@ const Saver = {
     this.on = false; clearInterval(this.t); clearInterval(this.shiftT);
     const el = this.el; this.el = null; S.lastInput = Date.now();
     S.held = Date.now() - 300;
-    if (instant) el.remove(); else { el.classList.remove('show'); setTimeout(() => el.remove(), 400); }
+    if (instant) el.remove(); else { el.classList.remove('show'); setTimeout(() => el.remove(), 400); SFX.play('power'); }
     schedule();
   },
   shift() { const i = this.el && this.el.querySelector('.sv-in'); if (i) i.style.transform = `translate(${Math.round(Math.random() * 40 - 20)}px, ${Math.round(Math.random() * 30 - 15)}px)`; },
@@ -72,6 +72,8 @@ function onStateChange(eid, prev, next) {
   const R = IDX ? IDX.roles : null;
   if (R && eid === R.washer_state && was && was !== now && /skoncz|finish|koniec|gotow/.test(norm(now)) && !/skoncz|finish|koniec|gotow/.test(norm(was))) toast('Pranie skończone', { icon: 'wash', ms: 8000 });
   if (R && eid === R.garage && Saver.on) Saver.render();
+  if (R && eid === R.garage && now === 'open' && was && was !== 'open' && was !== 'opening') SFX.play('alarm');
+  if (R && eid === R.garage && now === 'opening' && was && was !== 'opening') SFX.play('alarm');
   if (R && eid === R.garage && was && was !== now && (now === 'open' || now === 'closed') && !S.sheet && !Saver.on) toast(now === 'open' ? 'Brama otwarta' : 'Brama zamknięta', { icon: 'garage' });
 }
 function onStatesLoaded() { loadEvents(); setTimeout(camRefresh, 300); }

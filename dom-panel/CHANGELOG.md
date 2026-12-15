@@ -1,3 +1,8 @@
+## 0.2.13
+
+- Kineskop: własne dźwięki terminala, generowane w przeglądarce (bez nagrań): klawisze i przełączniki, przejście między widokami, seria pisków przy przybliżaniu kamery, migawka z „wydrukiem”, trzask i buczenie lampy przy włączeniu i wyjściu z wygaszacza, dwutonowy alarm przy otwieraniu garażu i alercie z bramy.
+- 22:00-6:30 grają tylko alarmy, ciszej. Wyłącznik w Ustawieniach (Dźwięki).
+
 ## 0.2.12
 
 - Wygaszacz zawsze pokazuje stan garażu: „Garaż zamknięty” na zielono, a otwarty miga na czerwono razem z czerwoną ramką wokół ekranu (także nocą). Zmiana bramy od razu odświeża wygaszacz.

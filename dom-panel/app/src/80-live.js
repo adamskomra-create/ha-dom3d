@@ -77,5 +77,5 @@ Object.assign(ACT, {
   flag: (e) => { const on = sv(e) === 'on'; const prev = optimistic(e, on ? 'off' : 'on'); schedule(); call('input_boolean', on ? 'turn_off' : 'turn_on', { entity_id: e }).then((r) => { if (!r.success && prev) { S.states[e] = prev; schedule(); } }); },
   sidebar: () => { S.dev.sideOff = !S.dev.sideOff; LS.set('sideoff' + (PIN.style ? '.' + PIN.style + (PIN.tv ? '.' + PIN.tv : '') : ''), S.dev.sideOff ? '1' : '0'); schedule(); },
   side: (v) => { S.dev.side = v === 'house' ? 'house' : 'info'; LS.set('side', S.dev.side); schedule(); },
-  style: (v) => { S.dev.style = v; if (!PIN.style) LS.set('style', v); schedule(); },
+  style: (v) => { const was = S.dev.style; S.dev.style = v; if (!PIN.style) LS.set('style', v); schedule(); if (v === 'crt' && was !== 'crt') setTimeout(() => SFX.play('power'), 60); },
 });

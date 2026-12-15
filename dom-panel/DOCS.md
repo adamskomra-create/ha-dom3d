@@ -1,7 +1,7 @@
 # Dom - panel domu
 
 Panel domu w stylu ekranu Tesli i aplikacji Apple Home. Dane bierze na żywo z Home Assistant, niczego nie dubluje.
-Jasny w dzień, ciemny 22:00-6:30 (albo na stałe, w Ustawieniach na każdym urządzeniu osobno).
+Jasny w dzień, ciemny 22:00-6:30 (albo na stałe). Dwa style do wyboru: Klasyczny i Studio - każde urządzenie wybiera w Ustawieniach.
 
 ## Tablet i telefon
 
@@ -29,7 +29,7 @@ Zapisują się w `/media/dom-panel/<kamera>/` - widać je w **Media** w HA i w w
 
 ## Zdarzenia Frigate
 
-Panel czyta zdarzenia przez integrację Frigate w HA (instancja `frigate`). Miniatury i klipy idą przez jej adresy powiadomień.
+Panel czyta zdarzenia przez integrację Frigate w HA (instancja z kamery, zwykle `frigate`) i co kilka sekund sprawdza nowe - alert z bramy działa także wtedy, gdy czujniki Frigate przez MQTT są niedostępne. Miniatury i klipy idą przez adresy powiadomień integracji.
 
 ## Jako pulpit
 

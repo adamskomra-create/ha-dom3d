@@ -1,7 +1,7 @@
 // ------------------------------------------------------------------ indeks domu (struktura; wartości liczone na bieżąco)
 let IDX = null;
-const LIGHTY = /swiat|lamp|oswietl|wlacznik|kinkiet|zyrandol|zarowk|led|lustro|light|tasm|reflektor/;
-const NOT_LIGHT = /a1mini|bambu|printer|drukark|wskaznik|indicator|turbo|detach|network_led|dock|grill|child_lock|blokad/;
+const LIGHTY = /swiat|lamp|oswietl|wlacznik|kinkiet|zyrandol|zarowk|(^|[^a-z])led([^a-z]|$)|lustro|light|tasm|reflektor/;
+const NOT_LIGHT = /a1mini|bambu|printer|drukark|wskaznik|indicator|turbo|detach|network_led|dock|grill|child_lock|blokad|alarm|czujnik|sensor|zalani|enabled|powiadom|wykryw/;
 const NOT_COMFORT = /garaz|taras|ogrod|strych|kotlown|zewn|balkon/;
 const NOT_CAM = /a1mini|bambu|printer|drukark/;
 function index() {
@@ -64,10 +64,12 @@ function index() {
     .sort((a, b) => (a === roles.camera ? -1 : b === roles.camera ? 1 : fname(a).localeCompare(fname(b), 'pl')));
   const motionOK = (e) => e.startsWith('binary_sensor.') && ['motion', 'occupancy', 'presence'].includes(dc(e)) && !skip(e) && plat(e) !== 'frigate';
   // Frigate: czujniki osoby/auta dla każdej kamery (binary_sensor.<kamera>_person_occupancy)
-  const camObj = {};
+  const camObj = {}; const frigCam = {};
+  const OCC = /_(person|car|dog|cat|bicycle|motorcycle)_occupancy$/;
   cameras.forEach((c) => {
-    const base = c.split('.')[1];
-    camObj[c] = ids.filter((e) => e.startsWith('binary_sensor.' + base + '_') && /_(person|car|dog|cat|bicycle|motorcycle)_occupancy$/.test(e));
+    const base = c.split('.')[1]; const dev = er[c] && er[c].di;
+    const fn = attr(c, 'camera_name'); if (fn) frigCam[fn] = c;
+    camObj[c] = ids.filter((e) => e.startsWith('binary_sensor.') && OCC.test(e) && ((dev && er[e] && er[e].di === dev) || e.startsWith('binary_sensor.' + base + '_') || (fn && e.startsWith('binary_sensor.' + fn + '_'))));
   });
   const autos = ids.filter((e) => e.startsWith('automation.'));
   const rooms = Object.values(areas).map((a) => {
@@ -83,7 +85,10 @@ function index() {
   }).filter((r) => r.temps.length || r.lights.length || r.motion.length)
     .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
   const floorOf = (fid) => floors.find((f) => f.id === fid) || null;
-  IDX = { er, areaOf, skip, plat, areas, floors, floorOf, roles, lights, kids, schoolMsg, persons, cameras, camObj, rooms };
+  const media = ids.filter((e) => e.startsWith('media_player.') && !skip(e) && sv(e) !== 'unavailable').slice(0, 3);
+  const cwu = ids.find((e) => e.startsWith('script.') && /cwu|c_w_u|ciepla_woda|dhw/.test(e) && /wymus|boost|podgrz|grzej/.test(e)) || null;
+  const pumpFlags = ids.filter((e) => e.startsWith('input_boolean.') && /^input_boolean\.(pompa|cwu|co)_/.test(e));
+  IDX = { er, areaOf, skip, plat, areas, floors, floorOf, roles, lights, kids, schoolMsg, persons, cameras, camObj, frigCam, rooms, media, cwu, pumpFlags };
   return IDX;
 }
 
@@ -196,17 +201,34 @@ function school() {
     const endT = td && td.end ? new Date(today + 'T' + td.end) : null;
     const done = !td || !td.count || (endT && now > endT);
     const day = done ? nx : td;
-    const lessons = (day && day.lessons) || [];
+    const lessons = cleanLessons((day && day.lessons) || []);
+    const dd = day && day.date ? day.date : today;
     let cur = null;
-    if (!done) cur = lessons.find((l) => l.start && l.end && now >= new Date(today + 'T' + l.start) && now <= new Date(today + 'T' + l.end)) || null;
-    const nextL = !done ? lessons.find((l) => l.start && new Date(today + 'T' + l.start) > now) || null : null;
+    if (!done) cur = lessons.find((l) => !l.cancelled && l.start && l.end && now >= new Date(dd + 'T' + l.start) && now <= new Date(dd + 'T' + l.end)) || null;
+    const nn = a.now_next || null;
+    if (!done && !cur && nn && nn.now && nn.now.end) cur = { subject: nn.now.title || 'lekcja', end: nn.now.end };
+    const nextL = !done ? lessons.find((l) => !l.cancelled && l.start && new Date(dd + 'T' + l.start) > now) || null : null;
     const exams = (a.exams || []).filter((x) => x.days_left !== undefined && x.days_left <= 7 && x.kind !== 'informacja');
     const changes = (a.changes || []).filter((c) => c.date >= today);
-    return { eid: k.eid, name: k.name, where: a.where || sv(k.eid), day, isToday: !done, lessons, cur, nextL, exams, changes, grades: (a.grades || []).slice(0, 6), hw: a.homework_count || 0, homework: a.homework || [], status: sv(k.eid) };
+    const pts = a.points && st(a.points) ? num(a.points) : NaN;
+    return { eid: k.eid, name: k.name, where: a.where || '', state: sv(k.eid), day, isToday: !done, lessons, cur, nextL, exams, changes, grades: (a.grades || []).slice(0, 6), gradesNew: a.grades_new || 0, toFix: a.to_fix || [], hw: a.homework_count || 0, homework: a.homework || [], pack: a.pack || [], pts, absent: !!(done ? a.absent_next : a.absent_today) };
   });
   const unread = X.schoolMsg ? num(X.schoolMsg) : NaN;
   return { kids, unread };
 }
+function cleanLessons(list) {
+  // ta sama godzina: zostaje lekcja, która się odbędzie (zastępstwo przed odwołaną), duplikaty znikają
+  const by = {};
+  list.forEach((l) => {
+    const k = (l.start || '') + '|' + (l.end || '');
+    const cancelled = /odwo/.test(norm(l.kind || ''));
+    const x = { ...l, cancelled, sub: /zast/.test(norm(l.kind || '')) };
+    const c = by[k];
+    if (!c || (c.cancelled && !cancelled) || (!c.sub && x.sub && !cancelled)) by[k] = x;
+  });
+  return Object.values(by).sort((a, b) => String(a.start).localeCompare(String(b.start)));
+}
+function camOfEvent(ev) { const X = index(); return (ev && (X.frigCam[ev.camera] || (S.states['camera.' + ev.camera] ? 'camera.' + ev.camera : null))) || 'camera.' + (ev ? ev.camera : ''); }
 function calDay(off) {
   const d = new Date(); d.setDate(d.getDate() + off); const t = d.toDateString();
   return (S.cal || []).filter((e) => e.start && new Date(e.start).toDateString() === t);

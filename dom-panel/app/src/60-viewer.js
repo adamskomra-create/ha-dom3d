@@ -75,8 +75,8 @@ const Viewer = {
     if (g && g.okk && this.eid === gateCam()) { TPL.innerHTML = slideCtl(g); box.replaceChildren(TPL.content); box.hidden = false; } else { box.innerHTML = ''; box.hidden = true; }
   },
   renderEvents() {
-    const box = this.el.querySelector('.v-evs'); const base = this.eid.split('.')[1];
-    const evs = (S.events || []).filter((e) => e.camera === base).slice(0, 14);
+    const box = this.el.querySelector('.v-evs');
+    const evs = (S.events || []).filter((e) => camOfEvent(e) === this.eid).slice(0, 14);
     box.innerHTML = evs.length ? `<button class="v-ev live ${this.evMode ? '' : 'on'}" data-v="live">${ic('live', 18)}<span>Na żywo</span></button>` + evs.map((e) => `<button class="v-ev ${this.evMode === e.id ? 'on' : ''}" data-v="ev" data-id="${esc(e.id)}"><img alt="" loading="lazy" src="${esc(API.eventThumb(e))}"><span>${esc(hhmm(new Date(e.start * 1000)))} · ${esc(SHORT[e.label] || OBJ[e.label] || e.label)}</span></button>`).join('') : '';
     box.hidden = !evs.length;
   },

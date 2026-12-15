@@ -93,7 +93,10 @@ function shScene(kind) {
   }
   if (kind === 'night') {
     const sc = school(); const tom = new Date(); tom.setDate(tom.getDate() + 1);
-    sc.kids.forEach((k) => { const d = k.isToday ? null : k.day; if (d && d.count) rows.push(`<div class="chk info"><span class="chk-i">${ic('school', 20)}</span><div><b>${esc(k.name)} ${esc(d.label || 'jutro')}</b><span class="sub">${esc(d.start)}-${esc(d.end)}${k.exams[0] && k.exams[0].days_left <= 1 ? ' · ' + esc(k.exams[0].title || k.exams[0].kind) : ''}</span></div></div>`); });
+    sc.kids.forEach((k) => {
+      const d = k.isToday ? null : k.day;
+      if (d && d.count) rows.push(`<div class="chk info"><span class="chk-i">${ic('school', 20)}</span><div><b>${esc(k.name)} · ${esc(d.label || 'jutro')} ${esc(d.start)}-${esc(d.end)}</b><span class="sub">${k.exams[0] && k.exams[0].days_left <= 1 ? esc(k.exams[0].title || k.exams[0].kind) + ' · ' : ''}${k.pack.length ? 'spakuj: ' + esc(k.pack.slice(0, 4).join(', ')) + (k.pack.length > 4 ? '…' : '') : ''}</span></div></div>`);
+    });
     const t = heatTarget(); if (t) rows.push(`<div class="chk info"><span class="chk-i">${ic('therm', 20)}</span><div><b>Ogrzewanie</b><span class="sub">cel ${f1(t.val)}° · teraz ${f1(houseTemp().t)}°</span></div></div>`);
   }
   const need = (L.length ? 1 : 0) + (g && g.open && kind !== 'film' ? 1 : 0);
@@ -118,13 +121,14 @@ function shEvent(id) {
   const clip = API.eventClip(ev);
   const body = `${clip ? `<video class="shot-big" controls playsinline preload="metadata" poster="${esc(API.eventSnap(ev))}" src="${esc(clip)}"></video>` : `<img class="shot-big" alt="" src="${esc(API.eventSnap(ev))}">`}
     <div class="kv"><div><span>Obiekt</span><b>${esc(OBJ[ev.label] || ev.label)}</b></div><div><span>Pewność</span><b>${Number.isFinite(ev.score) ? Math.round(ev.score * 100) + '%' : '–'}</b></div><div><span>Kiedy</span><b>${esc(rel(ev.start * 1000))}</b></div>${ev.end ? `<div><span>Trwało</span><b>${Math.max(1, Math.round(ev.end - ev.start))} s</b></div>` : ''}</div>
-    <button class="btn wide" data-act="camLive:camera.${esc(ev.camera)}">${ic('live', 18)}Kamera na żywo</button>`;
-  return { title: (OBJ[ev.label] || ev.label).replace(/^./, (x) => x.toUpperCase()) + ' · ' + camName('camera.' + ev.camera), sub: esc(new Date(ev.start * 1000).toLocaleString('pl-PL')) + (ev.zones && ev.zones.length ? ' · ' + esc(ev.zones.join(', ')) : ''), icon: 'walk', body, cls: 'sh-wide' };
+    <button class="btn wide" data-act="camLive:${esc(camOfEvent(ev))}">${ic('live', 18)}Kamera na żywo</button>`;
+  return { title: (OBJ[ev.label] || ev.label).replace(/^./, (x) => x.toUpperCase()) + ' · ' + camName(camOfEvent(ev)), sub: esc(new Date(ev.start * 1000).toLocaleString('pl-PL')) + (ev.zones && ev.zones.length ? ' · ' + esc(ev.zones.join(', ')) : ''), icon: 'walk', body, cls: 'sh-wide' };
 }
 
 // ------------------------------------------------------------------ akcje
 function optimistic(e, state, attrs) {
   const p = S.states[e]; if (!p) return null;
+  if (!S.opt[e]) S.opt[e] = { prev: p, t: Date.now() }; else S.opt[e].t = Date.now();
   S.states[e] = { ...p, state, attributes: { ...p.attributes, ...(attrs || {}) }, last_changed: new Date().toISOString() };
   return p;
 }

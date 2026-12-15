@@ -8,6 +8,7 @@ function render() {
     const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = dark ? '#000000' : '#F4F4F4';
   }
   html.classList.toggle('kiosk', S.dev.kiosk);
+  if (html.dataset.style !== S.dev.style) html.dataset.style = S.dev.style;
   const a = document.activeElement;
   if (a && $root.contains(a) && a.tagName === 'SELECT') { dirty = true; return; }
   patch($root, layout());

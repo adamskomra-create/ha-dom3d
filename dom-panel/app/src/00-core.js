@@ -17,6 +17,7 @@ const S = {
   view: qs.get('view') || LS.get('view', 'home'), lightFloor: LS.get('lfloor', 'all'), sheet: null,
   dev: {
     theme: LS.get('theme', 'auto'),
+    style: LS.get('style', qs.get('style') || 'classic'),
     kiosk: LS.get('kiosk', KIOSK_DEFAULT ? '1' : '0') === '1',
     saver: LS.get('saver', KIOSK_DEFAULT ? '1' : '0') === '1',
     saverMin: +LS.get('saverMin', '2'),
@@ -24,7 +25,7 @@ const S = {
     dim: LS.get('dim', KIOSK_DEFAULT ? '1' : '0') === '1',
   },
   cal: [], calAt: 0, hist: {}, histAt: {}, events: [], eventsAt: 0, shots: [], shotsAt: 0,
-  drag: null, held: 0, pending: {}, msgId: 1, saver: false, lastInput: Date.now(),
+  drag: null, held: 0, pending: {}, msgId: 1, saver: false, lastInput: Date.now(), opt: {}, det: {},
 };
 const VIEWS = [
   ['home', 'Dom', 'home'], ['cams', 'Kamery', 'cam'], ['lights', 'Światła', 'bulb'], ['climate', 'Klimat', 'therm'],
@@ -108,7 +109,7 @@ const I = {
   expand: '<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',
   shrink: '<path d="M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7"/>',
   images: '<rect x="3" y="5" width="15" height="13" rx="2"/><path d="M6 21h13a2 2 0 0 0 2-2V8"/><path d="m3.5 15 4-4 3.5 3.5 2-2L17.5 17"/>',
-  play: '<path d="M7 4.5v15l12.5-7.5L7 4.5Z"/>', live: '<circle cx="12" cy="12" r="3.5"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4"/>',
+  play: '<path d="M7 4.5v15l12.5-7.5L7 4.5Z"/>', pause: '<path d="M8.5 5v14M15.5 5v14" stroke-width="2.6"/>', live: '<circle cx="12" cy="12" r="3.5"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4"/>',
   bell: '<path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 2h-15L6 16.5Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>', alert: '<path d="M12 3.5 2.5 20h19L12 3.5Z"/><path d="M12 10v4.5"/><path d="M12 17.3v.2"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><path d="M12 7.8v.2"/>',
@@ -198,7 +199,7 @@ const API = window.DOM_DEMO || REAL;
 function onMsg(m) {
   switch (m.type) {
     case '_open': S.connected = true; schedule(); break;
-    case '_close': S.connected = false; schedule(); break;
+    case '_close': S.connected = false; keepSession(); schedule(); break;
     case 'hello': S.me = m.me || S.me; S.hello = true; S.ha = !!m.ha; S.version = m.version; if (!S.me.admin && adminOnly(S.view)) S.view = 'home'; schedule(); break;
     case 'settings': S.settings = m.settings || { map: {} }; if (!S.settings.map) S.settings.map = {}; invalidate(); break;
     case 'states': S.states = {}; (m.states || []).forEach((s) => { S.states[s.entity_id] = s; }); S.ha = true; S.loaded = true; invalidate(); loadCalendar(); onStatesLoaded(); break;
@@ -206,10 +207,12 @@ function onMsg(m) {
       const prev = S.states[m.entity_id];
       if (m.state) S.states[m.entity_id] = m.state; else delete S.states[m.entity_id];
       if (!prev !== !m.state) IDX = null;
+      delete S.opt[m.entity_id];
       onStateChange(m.entity_id, prev, m.state);
       dirty = true; break;
     }
     case 'registry': S.reg = { areas: m.areas || [], floors: m.floors || [], entities: m.entities || [], devices: m.devices || [] }; invalidate(); break;
+    case 'fevent': onFrigateEvent(m.event, m.new); break;
     case 'result': { const p = S.pending[m.id]; delete S.pending[m.id]; if (p) p(m); break; }
     default: break;
   }

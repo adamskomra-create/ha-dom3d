@@ -7,6 +7,12 @@
 - Klimat: tarcza celu, pokoje względem celu, wykres 24 h.
 - Wychodzę i Dobranoc: lista do sprawdzenia i jeden przycisk.
 - Tablet na ścianie: wygaszacz, alert „Ktoś przy bramie”, nocne przyciemnianie.
+- Drugi styl do wyboru na każdym urządzeniu: Studio (grafit, mocne nagłówki Geist, gradientowe karty).
+- Zdarzenia Frigate na żywo prosto z Frigate (alert z bramy działa także bez czujników MQTT).
+- Szkoła: odwołane lekcje i zastępstwa, plecak na jutro, zadania, oceny do poprawy, punkty.
+- Telewizor na stronie głównej, przycisk „Podgrzej wodę”, przełączniki pompy dla admina.
+- Gdy urządzenie nie wykona polecenia, panel wraca do prawdziwego stanu i mówi o tym.
+- Panel w pulpicie sam podtrzymuje sesję.
 
 ## 0.1.6
 

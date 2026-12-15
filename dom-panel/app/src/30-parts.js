@@ -16,16 +16,19 @@ function statusChips() {
   return `<div class="chips" role="list">${out.join('')}</div>`;
 }
 function camEvLabel(c) {
-  const ev = (S.events || []).find((e) => 'camera.' + e.camera === c || e.camera === c);
+  const ev = (S.events || []).find((e) => camOfEvent(e) === c);
   return ev ? OBJ[ev.label] ? OBJ[ev.label] + ' · ' + rel(ev.start * 1000) : rel(ev.start * 1000) : '';
 }
 const OBJ = { person: 'osoba', car: 'samochód', dog: 'pies', cat: 'kot', bicycle: 'rower', motorcycle: 'motocykl', bus: 'autobus', truck: 'ciężarówka', package: 'paczka' };
 function camTile(c, big) {
-  const X = index(); const det = (X.camObj[c] || []).filter((e) => sv(e) === 'on');
+  const X = index();
+  const labels = (X.camObj[c] || []).filter((e) => sv(e) === 'on').map((e) => OBJ[e.match(/_(person|car|dog|cat|bicycle|motorcycle)_occupancy$/)[1]]);
+  const live = S.det[c] && Date.now() - S.det[c].t < 45000 ? S.det[c] : null;
+  if (live && !labels.includes(OBJ[live.label] || live.label)) labels.push(OBJ[live.label] || live.label);
   const lbl = camEvLabel(c);
-  return `<button class="cam-tile ${big ? 'big' : ''} ${det.length ? 'det' : ''}" data-act="cam" data-e="${esc(c)}" data-key="cam-${esc(c)}" aria-label="${esc(camName(c))} - otwórz na pełnym ekranie">
+  return `<button class="cam-tile ${big ? 'big' : ''} ${labels.length ? 'det' : ''}" data-act="cam" data-e="${esc(c)}" data-key="cam-${esc(c)}" aria-label="${esc(camName(c))} - otwórz na pełnym ekranie">
     <img data-keep data-camimg="${esc(c)}" alt="" ${CAMCACHE[c] ? `src="${CAMCACHE[c]}"` : ''}>
-    <span class="cam-top">${det.length ? `<span class="cam-det">${esc(det.map((e) => OBJ[e.match(/_(person|car|dog|cat|bicycle|motorcycle)_occupancy$/)[1]]).join(', '))}</span>` : ''}</span>
+    <span class="cam-top">${labels.length ? `<span class="cam-det">${esc(labels.join(', '))}</span>` : ''}</span>
     <span class="cam-bot"><span class="live-dot" aria-hidden="true"></span><b>${esc(camName(c))}</b>${lbl ? `<span>${esc(lbl)}</span>` : ''}</span>
     <span class="cam-exp">${ic('expand', 18)}</span>
   </button>`;
@@ -138,5 +141,6 @@ function dial(t, cur, size) {
 function sectionHead(title, right) { return `<div class="sec-h"><h3>${esc(title)}</h3>${right || ''}</div>`; }
 function empty(text, icon) { return `<div class="empty">${icon ? ic(icon, 22) : ''}<span>${esc(text)}</span></div>`; }
 function viewHead(title, sub, right) {
-  return `<header class="vh"><div><h1>${esc(title)}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${right ? `<div class="vh-r">${right}</div>` : ''}</header>`;
+  const [t1, t2] = String(title).split('|');
+  return `<header class="vh"><div><h1>${esc(t1)}${t2 ? `<span class="t2"> ${esc(t2)}</span>` : ''}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${right ? `<div class="vh-r">${right}</div>` : ''}</header>`;
 }

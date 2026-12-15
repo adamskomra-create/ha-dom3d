@@ -47,7 +47,7 @@ HA_API = os.environ.get("DOM_HA_API", "http://supervisor/core/api")
 MEDIA = os.environ.get("DOM_MEDIA", os.path.join(DATA, "media") if DEV else "/media/dom-panel")
 THUMBS = os.path.join(DATA, "thumbs")
 
-FAMILY_DOMAINS = {"light", "switch", "cover", "climate", "scene", "script", "button", "input_boolean", "fan", "vacuum"}
+FAMILY_DOMAINS = {"light", "switch", "cover", "climate", "scene", "script", "button", "input_boolean", "fan", "vacuum", "media_player"}
 WS_ALLOWED = {"config/area_registry/list", "config/floor_registry/list",
               "config/entity_registry/list_for_display", "config/device_registry/list"}
 
@@ -435,6 +435,21 @@ async def shot_delete(request):
 
 
 EV_CACHE = {"at": 0, "data": []}
+EV_SEEN = {}
+
+
+def frigate_instance():
+    inst = load_settings().get("frigate_instance")
+    if inst:
+        return inst
+    for eid, st in list(BRIDGE.states.items()):
+        if eid.startswith("camera.") and (st.get("attributes") or {}).get("client_id"):
+            return st["attributes"]["client_id"]
+    return "frigate"
+
+
+def has_frigate():
+    return any(eid.startswith("camera.") and (st.get("attributes") or {}).get("camera_name") for eid, st in list(BRIDGE.states.items()))
 
 
 def _ev(e):
@@ -445,30 +460,63 @@ def _ev(e):
             "has_snapshot": bool(e.get("has_snapshot")), "zones": e.get("zones") or []}
 
 
-async def events(request):
-    limit = min(int(request.query.get("limit", "40") or 40), 200)
-    cam = request.query.get("camera")
-    if time.time() - EV_CACHE["at"] < 20 and not cam:
-        return web.json_response(EV_CACHE["data"][:limit])
-    inst = (load_settings().get("frigate_instance") or "frigate")
-    msg = {"type": "frigate/events/get", "instance_id": inst, "limit": limit, "decode_json": True,
-           "after": int(time.time() - 3 * 86400)}
+async def fetch_events(limit=40, cam=None, after=None):
+    msg = {"type": "frigate/events/get", "instance_id": frigate_instance(), "limit": limit,
+           "after": int(after if after is not None else time.time() - 3 * 86400)}
     if cam:
         msg["cameras"] = [cam]
     res = await BRIDGE.call(msg)
     if not res.get("success"):
-        LOG.info("Zdarzenia Frigate niedostępne: %s", (res.get("error") or {}).get("message"))
-        return web.json_response([])
+        raise RuntimeError((res.get("error") or {}).get("message") or "frigate")
     raw = res.get("result")
     if isinstance(raw, str):
         try:
             raw = json.loads(raw)
         except ValueError:
             raw = []
-    out = [_ev(e) for e in (raw or []) if isinstance(e, dict) and e.get("id")]
+    return [_ev(e) for e in (raw or []) if isinstance(e, dict) and e.get("id")]
+
+
+async def events(request):
+    limit = min(int(request.query.get("limit", "40") or 40), 200)
+    cam = request.query.get("camera")
+    if time.time() - EV_CACHE["at"] < 20 and not cam and len(EV_CACHE["data"]) >= limit:
+        return web.json_response(EV_CACHE["data"][:limit])
+    try:
+        out = await fetch_events(limit, cam)
+    except Exception as e:  # noqa
+        LOG.info("Zdarzenia Frigate niedostępne: %s", e)
+        return web.json_response([])
     if not cam:
         EV_CACHE.update(at=time.time(), data=out)
     return web.json_response(out)
+
+
+async def event_watch():
+    """Co kilka sekund pyta Frigate o nowe zdarzenia i wysyła je do otwartych paneli (alert z bramy bez MQTT)."""
+    first = True
+    while True:
+        await asyncio.sleep(4)
+        if not (BRIDGE.connected and BRIDGE.clients and has_frigate()):
+            continue
+        try:
+            evs = await fetch_events(15, after=time.time() - 600)
+        except Exception:  # noqa
+            await asyncio.sleep(20)
+            continue
+        for e in reversed(evs):
+            key = (e["end"] or 0, e["has_snapshot"])
+            if EV_SEEN.get(e["id"]) == key:
+                continue
+            new = e["id"] not in EV_SEEN
+            EV_SEEN[e["id"]] = key
+            if not first:
+                await BRIDGE.broadcast({"type": "fevent", "event": e, "new": new})
+                EV_CACHE["at"] = 0
+        first = False
+        if len(EV_SEEN) > 400:
+            for k in list(EV_SEEN)[:200]:
+                EV_SEEN.pop(k, None)
 
 
 async def event_file(request):
@@ -476,7 +524,7 @@ async def event_file(request):
     what = request.match_info["what"]
     if not all(c.isalnum() or c in "-._" for c in eid):
         raise web.HTTPNotFound()
-    inst = load_settings().get("frigate_instance")
+    inst = frigate_instance()
     base = "/frigate/" + (quote(inst) + "/" if inst and inst != "frigate" else "") + "notifications/" + quote(eid)
     if what == "clip.mp4":
         cam = request.query.get("camera", "")
@@ -628,12 +676,14 @@ async def on_start(app):
     except Exception as e:  # noqa
         LOG.warning("Publikacja karty: %s", e)
     app["bridge"] = asyncio.create_task(BRIDGE.run())
+    app["events"] = asyncio.create_task(event_watch())
 
 
 async def on_stop(app):
-    t = app.get("bridge")
-    if t:
-        t.cancel()
+    for k in ("bridge", "events"):
+        t = app.get(k)
+        if t:
+            t.cancel()
 
 
 def make_app():

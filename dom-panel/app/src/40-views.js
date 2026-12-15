@@ -6,7 +6,7 @@ function topBar() {
   const people = X.persons.map((p) => { const home = sv(p) === 'home'; const n = fname(p); return `<span class="av ${home ? '' : 'away'}" title="${esc(n)}: ${home ? 'w domu' : 'poza domem'}" aria-label="${esc(n)}: ${home ? 'w domu' : 'poza domem'}">${esc(n.slice(0, 1).toUpperCase())}</span>`; }).join('');
   const d = new Date();
   return `<header class="top">
-    <div class="tb-l"><b class="tb-time">${hhmm(d)}</b><span>${esc(dateLine(d))}</span></div>
+    <div class="tb-l"><b class="tb-time">${hhmm(d)}</b><span>${esc(dateLine(d))}</span><span class="crumb">Dom / ${esc(S.view === 'home' ? 'Przegląd' : (VIEWS.find((v) => v[0] === S.view) || VIEWS[0])[1])}</span></div>
     <div class="tb-c">${iss.slice(0, 2).map((x) => `<button class="pill ${x.lv}" ${x.act ? `data-act="${esc(x.act)}"` : ''}>${ic(x.icon, 16)}<span>${esc(x.t)}</span></button>`).join('')}</div>
     <div class="tb-r">${Number.isFinite(out) ? `<span class="tb-w">${ic(w && /sun|clear/.test(w.key || '') ? (isNight() ? 'moon' : 'sun') : 'cloud', 18)}${f1(out, 0)}°${w ? ' · ' + esc(w.cond) : ''}</span>` : ''}<span class="avs">${people}</span>
       <button class="tb-btn" data-act="go:settings" aria-label="Ustawienia">${ic('gear', 20)}</button></div>
@@ -73,7 +73,7 @@ function viewHtml(wide) {
 function viewHome(wide) {
   const X = index(); const cams = X.cameras;
   const iss = issues();
-  const head = wide ? `<header class="vh"><div><h1>${greet()}${S.me.name ? ', ' + esc(S.me.name.split(' ')[0]) : ''}</h1></div></header>${statusChips()}`
+  const head = wide ? `<header class="vh"><div><h1>${greet()}${S.me.name ? `<span class="t2">, ${esc(S.me.name.split(' ')[0])}</span>` : ''}</h1></div></header>${statusChips()}`
     : `<header class="lt"><div><span class="eyebrow">${esc(dateLine())} · ${hhmm(new Date())}</span><h1>Dom</h1></div><button class="lt-btn" data-act="go:settings" aria-label="Ustawienia">${ic('gear', 22)}</button></header>
        ${iss.length ? `<button class="banner ${iss[0].lv}" ${iss[0].act ? `data-act="${esc(iss[0].act)}"` : ''}>${ic(iss[0].icon, 18)}<span>${esc(iss[0].t)}</span>${ic('right', 16)}</button>` : ''}
        ${statusChips()}
@@ -85,6 +85,7 @@ function viewHome(wide) {
     <div class="widgets">
       ${wClimate()}${wWasher()}
       ${wLightsOn()}
+      ${wMedia()}
       ${wSchool()}
       ${wEnergy()}${wCalendar()}
     </div></div>`;
@@ -123,6 +124,21 @@ function wLightsOn() {
     ${on.length ? `<div class="tiles mini">${on.slice(0, 8).map((e) => lightTile(e, areaName(e), true)).join('')}</div>` : `<p class="muted">Wszystkie światła są wyłączone.</p>`}
   </section>`;
 }
+function wMedia() {
+  const X = index(); if (!X.media.length) return '';
+  const PL = { playing: 'odtwarza', paused: 'pauza', idle: 'bezczynny', on: 'włączony', off: 'wyłączony', standby: 'czuwanie', buffering: 'ładuje' };
+  return X.media.map((e) => {
+    const s = sv(e); const off = s === 'off' || s === 'standby';
+    const what = [attr(e, 'app_name'), attr(e, 'media_title')].filter(Boolean).join(' · ') || attr(e, 'source') || '';
+    const vol = attr(e, 'volume_level');
+    return `<section class="card w-media ${off ? 'off' : ''}"><div class="w-h">${ic('film', 18)}<span>${esc(fname(e))}</span><span class="tag">${esc(PL[s] || s)}</span></div>
+      ${!off && what ? `<b class="mp-t">${esc(what)}</b>` : ''}
+      <div class="mp-c">${mpHas(e, MP.ON) || mpHas(e, MP.OFF) ? `<button class="mp-b ${off ? '' : 'on'}" data-act="mp:power:${esc(e)}" aria-label="Włącz lub wyłącz">${ic('power', 20)}</button>` : ''}
+      ${!off && (mpHas(e, MP.PAUSE) || mpHas(e, MP.PLAY)) ? `<button class="mp-b" data-act="mp:play:${esc(e)}" aria-label="Odtwarzaj lub pauza">${ic(s === 'playing' ? 'pause' : 'play', 20)}</button>` : ''}
+      ${!off && (mpHas(e, MP.VOL_STEP) || mpHas(e, MP.VOL_SET)) ? `<button class="mp-b" data-act="mp:down:${esc(e)}" aria-label="Ciszej">${ic('minus', 20)}</button><span class="mp-v">${Number.isFinite(vol) ? Math.round(vol * 100) + '%' : 'głośność'}</span><button class="mp-b" data-act="mp:up:${esc(e)}" aria-label="Głośniej">${ic('plus', 20)}</button>` : ''}</div>
+    </section>`;
+  }).join('');
+}
 function wSchool() {
   const sc = school(); if (!sc.kids.length) return '';
   const rows = sc.kids.map((k) => {
@@ -143,7 +159,7 @@ function wEnergy() {
   const R = index().roles; const c = g12w(); const n = nextZone();
   const pe = R.power || R.hp_power; const pw = pe ? num(pe) : NaN; const kw = pe && unit(pe) === 'W' ? pw / 1000 : pw;
   const price = num(c ? R.price_cheap : R.price_peak);
-  return `<section class="card w-energy" data-act="go:energy"><div class="w-h">${ic('bolt', 18)}<span>Energia</span></div>
+  return `<section class="card w-energy ${c ? 'z-cheap' : 'z-peak'}" data-act="go:energy"><div class="w-h">${ic('bolt', 18)}<span>Energia</span></div>
     <b class="zone ${c ? 'cheap' : 'peak'}">${c ? 'Tania strefa' : 'Droga strefa'}</b>
     <span class="sub">${n ? (c ? 'do ' : 'tania od ') + whenText(n.at) : ''}${Number.isFinite(price) ? ' · ' + f1(price, 2) + ' zł/kWh' : ''}</span>
     ${Number.isFinite(kw) ? `<span class="sub">${R.power ? 'dom' : 'pompa'}: ${f1(kw, 2)} kW</span>` : ''}
@@ -170,12 +186,12 @@ function viewCams(wide) {
   const X = index(); loadEvents(); loadShots();
   const evs = (S.events || []).slice(0, wide ? 12 : 9);
   const shots = (S.shots || []).slice(0, wide ? 12 : 9);
-  return `<div class="view cams">${viewHead('Kamery', `${X.cameras.length} ${plural(X.cameras.length, 'kamera', 'kamery', 'kamer')} · dotknij, żeby otworzyć na pełnym ekranie`)}
+  return `<div class="view cams">${viewHead('Kamery|na żywo', `${X.cameras.length} ${plural(X.cameras.length, 'kamera', 'kamery', 'kamer')} · dotknij, żeby otworzyć na pełnym ekranie`)}
     <section class="cam-grid ${X.cameras.length === 1 ? 'one' : ''}">${X.cameras.map((c) => camTile(c, false)).join('') || empty('Brak kamer w Home Assistant.', 'cam')}</section>
     ${sectionHead('Zdarzenia', evs.length ? '<span class="sub">wykryte przez Frigate</span>' : '')}
-    ${evs.length ? `<div class="ev-grid">${evs.map((e) => `<button class="evt" data-act="event:${esc(e.id)}"><img loading="lazy" alt="" src="${esc(API.eventThumb(e))}"><span><b>${esc(OBJ[e.label] || e.label)}</b> · ${esc(camName('camera.' + e.camera))}</span><span class="sub">${esc(rel(e.start * 1000))}</span></button>`).join('')}</div>` : empty('Brak zdarzeń z ostatnich godzin.', 'walk')}
+    ${evs.length ? `<div class="ev-grid">${evs.map((e) => `<button class="evt" data-act="event:${esc(e.id)}"><img loading="lazy" alt="" src="${esc(API.eventThumb(e))}"><span><b>${esc(OBJ[e.label] || e.label)}</b> · ${esc(camName(camOfEvent(e)))}</span><span class="sub">${esc(rel(e.start * 1000))}</span></button>`).join('')}</div>` : empty('Brak zdarzeń z ostatnich godzin.', 'walk')}
     ${sectionHead('Zrzuty', shots.length ? `<span class="sub">zapisane w HA › Media › dom-panel</span>` : '')}
-    ${shots.length ? `<div class="shot-grid">${shots.map((s) => `<button class="shot" data-act="shot:${esc(s.file)}"><img loading="lazy" alt="" src="${esc(s.thumb || API.shotUrl(s.file))}"><span>${esc(camName('camera.' + s.camera))} · ${esc(rel(s.ts * 1000))}</span></button>`).join('')}</div>` : empty('Zrób zrzut przyciskiem migawki w podglądzie kamery.', 'images')}
+    ${shots.length ? `<div class="shot-grid">${shots.map((s) => `<button class="shot" data-act="shot:${esc(s.file)}"><img loading="lazy" alt="" src="${esc(s.thumb || API.shotUrl(s.file))}"><span>${esc(camName(S.states['camera.' + s.camera] ? 'camera.' + s.camera : 'camera.' + s.camera))} · ${esc(rel(s.ts * 1000))}</span></button>`).join('')}</div>` : empty('Zrób zrzut przyciskiem migawki w podglądzie kamery.', 'images')}
   </div>`;
 }
 
@@ -186,7 +202,8 @@ function viewLights(wide) {
   const fsel = S.lightFloor;
   const rooms = X.rooms.filter((r) => r.lights.length && (fsel === 'all' || r.floor === fsel));
   const assigned = new Set(X.rooms.flatMap((r) => r.lights));
-  const rest = fsel === 'all' ? X.lights.filter((e) => !assigned.has(e)) : [];
+  const rest = fsel === 'all' ? X.lights.filter((e) => !assigned.has(e) && ok(e)) : [];
+  const byAvail = (list) => list.slice().sort((a, b) => (ok(b) ? 1 : 0) - (ok(a) ? 1 : 0));
   const fl = (id) => (X.floorOf(id) || {}).name || '';
   const roomHtml = (r) => {
     const t = roomTemp(r); const m = roomMotion(r); const ron = lightsOn(r.lights).length;
@@ -194,7 +211,7 @@ function viewLights(wide) {
       <div class="room-h"><div><h3>${esc(r.name)}</h3><span class="sub">${Number.isFinite(t) ? f1(t) + '°' : ''}${r.motion.length ? ` · ${m.now ? '<b class="okc">ruch teraz</b>' : 'ruch ' + esc(rel(m.last))}` : ''}</span></div>
         <div class="room-a">${r.auto && S.me.admin ? `<button class="tag-btn ${sv(r.auto) === 'on' ? 'on' : ''}" data-act="autoToggle:${esc(r.auto)}" aria-pressed="${sv(r.auto) === 'on'}" title="${esc(fname(r.auto))}">${ic('walk', 14)}Na ruch ${sv(r.auto) === 'on' ? 'wł.' : 'wył.'}</button>` : ''}
         ${r.lights.length > 1 ? `<button class="tag-btn ${ron ? 'on' : ''}" data-act="room:${esc(r.id)}">${ron ? 'Wyłącz ' + ron : 'Włącz wszystkie'}</button>` : ''}</div></div>
-      <div class="tiles">${r.lights.map((e) => lightTile(e, r.name)).join('')}</div></section>`;
+      <div class="tiles">${byAvail(r.lights).map((e) => lightTile(e, r.name)).join('')}</div></section>`;
   };
   let sections = '';
   if (fsel === 'all' && floors.length > 1) {
@@ -202,7 +219,7 @@ function viewLights(wide) {
     const nf = rooms.filter((r) => !floors.some((f) => f.id === r.floor)); if (nf.length) sections += `<h2 class="fl-h">Inne</h2>` + nf.map(roomHtml).join('');
   } else sections = rooms.map(roomHtml).join('');
 
-  return `<div class="view lights">${viewHead('Światła', on.length ? `${on.length} z ${X.lights.length} włączone` : `wszystkie wyłączone · ${X.lights.length} w domu`, on.length ? `<button class="btn" data-act="allOff">${ic('power', 18)}Wyłącz wszystkie</button>` : '')}
+  return `<div class="view lights">${viewHead('Światła|w domu', on.length ? `${on.length} z ${X.lights.length} włączone` : `wszystkie wyłączone · ${X.lights.length} w domu`, on.length ? `<button class="btn" data-act="allOff">${ic('power', 18)}Wyłącz wszystkie</button>` : '')}
     ${floors.length > 1 ? seg([['all', 'Wszystkie'], ...floors.map((f) => [f.id, f.name])], fsel, 'lfloor:', 'Piętro') : ''}
     ${sections}
     ${rest.length ? `<section class="room"><div class="room-h"><div><h3>Bez pokoju</h3><span class="sub">przypisz obszar w HA, a trafią do pokoju</span></div></div><div class="tiles">${rest.map((e) => lightTile(e, '')).join('')}</div></section>` : ''}
@@ -220,11 +237,10 @@ function viewClimate(wide) {
   const hist = S.hist.heat; if (!hist && histEnts.length) loadHistory('heat', histEnts.concat(R.temp_out ? [R.temp_out] : []), 24);
   let series = [];
   if (hist) {
-    const per = histEnts.map((e) => resample(seriesFrom(hist, e), t0, t1, 20)).filter((s) => s.length);
-    if (per.length) {
-      const pts = per[0].map((p, i) => [p[0], per.map((s) => (s[i] || s[s.length - 1])[1]).reduce((a, b) => a + b, 0) / per.length]);
-      series.push({ name: 'w domu', pts, color: 'var(--heat)' });
-    }
+    const grid = []; for (let t = t0; t <= t1; t += 20 * 60000) grid.push(t);
+    const per = histEnts.map((e) => { const s = seriesFrom(hist, e).filter((p) => ok2(p[1])); let i = 0; let v = NaN; return grid.map((t) => { while (i < s.length && s[i][0] <= t) { v = s[i][1]; i++; } return v; }); });
+    const pts = grid.map((t, k) => { const vs = per.map((s) => s[k]).filter(Number.isFinite); return vs.length ? [t, vs.reduce((a, b) => a + b, 0) / vs.length] : null; }).filter(Boolean);
+    if (pts.length) series.push({ name: 'w domu', pts, color: 'var(--heat)' });
   }
   const comp = R.hp_compressor ? sv(R.hp_compressor) === 'on' : null;
   const press = num(R.hp_pressure);
@@ -234,7 +250,7 @@ function viewClimate(wide) {
   const showErr = err && !/^(0|ok|brak|none|-+)?$/i.test(String(err).trim()) && errAge < 24 * 3600e3;
   const rooms = X.rooms.filter((r) => r.temps.length).map((r) => ({ r, t: roomTemp(r), h: roomHum(r) })).sort((a, b) => (Number.isFinite(a.t) ? a.t : 99) - (Number.isFinite(b.t) ? b.t : 99));
   const lo = 15; const hi = 26;
-  return `<div class="view climate">${viewHead('Klimat', `${Number.isFinite(h.t) ? f1(h.t) + '° w domu' : 'brak odczytu'} · ${f1(outside(), 0)}° na zewnątrz`)}
+  return `<div class="view climate">${viewHead('Klimat|i ogrzewanie', `${Number.isFinite(h.t) ? f1(h.t) + '° w domu' : 'brak odczytu'} · ${f1(outside(), 0)}° na zewnątrz`)}
     <div class="cl-grid">
       <section class="card cl-dial">
         ${t ? dial(t, h.t, wide ? 300 : 270) : empty('Brak encji celu ogrzewania.', 'therm')}
@@ -248,6 +264,8 @@ function viewClimate(wide) {
         ${t ? '<span class="sub legend-i"><b class="lg-mark"></b>pionowa kreska = cel</span>' : ''}</section>
       <section class="card cl-hp"><div class="w-h">${ic('fan', 18, comp ? 'spin' : '')}<span>Pompa ciepła</span>${comp !== null ? `<span class="tag ${comp ? 'heat' : ''}">${comp ? 'sprężarka pracuje' : 'sprężarka stoi'}</span>` : ''}</div>
         <div class="kv">${kv.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
+        ${X.cwu || (S.me.admin && X.pumpFlags.length) ? `<div class="hp-a">${X.cwu ? `<button class="btn ghost" data-act="cwu:${esc(X.cwu)}">${ic('drop', 18)}Podgrzej wodę</button>` : ''}</div>` : ''}
+        ${S.me.admin && X.pumpFlags.length ? `<div class="list flags">${X.pumpFlags.map((e) => `<div class="li"><span>${esc(fname(e))}</span>${sw(sv(e) === 'on', 'flag:' + e, fname(e))}</div>`).join('')}</div>` : ''}
         ${showErr ? `<div class="banner warn">${ic('alert', 16)}<span>Kod błędu pompy: ${esc(err)} · ${esc(rel(st(R.hp_error).last_changed))}</span></div>` : ''}</section>
       <section class="card cl-chart span2"><div class="w-h">${ic('clock', 18)}<span>Ostatnie 24 godziny</span><span class="legend"><span><i style="background:var(--heat)"></i>w domu</span>${t ? '<span><i class="dash"></i>cel</span>' : ''}<span><i class="bandk"></i>tania strefa</span></span></div>
         ${hist ? lineChart(series, { t0, t1, ref: t ? t.val : NaN, refLabel: t ? 'cel ' + f1(t.val) + '°' : '', bands: cheapBands(t0, t1), unit: '°', label: 'Temperatura w domu przez 24 godziny', extraY: t ? [t.val] : [], area: true }) : '<p class="empty">Ładuję historię…</p>'}</section>
@@ -270,7 +288,7 @@ function viewEnergy(wide) {
     .map((e) => [e, kw(e, num(e))]).filter((x) => Number.isFinite(x[1]) && x[1] > 0.001).sort((a, b) => b[1] - a[1]).slice(0, 8);
   const maxC = consumers.length ? consumers[0][1] : 1;
   const c = g12w(); const n = nextZone(); const price = c ? pc : pp;
-  return `<div class="view energy">${viewHead('Energia', 'taryfa G12w · weekendy w całości tanie')}
+  return `<div class="view energy">${viewHead('Energia|dziś', 'taryfa G12w · weekendy w całości tanie')}
     <div class="stats">
       <div class="stat"><span>Teraz</span><b class="${c ? 'cheapc' : 'peakc'}">${c ? 'tania' : 'droga'}</b><span class="sub">${n ? (c ? 'do ' : 'tania od ') + whenText(n.at) : ''}</span></div>
       <div class="stat"><span>Cena kWh</span><b>${Number.isFinite(price) ? f1(price, 2) : '–'}<small> zł</small></b><span class="sub">ceny z HA</span></div>
@@ -294,19 +312,25 @@ function viewSchool(wide) {
   const kid = (k) => {
     const d = k.day;
     const ls = k.lessons.length ? k.lessons.map((l) => {
-      const ch = k.changes.find((c) => c.subject === l.subject && (!d || c.date === d.date));
-      const isCur = k.cur === l; const past = k.isToday && l.end && new Date(d.date + 'T' + l.end) < now;
-      return `<div class="lesson ${isCur ? 'cur' : ''} ${past ? 'past' : ''} ${ch ? 'chg' : ''}"><span class="lt-t">${esc(l.start || '')}<small>${esc(l.end || '')}</small></span><span class="lt-s"><b>${esc(l.subject)}</b>${l.room ? `<small>${/^\d/.test(l.room) ? 'sala ' : ''}${esc(l.room)}</small>` : ''}</span>${ch ? `<span class="tag warn">${esc(ch.kind)}</span>` : isCur ? '<span class="tag acc">teraz</span>' : ''}</div>`;
+      const isCur = k.cur && !l.cancelled && k.cur.end === l.end && (k.cur.subject === l.subject || k.cur.subject === 'zastępstwo' || l.sub);
+      const past = k.isToday && l.end && new Date(d.date + 'T' + l.end) < now;
+      const tag = l.cancelled ? '<span class="tag">odwołana</span>' : isCur ? '<span class="tag acc">teraz</span>' : l.sub ? '<span class="tag warn">zastępstwo</span>' : '';
+      return `<div class="lesson ${isCur ? 'cur' : ''} ${past ? 'past' : ''} ${l.cancelled ? 'cancel' : ''}"><span class="lt-t">${esc(l.start || '')}<small>${esc(l.end || '')}</small></span><span class="lt-s"><b>${esc(l.subject)}</b>${l.room ? `<small>${/^\d/.test(l.room) ? 'sala ' : ''}${esc(l.room)}</small>` : ''}</span>${tag}</div>`;
     }).join('') : (d && d.count ? `<p class="muted">${d.count} ${plural(d.count, 'lekcja', 'lekcje', 'lekcji')}, ${esc(d.start)}-${esc(d.end)}</p>` : '<p class="muted">Brak lekcji.</p>');
+    const hw = k.homework.slice(0, 4);
     return `<section class="card kidc">
-      <div class="kid-hd"><span class="av lg">${esc(k.name.slice(0, 1))}</span><div><h3>${esc(k.name)}</h3><span class="sub">${esc(k.where || '')}</span></div><span class="tag">${k.isToday ? 'dziś' : esc((d && d.label) || 'następny dzień')}</span></div>
+      <div class="kid-hd"><span class="av lg">${esc(k.name.slice(0, 1))}</span><div><h3>${esc(k.name)}</h3><span class="sub">${esc(k.where || '')}</span></div>
+        <div class="kid-tags">${k.state && !/^\d+$/.test(k.state) ? `<span class="tag ${/zast|odwo/.test(norm(k.state)) ? 'warn' : ''}">${esc(k.state)}</span>` : ''}${Number.isFinite(k.pts) ? `<span class="tag ${k.pts < 0 ? 'warn' : 'acc'}">${k.pts > 0 ? '+' : ''}${f1(k.pts, 0)} pkt</span>` : ''}</div></div>
+      <div class="sub-h">${k.isToday ? 'Dziś' : esc((d && d.label) || 'Następny dzień')}${d && d.count ? ` · ${esc(d.start)}-${esc(d.end)}` : ''}</div>
       <div class="lessons">${ls}</div>
-      ${k.exams.length ? `<div class="sub-h">Sprawdziany i kartkówki</div>${k.exams.map((x) => `<div class="exam ${x.days_left <= 1 ? 'soon' : ''}"><b>${esc(x.title || x.kind)}</b><span class="sub">${esc(x.label || '')} · ${x.days_left === 0 ? 'dziś' : x.days_left === 1 ? 'jutro' : 'za ' + x.days_left + ' dni'}</span></div>`).join('')}` : ''}
-      ${k.grades.length ? `<div class="sub-h">Ostatnie oceny</div><div class="grades">${k.grades.map((g) => `<span class="grade"><b>${esc(g.grade || g.value || '')}</b>${esc(g.subject || '')}</span>`).join('')}</div>` : ''}
-      ${k.hw ? `<div class="sub-h">Zadania domowe</div><p class="muted">${k.hw} do zrobienia</p>` : ''}
+      ${k.pack.length ? `<div class="sub-h">Do plecaka ${k.isToday ? 'na jutro' : ''}</div><div class="pack">${k.pack.map((x) => `<span class="pk">${ic('check', 14)}${esc(x)}</span>`).join('')}</div>` : ''}
+      ${k.exams.length ? `<div class="sub-h">Sprawdziany i kartkówki</div>${k.exams.map((x) => `<div class="exam ${x.days_left <= 1 ? 'soon' : ''}"><b>${esc(x.title || x.kind)}</b><span class="sub">${esc(x.when || (x.days_left === 0 ? 'dziś' : x.days_left === 1 ? 'jutro' : 'za ' + x.days_left + ' dni'))}${x.details ? ' · ' + esc(x.details) : ''}</span></div>`).join('')}` : ''}
+      ${hw.length ? `<div class="sub-h">Zadania domowe</div>${hw.map((x) => `<div class="exam ${x.days_left <= 1 ? 'soon' : ''}"><b>${esc(x.subject || x.kind || 'zadanie')}</b><span class="sub">${esc(x.when || x.label || '')}${x.title ? ' · ' + esc(String(x.title).slice(0, 140)) : ''}</span></div>`).join('')}` : (k.hw ? `<div class="sub-h">Zadania domowe</div><p class="muted">${k.hw} do zrobienia</p>` : '')}
+      ${k.toFix.length ? `<div class="sub-h">Do poprawy</div><div class="grades">${k.toFix.map((g) => `<span class="grade fix"><b>${esc(g.grade || '')}</b>${esc(g.subject || '')}${g.description ? ' · ' + esc(g.description) : ''}</span>`).join('')}</div>` : ''}
+      ${k.grades.length ? `<div class="sub-h">Ostatnie oceny${k.gradesNew ? ` · ${k.gradesNew} ${plural(k.gradesNew, 'nowa', 'nowe', 'nowych')}` : ''}</div><div class="grades">${k.grades.map((g) => `<span class="grade" title="${esc(g.description || '')}"><b>${esc(g.grade || g.value || '')}</b>${esc(g.subject || '')}</span>`).join('')}</div>` : ''}
     </section>`;
   };
-  return `<div class="view school">${viewHead('Szkoła', 'mobiDziennik', sc.unread > 0 ? `<span class="tag info">${ic('bell', 14)}${sc.unread} ${plural(sc.unread, 'nowa wiadomość', 'nowe wiadomości', 'nowych wiadomości')}</span>` : '')}
+  return `<div class="view school">${viewHead('Szkoła|dziś', 'mobiDziennik', sc.unread > 0 ? `<span class="tag info">${ic('bell', 14)}${sc.unread} ${plural(sc.unread, 'nowa wiadomość', 'nowe wiadomości', 'nowych wiadomości')}</span>` : '')}
     <div class="kid-grid">${sc.kids.map(kid).join('')}</div></div>`;
 }
 
@@ -319,7 +343,7 @@ function viewSystem(wide) {
   const autos = ids.filter((e) => e.startsWith('automation.')).sort((a, b) => String(attr(b, 'last_triggered') || '').localeCompare(String(attr(a, 'last_triggered') || '')));
   const deadTemps = X.rooms.flatMap((r) => r.temps.filter((e) => !ok(e)).map((e) => [e, r.name]));
   const stat = (n, label, tone, icon) => `<div class="stat ${n && tone ? tone : ''}">${ic(icon, 20)}<b>${n}</b><span>${label}</span></div>`;
-  return `<div class="view system">${viewHead('System', `Home Assistant · ${ids.length} encji · Dom ${esc(S.version || '')}`)}
+  return `<div class="view system">${viewHead('System|domu', `Home Assistant · ${ids.length} encji · Dom ${esc(S.version || '')}`)}
     <div class="stats">${stat(unav.length, 'niedostępnych', 'warn', 'wifi')}${stat(lowBat.length, 'słabych baterii', 'warn', 'battery')}${stat(upd.length, plural(upd.length, 'aktualizacja', 'aktualizacje', 'aktualizacji'), 'info', 'update')}${stat(autos.filter((e) => sv(e) === 'on').length, 'automatyzacji wł.', '', 'robot')}</div>
     <div class="sys-grid">
       <section class="card"><div class="w-h">${ic('battery', 18)}<span>Baterie do wymiany</span></div>
@@ -330,11 +354,24 @@ function viewSystem(wide) {
         <div class="list">${upd.slice(0, 10).map((e) => `<div class="li"><span>${esc(fname(e).replace(/ (update|aktualizacja)$/i, ''))}</span><b>${esc(attr(e, 'latest_version') || '')}</b></div>`).join('') || '<p class="muted">Wszystko aktualne.</p>'}</div></section>
       <section class="card"><div class="w-h">${ic('wifi', 18)}<span>Niedostępne encje</span></div>
         <div class="list">${unav.slice(0, 10).map((e) => `<div class="li"><span>${esc(fname(e))} <small class="muted">${esc(e)}</small></span></div>`).join('') || '<p class="muted">Wszystko odpowiada.</p>'}${unav.length > 10 ? `<p class="muted">i ${unav.length - 10} więcej</p>` : ''}</div></section>
+      ${frigateCard()}
       <section class="card span2"><div class="w-h">${ic('robot', 18)}<span>Automatyzacje</span><span class="sub">ostatnio uruchomione na górze</span></div>
         <div class="list">${autos.slice(0, 14).map((e) => `<div class="li"><span>${esc(fname(e))}<small class="muted">${attr(e, 'last_triggered') ? ' · ' + esc(rel(attr(e, 'last_triggered'))) : ' · nigdy'}</small></span>${sw(sv(e) === 'on', 'autoToggle:' + e, fname(e))}</div>`).join('') || '<p class="muted">Brak automatyzacji.</p>'}</div></section>
     </div></div>`;
 }
 
+function frigateCard() {
+  const X = index(); const fc = X.cameras.filter((c) => attr(c, 'camera_name'));
+  if (!fc.length) return '';
+  const occ = Object.keys(S.states).filter((e) => X.plat(e) === 'frigate' && e.startsWith('binary_sensor.'));
+  const dead = occ.filter((e) => sv(e) === 'unavailable').length;
+  const last = (S.events || [])[0];
+  return `<section class="card"><div class="w-h">${ic('cam', 18)}<span>Frigate</span>${dead && dead === occ.length ? '<span class="tag warn">czujniki offline</span>' : '<span class="tag">działa</span>'}</div>
+    <div class="list"><div class="li"><span>Kamery</span><b>${fc.map((c) => esc(camName(c)) + ' · ' + esc(sv(c) === 'recording' ? 'nagrywa' : sv(c))).join(', ')}</b></div>
+    <div class="li"><span>Czujniki obecności (MQTT)</span><b class="${dead ? 'warnc' : ''}">${occ.length - dead} z ${occ.length} działa</b></div>
+    <div class="li"><span>Ostatnie zdarzenie</span><b>${last ? esc((OBJ[last.label] || last.label) + ' · ' + rel(last.start * 1000)) : 'brak'}</b></div></div>
+    ${dead && dead === occ.length ? '<p class="muted">Alert z bramy działa mimo to - panel czyta zdarzenia prosto z Frigate.</p>' : ''}</section>`;
+}
 // ------------------------------------------------------------------ Ustawienia
 const ROLE_LABELS = [
   ['temp_avg', 'Średnia temperatura domu', 'sensor'], ['temp_out', 'Temperatura na zewnątrz', 'sensor'], ['heat_target', 'Cel ogrzewania', 'input_number'],
@@ -350,8 +387,9 @@ function viewSettings(wide) {
   const lists = {};
   ROLE_LABELS.forEach(([, , d]) => { if (!lists[d]) { const re = new RegExp('^(' + d + ')\\.'); lists[d] = Object.keys(S.states).filter((e) => re.test(e)).sort(); } });
   const row = (label, sub, ctl) => `<div class="set"><div><b>${label}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</div>${ctl}</div>`;
-  return `<div class="view settings">${viewHead('Ustawienia', 'Ten ekran zapamiętuje swoje ustawienia osobno.')}
+  return `<div class="view settings">${viewHead('Ustawienia|panelu', 'Ten ekran zapamiętuje swoje ustawienia osobno.')}
     <section class="card set-card"><div class="w-h">${ic('sun', 18)}<span>Wygląd</span></div>
+      ${row('Styl', 'Klasyczny jak Tesla i Apple albo Studio: grafit, mocne nagłówki, gradienty', seg([['classic', 'Klasyczny'], ['studio', 'Studio']], D.style, 'style:', 'Styl'))}
       ${row('Kolory', 'Auto: jasny w dzień, ciemny 22:00-6:30', seg([['auto', 'Auto'], ['light', 'Jasny'], ['dark', 'Ciemny']], D.theme, 'theme:', 'Kolory'))}
     </section>
     <section class="card set-card"><div class="w-h">${ic('grid', 18)}<span>Tablet na ścianie</span></div>

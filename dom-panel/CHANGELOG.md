@@ -1,3 +1,7 @@
+## 0.2.7
+
+- Kineskop: układ liczony od rozmiaru ekranu telewizora, nie okna przeglądarki - kolumny Klimatu i boczny panel nie wychodzą poza szybę.
+
 ## 0.2.6
 
 - Kineskop: drugi telewizor „W ścianie” (wbudowany w metalowy panel) obok „Esper”. Wybór w Ustawieniach, osobno na każdym urządzeniu.

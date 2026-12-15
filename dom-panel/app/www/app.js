@@ -2087,7 +2087,7 @@ function crtLayout() {
   const on = S.dev.style === 'crt';
   html.classList.toggle('crt', on);
   html.classList.toggle('fish', on && S.dev.fish > 0);
-  if (!on) { S.scale = 1; if (b.style.length) b.removeAttribute('style'); html.classList.remove('crt-tv'); return; }
+  if (!on) { S.scale = 1; if (b.style.length) b.removeAttribute('style'); html.classList.remove('crt-tv'); html.style.removeProperty('--vw'); html.style.removeProperty('--vh'); return; }
   crtDefs();
   const W = innerWidth; const H = innerHeight;
   const wide = W >= 900 && W / H >= 1.12;
@@ -2109,6 +2109,7 @@ function crtLayout() {
   ['x', 'y', 'w', 'h'].forEach((k, i) => html.style.setProperty('--scr-' + k, [x, y, w, h][i] + 'px'));
   // skala przez transform (nie zoom), żeby mapa rybiego oka leżała dokładnie na ekranie
   S.scale = z;
+  html.style.setProperty('--vw', (w / z / 100).toFixed(3) + 'px'); html.style.setProperty('--vh', (h / z / 100).toFixed(3) + 'px');
   const css = `left:${x}px;top:${y}px;width:${(w / z).toFixed(2)}px;height:${(h / z).toFixed(2)}px;transform:scale(${z.toFixed(4)});transform-origin:0 0`;
   if (b.getAttribute('style') !== css) b.setAttribute('style', css);
 }

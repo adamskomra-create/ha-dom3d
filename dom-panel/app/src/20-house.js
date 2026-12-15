@@ -87,6 +87,22 @@ function houseSvg(model, g) {
     }
   });
   s += `<path d="M10 ${GY} H630" stroke="var(--h-ground)" stroke-width="1.2"/>`;
+  // nakładka rysunku technicznego (widoczna tylko w stylu Kineskop): siatka, celownik, poziomy pięter, skan
+  let bp = '<g class="bp">';
+  for (let gx = 40; gx <= 600; gx += 20) bp += `<path d="M${gx} ${top - 30}V${GY + 30}" class="bp-g ${gx % 100 === 0 ? 'm' : ''}"/>`;
+  for (let gy = Math.ceil((top - 30) / 20) * 20; gy <= GY + 30; gy += 20) bp += `<path d="M40 ${gy}H600" class="bp-g ${gy % 100 === 0 ? 'm' : ''}"/>`;
+  const cx = (X0 + X1) / 2; const cy = (top + GY) / 2; const L = 14;
+  [[X0 - 12, top - 12, 1, 1], [X1 + 12, top - 12, -1, 1], [X0 - 12, GY + 12, 1, -1], [X1 + 12, GY + 12, -1, -1]].forEach(([bx, by, sx, sy]) => { bp += `<path d="M${bx} ${by + sy * L}V${by}H${bx + sx * L}" class="bp-b"/>`; });
+  bp += `<path d="M${cx} ${top - 26}V${top - 14}M${cx} ${GY + 14}V${GY + 26}M${X0 - 26} ${cy}H${X0 - 14}M${X1 + 14} ${cy}H${X1 + 26}" class="bp-b"/>`;
+  floorsTopDown.forEach((f, i) => {
+    const fy = i === n - 1 ? GY - gh : GY - gh - fh * (n - 1 - i);
+    bp += `<path d="M${X0 - 30} ${fy}H${X0 - 4}" class="bp-l"/><text x="${X0 - 32}" y="${fy + 3}" text-anchor="end" class="bp-t">${esc(String(f.level ?? (n - 1 - i)).padStart(2, '0'))}</text>`;
+  });
+  for (let hx = X0 - 40; hx < X1 + 40; hx += 9) bp += `<path d="M${hx} ${GY + 11}L${hx + 9} ${GY + 2}" class="bp-h"/>`;
+  bp += `<text x="${X0}" y="${top - 18}" class="bp-t">ELEWACJA · ${esc(String(n))} ${n === 1 ? 'POZIOM' : 'POZIOMY'}</text>`;
+  bp += `<rect class="bp-scan" style="--bp-h:${GY - top + 12}px" x="${X0 - 8}" y="${top - 6}" width="${W + 16}" height="3"/>`;
+  bp += '</g>';
+  s += bp;
   const vy = Math.max(0, top - 26); const vh = 410 - vy;
   return { vy, vh, svg: `<svg class="house" viewBox="40 ${vy} 560 ${vh}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Dom: ${esc(model.map((f) => f.name + ' ' + f.on + ' świateł').join(', '))}">${s}</svg>`, top, GY, X0, X1, gh, fh, par, n };
 }

@@ -232,7 +232,8 @@ section.card[data-act]:active { transform: scale(.99); }
 .main.phone .w-climate, .main.phone .w-cal { grid-column: 1 / -1; }
 .main.phone .w-wash { order: 1; } .main.phone .w-energy { order: 2; } .main.phone .w-lights { order: 3; } .main.phone .w-school { order: 4; } .main.phone .w-cal { order: 5; }
 .main.phone .widgets { gap: 12px; }
-.w-climate-b { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.w-climate-b { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.w-climate { min-width: 0; overflow: hidden; }
 .w-climate-b > div:first-child { display: grid; }
 .big { font-size: 44px; font-weight: 200; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
 .stepper { display: flex; align-items: center; gap: 6px; }
@@ -862,3 +863,26 @@ html.crt .saver .sv-time { color: var(--ink); text-shadow: 0 0 18px rgba(124, 25
 html.crt .chart .gl { stroke: rgba(124, 255, 170, .12); }
 html.crt :focus-visible { outline-color: var(--warm); }
 @media (prefers-reduced-motion: reduce) { html.crt body, html.crt body::before, html.crt body::after { animation: none; } }
+/* Kineskop: dom jako rysunek techniczny (linie fosforu, okna w bursztynie, siatka, skan) */
+.house .bp { display: none; }
+html.crt .house .bp { display: inline; }
+html.crt .house rect, html.crt .house path, html.crt .house ellipse, html.crt .house circle { fill: none !important; stroke: rgba(140, 255, 180, .78); stroke-width: 1.1; vector-effect: non-scaling-stroke; }
+html.crt .house ellipse[fill^="url(#hShadow"], html.crt .house path[fill^="url(#hDrive"] { stroke: none; }
+html.crt .house .win .glow { stroke: none; fill: url(#hGlow) !important; }
+html.crt .house .win .lit { stroke: none; }
+html.crt .house .win.on .lit { fill: rgba(255, 179, 71, .38) !important; }
+html.crt .house .win.on rect:not(.lit) { stroke: #FFB347; }
+html.crt .house .win.on .glow { opacity: .4; }
+html.crt .house .gdoor path { stroke: rgba(140, 255, 180, .45); }
+html.crt .house .porch { stroke: none; }
+html.crt .house > rect:first-of-type, html.crt .house rect[fill="var(--h-ghost)"], html.crt .house rect[fill="var(--h-ghost2)"], html.crt .house rect[fill="var(--h-ghostwin)"] { stroke: rgba(140, 255, 180, .22); stroke-dasharray: 3 4; }
+html.crt .house .bp-g { stroke: rgba(140, 255, 180, .07) !important; }
+html.crt .house .bp-g.m { stroke: rgba(140, 255, 180, .14) !important; }
+html.crt .house .bp-h { stroke: rgba(140, 255, 180, .28) !important; }
+html.crt .house .bp-b, html.crt .house .bp-l { stroke: rgba(140, 255, 180, .9) !important; stroke-width: 1.4; }
+html.crt .house .bp-t { fill: rgba(140, 255, 180, .8) !important; stroke: none !important; font: 11px "IBM Plex Mono", monospace; letter-spacing: .08em; }
+html.crt .house .bp-scan { fill: rgba(140, 255, 180, .35) !important; stroke: none !important; animation: bp-scan 4.5s linear infinite; transform-box: view-box; }
+@keyframes bp-scan { 0% { transform: translateY(0); opacity: 0; } 8% { opacity: 1; } 92% { opacity: 1; } 100% { transform: translateY(var(--bp-h, 280px)); opacity: 0; } }
+html.crt .house .dot { fill: rgba(140, 255, 180, .9) !important; stroke: none; } html.crt .house .dot.on { fill: #FFB347 !important; }
+html.crt .house .lead { stroke: rgba(140, 255, 180, .5) !important; stroke-dasharray: 2 3; }
+@media (prefers-reduced-motion: reduce) { html.crt .house .bp-scan { animation: none; opacity: 0; } }

@@ -1,3 +1,10 @@
+## 0.2.4
+
+- Kineskop: widać cały telewizor razem z tabliczką esper pod ekranem.
+- Rybie oko jako wybrzuszenie szyby: ramki zostają prostokątne i symetryczne, wygina się tylko przy brzegach.
+- Dom na ekranie głównym jako rysunek techniczny: linie fosforu, okna w bursztynie, siatka, poziomy pięter, skan.
+- Kafel Klimat nie nachodzi na sąsiedni kafel przy wąskim ekranie.
+
 ## 0.2.3
 
 - Trzeci styl: Kineskop. Na szerokim ekranie panel siedzi w szybie telewizora przyciętego do brzegów strony, na telefonie w zaokrąglonym kineskopie.

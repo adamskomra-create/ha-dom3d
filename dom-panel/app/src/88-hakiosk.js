@@ -16,7 +16,7 @@ const HAK = {
     if (API.demo || !S.hello) return;
     const ha = this.ha(); if (!ha) return;
     const on = this.want();
-    let cur = null; try { cur = JSON.parse(window.parent.localStorage.getItem('dockedSidebar') || 'null'); } catch (e) { cur = null; }
+    const cur = (ha.hass && ha.hass.dockedSidebar) || null;
     if (on && cur !== 'always_hidden') { LS.set('hak.prev', cur || 'docked'); this.dock('always_hidden'); }
     if (!on && cur === 'always_hidden' && LS.get('hak.prev', '')) { this.dock(LS.get('hak.prev', 'docked')); LS.set('hak.prev', ''); }
     const r = this.huiRoot(); const sr = r && r.shadowRoot; if (!sr) return;

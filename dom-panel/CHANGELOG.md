@@ -1,3 +1,7 @@
+## 0.2.17
+
+- Pełny ekran: stan menu HA czytany z HA (nie z pamięci przeglądarki), więc wyłączenie pełnego ekranu poprawnie przywraca menu.
+
 ## 0.2.16
 
 - Własny pełny ekran w HA (Ustawienia → Tablet na ścianie): chowa menu HA po lewej i górny pasek pulpitu. Domyślnie włączony na kontach bez uprawnień administratora (tablet), wyłączony na koncie administratora.

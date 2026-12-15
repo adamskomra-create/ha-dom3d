@@ -18,7 +18,8 @@ const S = {
   dev: {
     theme: LS.get('theme', 'auto'),
     style: LS.get('style', qs.get('style') || 'classic'),
-    fish: LS.get('fish', '1') === '1',
+    fish: Math.min(2, Math.max(0, +LS.get('fish', '1') || 0)),
+    tv: LS.get('tv', 'wall'),
     kiosk: LS.get('kiosk', KIOSK_DEFAULT ? '1' : '0') === '1',
     saver: LS.get('saver', KIOSK_DEFAULT ? '1' : '0') === '1',
     saverMin: +LS.get('saverMin', '2'),

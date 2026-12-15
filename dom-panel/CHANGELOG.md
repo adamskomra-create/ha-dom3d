@@ -1,3 +1,11 @@
+## 0.2.6
+
+- Kineskop: drugi telewizor „W ścianie” (wbudowany w metalowy panel) obok „Esper”. Wybór w Ustawieniach, osobno na każdym urządzeniu.
+- Rybie oko jak na prawdziwym kineskopie: środek obrazu prosty i ostry, wygina się tylko pas przy brzegach. Trzy stopnie: Wyłączone, Lekkie, Mocne.
+- Linie obrazu w pikselach ekranu, poza wygięciem i skalowaniem - bez prążków i fal.
+- Telewizor dopasowuje się do okna tak, żeby zawsze była widoczna szyba i tabliczka esper.
+- Wiersze Ustawień zawijają przełączniki na wąskim ekranie.
+
 ## 0.2.5
 
 - Długie nazwy encji (System, Niedostępne encje) zawijają się w karcie zamiast wychodzić poza ekran.

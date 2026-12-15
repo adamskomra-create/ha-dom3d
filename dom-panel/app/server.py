@@ -35,7 +35,7 @@ except Exception:  # noqa
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.2.13"
+VERSION = "0.2.14"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -626,7 +626,7 @@ async def ws_handler(request):
     ws = web.WebSocketResponse(heartbeat=30, max_msg_size=0)
     await ws.prepare(request)
     BRIDGE.clients[ws] = who
-    await ws.send_json({"type": "hello", "ha": BRIDGE.connected, "version": VERSION, "me": who})
+    await ws.send_json({"type": "hello", "ha": BRIDGE.connected, "version": VERSION, "me": who, "slug": request.app.get("slug", "")})
     await ws.send_json({"type": "settings", "settings": load_settings()})
     if BRIDGE.states:
         await ws.send_json({"type": "states", "states": list(BRIDGE.states.values())})
@@ -708,6 +708,7 @@ def publish_card(slug):
 async def on_start(app):
     try:
         slug = await addon_slug()
+        app["slug"] = slug
         await asyncio.get_running_loop().run_in_executor(None, publish_card, slug)
     except Exception as e:  # noqa
         LOG.warning("Publikacja karty: %s", e)

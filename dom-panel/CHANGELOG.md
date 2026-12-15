@@ -1,3 +1,7 @@
+## 0.2.14
+
+- Konto bez uprawnień administratora (np. tablet) znowu otwiera panel w pulpicie. Nowe HA pozwala tworzyć sesję ingress przez `supervisor/api` tylko administratorom, więc karta, strona startowa i podtrzymanie sesji używają teraz poleceń `supervisor/ingress/*` (dla starszego HA zostaje dawna droga).
+
 ## 0.2.13
 
 - Kineskop: własne dźwięki terminala, generowane w przeglądarce (bez nagrań): klawisze i przełączniki, przejście między widokami, seria pisków przy przybliżaniu kamery, migawka z „wydrukiem”, trzask i buczenie lampy przy włączeniu i wyjściu z wygaszacza, dwutonowy alarm przy otwieraniu garażu i alercie z bramy.

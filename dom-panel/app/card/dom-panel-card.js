@@ -29,7 +29,7 @@
     }
 
     async _session() {
-      const res = await sv(this._hass, '/ingress/session', 'post');
+      const res = await this._hass.callWS({ type: 'supervisor/ingress/session', slug: SLUG }).catch(() => sv(this._hass, '/ingress/session', 'post'));
       const s = res && (res.session || (res.data && res.data.session));
       if (!s) throw new Error('brak sesji ingress');
       this._sess = s;
@@ -59,7 +59,7 @@
         box.appendChild(f);
         this._frame = f;
         this._timer = setInterval(async () => {
-          try { await sv(this._hass, '/ingress/validate_session', 'post', { session: this._sess }); } catch (e) { try { await this._session(); } catch (x) { /* spróbuje za minutę */ } }
+          try { await this._hass.callWS({ type: 'supervisor/ingress/validate_session', session: this._sess }).catch(() => sv(this._hass, '/ingress/validate_session', 'post', { session: this._sess })); } catch (e) { try { await this._session(); } catch (x) { /* spróbuje za minutę */ } }
         }, 60000);
       } catch (e) {
         box.innerHTML = '<div class="msg"><b>Nie mogę otworzyć panelu Dom.</b><br>' + String((e && e.message) || e) + '</div>';
@@ -71,7 +71,7 @@
     connectedCallback() {
       if (this._sess && !this._timer) {
         this._timer = setInterval(async () => {
-          try { await sv(this._hass, '/ingress/validate_session', 'post', { session: this._sess }); } catch (e) { try { await this._session(); } catch (x) { /* za minutę */ } }
+          try { await this._hass.callWS({ type: 'supervisor/ingress/validate_session', session: this._sess }).catch(() => sv(this._hass, '/ingress/validate_session', 'post', { session: this._sess })); } catch (e) { try { await this._session(); } catch (x) { /* za minutę */ } }
         }, 60000);
       }
     }

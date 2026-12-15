@@ -1,6 +1,7 @@
 // ------------------------------------------------------------------ życie panelu: sesja w pulpicie, zdarzenia Frigate na żywo, pilnowanie poleceń
 // Sesja ingress, gdy panel siedzi w pulpicie HA (karta Strona internetowa): podtrzymanie co minutę i po zerwaniu połączenia.
 let SESS = (location.hash.match(/s=([^&]+)/) || [])[1] || null;
+const SLUG_ADDON = qs.get('slug') || '';
 if (SESS) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* */ } }
 function parentHass() {
   let w = window;
@@ -15,9 +16,13 @@ async function keepSession() {
   const h = parentHass(); if (!h) return;
   sessBusy = true;
   const sv2 = (endpoint, data) => h.callWS({ type: 'supervisor/api', endpoint, method: 'post', ...(data ? { data } : {}) });
+  // nowe HA: polecenia ingress dla każdego konta (też tabletu bez uprawnień administratora), starsze: supervisor/api
+  const slug = SLUG_ADDON || S.slug;
+  const validate = () => h.callWS({ type: 'supervisor/ingress/validate_session', session: SESS }).catch(() => sv2('/ingress/validate_session', { session: SESS }));
+  const create = () => (slug ? h.callWS({ type: 'supervisor/ingress/session', slug }) : Promise.reject(new Error('slug'))).catch(() => sv2('/ingress/session'));
   try {
-    if (SESS) { try { await sv2('/ingress/validate_session', { session: SESS }); sessBusy = false; return; } catch (e) { /* wygasła - nowa niżej */ } }
-    const r = await sv2('/ingress/session');
+    if (SESS) { try { await validate(); sessBusy = false; return; } catch (e) { /* wygasła - nowa niżej */ } }
+    const r = await create();
     if (r && r.session) { SESS = r.session; document.cookie = 'ingress_session=' + SESS + ';path=/api/hassio_ingress/;SameSite=Strict' + (location.protocol === 'https:' ? ';Secure' : ''); }
   } catch (e) { /* spróbuje za minutę */ }
   sessBusy = false;

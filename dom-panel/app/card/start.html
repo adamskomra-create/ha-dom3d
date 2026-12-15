@@ -22,6 +22,7 @@ body.n{background:#000;color:#9A9AA1}
   const pass = new URLSearchParams();
   ['view', 'kiosk', 'style', 'tv'].forEach((k) => { if (q.get(k)) pass.set(k, q.get(k)); });
   pass.set('embed', '1');
+  pass.set('slug', SLUG);
   const m = document.getElementById('m');
   const findHass = () => {
     let w = window;
@@ -39,11 +40,15 @@ body.n{background:#000;color:#9A9AA1}
   for (let i = 0; i < 60 && !(hass = findHass()); i++) await new Promise((r) => setTimeout(r, 200));
   if (!hass) { m.textContent = 'Ten adres działa tylko wewnątrz pulpitu Home Assistant.'; return; }
   const sv = (endpoint, method, data) => hass.callWS({ type: 'supervisor/api', endpoint, method: method || 'get', ...(data ? { data } : {}) });
+  // nowe HA: polecenia ingress dostępne też dla kont bez uprawnień administratora (np. konto tabletu);
+  // starsze HA: przez supervisor/api (tylko administrator)
+  const ingInfo = () => hass.callWS({ type: 'supervisor/ingress/info', slug: SLUG }).catch(() => sv('/addons/' + SLUG + '/info'));
+  const ingSession = () => hass.callWS({ type: 'supervisor/ingress/session', slug: SLUG }).catch(() => sv('/ingress/session', 'post'));
   try {
-    const info = await sv('/addons/' + SLUG + '/info');
+    const info = await ingInfo();
     const url = info && info.ingress_url;
     if (!url) throw new Error('dodatek Dom nie działa albo nie ma ingress');
-    const res = await sv('/ingress/session', 'post');
+    const res = await ingSession();
     const s = res && res.session;
     if (!s) throw new Error('brak sesji ingress');
     document.cookie = 'ingress_session=' + s + ';path=/api/hassio_ingress/;SameSite=Strict' + (location.protocol === 'https:' ? ';Secure' : '');

@@ -27,6 +27,7 @@ const S = {
     tv: PIN.tv || LS.get('tv', 'wall'),
     side: LS.get('side', 'info'),
     sfx: LS.get('sfx', '1') === '1',
+    haFull: LS.get('hafull', ''),
     sideOff: LS.get('sideoff' + (PIN.style ? '.' + PIN.style + (PIN.tv ? '.' + PIN.tv : '') : ''), '0') === '1',
     kiosk: LS.get('kiosk', KIOSK_DEFAULT ? '1' : '0') === '1',
     saver: LS.get('saver', KIOSK_DEFAULT ? '1' : '0') === '1',
@@ -285,7 +286,7 @@ function onMsg(m) {
   switch (m.type) {
     case '_open': S.connected = true; schedule(); break;
     case '_close': S.connected = false; keepSession(); schedule(); break;
-    case 'hello': S.me = m.me || S.me; S.hello = true; S.slug = m.slug || S.slug; S.ha = !!m.ha; S.version = m.version; if (!S.me.admin && adminOnly(S.view)) S.view = 'home'; schedule(); break;
+    case 'hello': S.me = m.me || S.me; S.hello = true; S.slug = m.slug || S.slug; setTimeout(() => HAK.apply(), 50); S.ha = !!m.ha; S.version = m.version; if (!S.me.admin && adminOnly(S.view)) S.view = 'home'; schedule(); break;
     case 'settings': S.settings = m.settings || { map: {} }; if (!S.settings.map) S.settings.map = {}; invalidate(); break;
     case 'states': S.states = {}; (m.states || []).forEach((s) => { S.states[s.entity_id] = s; }); S.ha = true; S.loaded = true; invalidate(); loadCalendar(); loadForecast(); onStatesLoaded(); break;
     case 'state': {

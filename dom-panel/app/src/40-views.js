@@ -422,6 +422,8 @@ function viewSettings(wide) {
       ${row('Kolory', 'Auto: jasny w dzień, ciemny 22:00-6:30', seg([['auto', 'Auto'], ['light', 'Jasny'], ['dark', 'Ciemny']], D.theme, 'theme:', 'Kolory'))}
     </section>
     <section class="card set-card"><div class="w-h">${ic('grid', 18)}<span>Tablet na ścianie</span></div>
+      ${row('Pełny ekran w Home Assistant', 'Bez menu HA po lewej i górnego paska. Menu otworzysz, przytrzymując godzinę w lewym górnym rogu, albo przyciskiem niżej. Domyślnie włączony na kontach bez uprawnień administratora, np. na tablecie.', sw(HAK.want(), 'haFull', 'Pełny ekran'))}
+      ${row('Menu Home Assistant', 'Wysuwa menu HA: inne pulpity, ustawienia, profil', '<button class="btn ghost" data-act="haMenu">Otwórz menu</button>')}
       ${row('To jest tablet na ścianie', 'Włącza wygaszacz, alert z bramy i nocne przyciemnianie', sw(D.kiosk, 'dev:kiosk', 'Tablet na ścianie'))}
       ${row('Wygaszacz', 'Zegar, pogoda i plan dnia po chwili bez dotyku', sw(D.saver, 'dev:saver', 'Wygaszacz'))}
       ${D.saver ? row('Po jakim czasie', '', seg([[1, '1 min'], [2, '2 min'], [5, '5 min'], [10, '10 min']], D.saverMin, 'saverMin:', 'Czas')) : ''}

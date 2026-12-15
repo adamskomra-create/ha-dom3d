@@ -1,3 +1,8 @@
+## 0.2.16
+
+- Własny pełny ekran w HA (Ustawienia → Tablet na ścianie): chowa menu HA po lewej i górny pasek pulpitu. Domyślnie włączony na kontach bez uprawnień administratora (tablet), wyłączony na koncie administratora.
+- Wyjście do menu HA zawsze dostępne: przytrzymaj godzinę w lewym górnym rogu panelu albo „Otwórz menu” w Ustawieniach. Inne strony HA mają normalny górny pasek.
+
 ## 0.2.15
 
 - Po każdej aktualizacji dodatek dopisuje numer wersji do adresu panelu w pulpitach HA (karta „Strona internetowa”). HA trzyma pliki z /local/ w pamięci przeglądarki, więc tablet brał starą stronę startową.

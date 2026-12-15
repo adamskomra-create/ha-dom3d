@@ -940,3 +940,13 @@ html.crt .pp-av { border-radius: 3px; } html.crt .pp.home .pp-av { box-shadow: 0
 .tb-side:hover { background: var(--fill); color: var(--ink); }
 .tb-side.on { color: var(--ink); }
 html.crt .tb-side { border-radius: 3px; }
+/* wygaszacz: stan garażu */
+.sv-gar { margin-top: 26px; display: inline-flex; align-items: center; gap: 12px; padding: 12px 22px; border-radius: 999px; font-size: clamp(17px, calc(2.2 * var(--vw)), 24px); font-weight: 600; background: rgba(127, 127, 127, .12); }
+.sv-gar.shut { color: #1E9E57; } [data-theme="dark"] .sv-gar.shut, .saver.night .sv-gar.shut { color: #34C77B; }
+.sv-gar.unk { opacity: .6; }
+.sv-gar.open { color: #fff; background: #E5242A; animation: gar-blink 1.1s steps(1, end) infinite; box-shadow: 0 0 34px rgba(229, 36, 42, .65); }
+@keyframes gar-blink { 0% { opacity: 1; } 55% { opacity: .18; } }
+.saver.gar-open::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 6px #E5242A, inset 0 0 90px rgba(229, 36, 42, .55); animation: gar-blink 1.1s steps(1, end) infinite; }
+html.crt .sv-gar { border-radius: 4px; font-family: var(--font); }
+html.crt .sv-gar.open { background: #E5242A; color: #fff; text-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .sv-gar.open, .saver.gar-open::after { animation-duration: 2.4s; } }

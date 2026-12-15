@@ -1,3 +1,7 @@
+## 0.2.12
+
+- Wygaszacz zawsze pokazuje stan garażu: „Garaż zamknięty” na zielono, a otwarty miga na czerwono razem z czerwoną ramką wokół ekranu (także nocą). Zmiana bramy od razu odświeża wygaszacz.
+
 ## 0.2.11
 
 - Lewa kolumna zamiast schematu domu: pogoda teraz i prognoza na 5 dni (z encji pogody), domownicy (kto w domu, kto poza), najbliższe wydarzenia z kalendarzy HA. Schemat domu można przywrócić w Ustawieniach (Lewa kolumna).

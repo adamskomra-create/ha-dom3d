@@ -25,7 +25,6 @@ const Saver = {
   shift() { const i = this.el && this.el.querySelector('.sv-in'); if (i) i.style.transform = `translate(${Math.round(Math.random() * 40 - 20)}px, ${Math.round(Math.random() * 30 - 15)}px)`; },
   items() {
     const out = []; const g = garage(); const w = washer(); const sc = S.loaded ? school() : { kids: [] };
-    if (g && g.open) out.push(['warn', 'garage', 'Brama otwarta ' + rel(g.last)]);
     if (w && w.running) out.push(['', 'wash', 'Pralka' + (w.fin ? ' skończy o ' + hhmm(w.fin) : ' pierze')]);
     if (w && w.done) out.push(['ok', 'wash', 'Pranie gotowe']);
     sc.kids.forEach((k) => {
@@ -41,8 +40,13 @@ const Saver = {
     if (!this.el) return;
     const d = new Date(); const w = S.loaded ? weather() : null; const out = S.loaded ? outside() : NaN; const h = S.loaded ? houseTemp() : { t: NaN };
     this.el.classList.toggle('night', S.dev.dim && isNight());
+    // garaż zawsze na wygaszaczu: zamknięty spokojnie, otwarty miga na czerwono (razem z czerwoną poświatą przy krawędziach ekranu)
+    const g = S.loaded ? garage() : null; const gOpen = !!(g && g.okk && g.s !== 'closed');
+    this.el.classList.toggle('gar-open', gOpen);
+    const gar = g ? `<div class="sv-gar ${gOpen ? 'open' : g.okk ? 'shut' : 'unk'}" role="status">${ic('garage', 26)}<span>${!g.okk ? 'Garaż: brak danych' : gOpen ? ({ opening: 'Garaż się otwiera', closing: 'Garaż się zamyka' }[g.s] || 'Garaż otwarty' + (g.last ? ' · ' + esc(rel(g.last)) : '')) : 'Garaż zamknięty'}</span></div>` : '';
     this.el.querySelector('.sv-in').innerHTML = `<div class="sv-time">${hhmm(d)}</div><div class="sv-date">${esc(dateLine(d))}</div>
       <div class="sv-w">${Number.isFinite(out) ? `<span>${ic(w && /sun|clear/.test(w.key || '') ? (isNight() ? 'moon' : 'sun') : 'cloud', 26)}${f1(out, 0)}°${w ? ' ' + esc(w.cond) : ''}</span>` : ''}${Number.isFinite(h.t) ? `<span>${ic('home', 24)}${f1(h.t)}° w domu</span>` : ''}</div>
+      ${gar}
       <div class="sv-items">${this.items().map(([tone, icon, t]) => `<div class="sv-it ${tone}">${ic(icon, 20)}<span>${esc(t)}</span></div>`).join('')}</div>`;
   },
 };
@@ -67,6 +71,7 @@ function onStateChange(eid, prev, next) {
   // pralka skończyła
   const R = IDX ? IDX.roles : null;
   if (R && eid === R.washer_state && was && was !== now && /skoncz|finish|koniec|gotow/.test(norm(now)) && !/skoncz|finish|koniec|gotow/.test(norm(was))) toast('Pranie skończone', { icon: 'wash', ms: 8000 });
-  if (R && eid === R.garage && was && was !== now && (now === 'open' || now === 'closed') && !S.sheet) toast(now === 'open' ? 'Brama otwarta' : 'Brama zamknięta', { icon: 'garage' });
+  if (R && eid === R.garage && Saver.on) Saver.render();
+  if (R && eid === R.garage && was && was !== now && (now === 'open' || now === 'closed') && !S.sheet && !Saver.on) toast(now === 'open' ? 'Brama otwarta' : 'Brama zamknięta', { icon: 'garage' });
 }
 function onStatesLoaded() { loadEvents(); setTimeout(camRefresh, 300); }

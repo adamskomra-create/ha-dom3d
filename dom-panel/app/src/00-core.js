@@ -92,6 +92,7 @@ const buzz = (ms = 8) => { try { if (navigator.vibrate) navigator.vibrate(ms); }
 const I = {
   home: '<path d="M3.5 10.2 12 3.5l8.5 6.7"/><path d="M5.5 8.8V20.5h13V8.8"/><path d="M10 20.5v-5.5h4v5.5"/>',
   cam: '<rect x="2.5" y="6.5" width="14" height="11" rx="2.5"/><path d="m16.5 10.5 5-3v9l-5-3"/>',
+  photo: '<path d="M4 8h3l1.6-2.4h6.8L17 8h3a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V9.5A1.5 1.5 0 0 1 4 8Z"/><circle cx="12" cy="13.5" r="3.6"/>',
   bulb: '<path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.1V16h5v-.1c0-.8.4-1.6 1.1-2.1A6 6 0 0 0 12 3Z"/>',
   therm: '<path d="M14 14.6V5a2 2 0 1 0-4 0v9.6a4 4 0 1 0 4 0Z"/><path d="M12 9v7"/>',
   bolt: '<path d="M13 2.5 4.5 13.5H12l-1 8 8.5-11H12l1-8Z"/>',
@@ -141,6 +142,7 @@ const I = {
 const ic = (n, s = 22, cls = '') => `<svg class="ic ${cls}" aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${I[n] || ''}</svg>`;
 
 // ------------------------------------------------------------------ dostęp do danych (prawdziwy dom albo pokaz)
+const CAMCAPS = {};
 const REAL = {
   connect(onMsg) {
     let ws; let timer;
@@ -191,10 +193,59 @@ const REAL = {
       wrap.replaceChildren(img); el = img;
       clearTimeout(tm); tm = setTimeout(() => { if (!got && !stopped) { img.src = ''; hls(); } }, 7000);
     };
-    if (location.pathname.indexOf('/api/hassio_ingress/') === 0) mjpeg(); else still();
-    return { el: wrap, media: () => el, stop() { stopped = true; clearTimeout(tm); if (el && el.tagName === 'IMG') el.src = ''; if (el && el.tagName === 'VIDEO') { el.pause(); el.removeAttribute('src'); el.load(); } } };
+    // 4) WebRTC z pełną rozdzielczością (główny strumień kamery przez HA i go2rtc). MJPEG pokazuje obraz od razu,
+    //    a gdy WebRTC zacznie grać, podmieniamy obraz na ostry. Jeśli WebRTC nie ruszy w 12 s, zostaje MJPEG.
+    let pc = null; let unsub = null;
+    const webrtc = async () => {
+      const h = parentHass(); if (!h || !h.connection) return;
+      let caps; try { caps = CAMCAPS[eid] || (CAMCAPS[eid] = await h.callWS({ type: 'camera/capabilities', entity_id: eid })); } catch (e) { return; }
+      if (stopped || !caps || !(caps.frontend_stream_types || []).includes('web_rtc')) return;
+      let conf = {}; try { const c = await h.callWS({ type: 'camera/webrtc/get_client_config', entity_id: eid }); conf = (c && c.configuration) || {}; } catch (e) { /* bez STUN */ }
+      if (stopped) return;
+      pc = new RTCPeerConnection(conf);
+      pc.addTransceiver('video', { direction: 'recvonly' }); pc.addTransceiver('audio', { direction: 'recvonly' });
+      const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.autoplay = true; v.setAttribute('playsinline', ''); v.disablePictureInPicture = true;
+      const stream = new MediaStream(); v.srcObject = stream;
+      pc.ontrack = (ev) => { stream.addTrack(ev.track); v.play().catch(() => {}); };
+      let sid = null; const pend = [];
+      const sendCand = (c) => h.callWS({ type: 'camera/webrtc/candidate', entity_id: eid, session_id: sid, candidate: c }).catch(() => {});
+      pc.onicecandidate = (ev) => { if (!ev.candidate) return; const c = ev.candidate.toJSON(); if (sid) sendCand(c); else pend.push(c); };
+      const fail = () => { if (pc) { try { pc.close(); } catch (e) { /* */ } pc = null; } if (unsub) { unsub(); unsub = null; } };
+      v.addEventListener('playing', () => {
+        if (stopped || !v.videoWidth) return;
+        clearTimeout(tm); const old = el; wrap.replaceChildren(v); el = v; if (old && old.tagName === 'IMG') old.src = '';
+        onState('live', 'hd');
+      });
+      setTimeout(() => { if (!stopped && el !== v) fail(); }, 12000);
+      const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+      if (stopped) { fail(); return; }
+      try {
+        unsub = await h.connection.subscribeMessage((m) => {
+          if (!pc) return;
+          if (m.type === 'session') { sid = m.session_id; pend.splice(0).forEach(sendCand); }
+          else if (m.type === 'answer') pc.setRemoteDescription({ type: 'answer', sdp: m.answer }).catch(fail);
+          else if (m.type === 'candidate' && m.candidate) pc.addIceCandidate(m.candidate).catch(() => {});
+          else if (m.type === 'error') fail();
+        }, { type: 'camera/webrtc/offer', entity_id: eid, offer: offer.sdp });
+        if (stopped) fail();
+      } catch (e) { fail(); }
+    };
+    if (location.pathname.indexOf('/api/hassio_ingress/') === 0) { mjpeg(); if (window.RTCPeerConnection) webrtc().catch(() => {}); } else still();
+    return {
+      el: wrap, media: () => el,
+      stop() {
+        stopped = true; clearTimeout(tm);
+        if (pc) { try { pc.close(); } catch (e) { /* */ } pc = null; } if (unsub) { unsub(); unsub = null; }
+        if (el && el.tagName === 'IMG') el.src = '';
+        if (el && el.tagName === 'VIDEO') { el.pause(); if (el.srcObject) { el.srcObject.getTracks().forEach((t) => t.stop()); el.srcObject = null; } el.removeAttribute('src'); el.load(); }
+      },
+    };
   },
-  snapshot(eid, crop) { return REAL.json('api/snapshot/' + encodeURIComponent(eid), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(crop ? { crop } : {}) }); },
+  snapshot(eid, crop, blob) {
+    // z klatką z odtwarzacza (pełna rozdzielczość) albo serwer pobiera obraz z HA
+    if (blob) return REAL.json('api/snapshot/' + encodeURIComponent(eid) + (crop ? '?crop=' + [crop.x, crop.y, crop.w, crop.h].map((n) => n.toFixed(5)).join(',') : ''), { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: blob });
+    return REAL.json('api/snapshot/' + encodeURIComponent(eid), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(crop ? { crop } : {}) });
+  },
   shots() { return REAL.json('api/shots'); },
   shotUrl(f) { return 'api/shots/' + f.split('/').map(encodeURIComponent).join('/'); },
   delShot(f) { return REAL.json(REAL.shotUrl(f), { method: 'DELETE' }); },

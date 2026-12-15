@@ -19,6 +19,7 @@ const Viewer = {
         <div class="v-dots" aria-hidden="true">${cams.map((c) => `<i data-c="${esc(c)}"></i>`).join('')}</div>
         ${document.fullscreenEnabled ? `<button class="v-btn" data-v="full" aria-label="Pełny ekran">${ic('expand', 20)}</button>` : '<span class="v-sp"></span>'}
       </div>
+      <button class="v-snap-fab" data-v="snap" aria-label="Zrób zdjęcie" title="Zrób zdjęcie (spacja)">${ic('photo', 26)}</button>
       <div class="v-alert" hidden></div>
       ${cams.length > 1 ? `<button class="v-nav l" data-v="prev" aria-label="Poprzednia kamera">${ic('left', 28)}</button><button class="v-nav r" data-v="next" aria-label="Następna kamera">${ic('right', 28)}</button>` : ''}
       <div class="v-bottom">
@@ -36,6 +37,7 @@ const Viewer = {
     const stage = el.querySelector('.v-stage');
     stage.addEventListener('pointerdown', (e) => this.down(e));
     stage.addEventListener('pointermove', (e) => this.move(e));
+    el.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && Date.now() - (this.pokeAt || 0) > 400) { this.pokeAt = Date.now(); this.poke(); } });
     stage.addEventListener('pointerup', (e) => this.up(e));
     stage.addEventListener('pointercancel', (e) => this.up(e));
     stage.addEventListener('wheel', (e) => { e.preventDefault(); const r = stage.getBoundingClientRect(); this.zoomAt(this.z.s * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
@@ -57,10 +59,10 @@ const Viewer = {
     if (CAMCACHE[eid]) { const img = document.createElement('img'); img.src = CAMCACHE[eid]; img.className = 'v-poster'; img.alt = ''; media.appendChild(img); }
     el.classList.remove('is-live', 'is-still', 'is-ev'); el.classList.add('is-loading');
     this.setLive('ŁĄCZĘ');
-    const lv = API.live(eid, (stt) => {
+    const lv = API.live(eid, (stt, q) => {
       if (this.live !== lv) return;
       el.classList.remove('is-loading');
-      if (stt === 'live') { el.classList.add('is-live'); el.classList.remove('is-still'); this.setLive('NA ŻYWO'); }
+      if (stt === 'live') { el.classList.add('is-live'); el.classList.remove('is-still'); el.classList.toggle('is-hd', q === 'hd'); this.setLive(q === 'hd' ? 'NA ŻYWO · HD' : 'NA ŻYWO'); }
       else if (stt === 'still') { el.classList.add('is-still'); this.setLive('KLATKI 1/s'); }
       else this.setLive('BRAK OBRAZU');
       const p = media.querySelector('.v-poster'); if (p && stt !== 'error') p.remove();
@@ -122,8 +124,9 @@ const Viewer = {
     this.uiT = setTimeout(() => { if (this.el && !this.el.classList.contains('alerting')) this.el.classList.add('hide-ui'); }, 5000);
   },
   onClick(e) {
-    const b = e.target.closest('[data-v],[data-act]'); this.poke(); if (this.alertT) this.stopAlert();
+    const b = e.target.closest('[data-v],[data-act]'); if (this.alertT) this.stopAlert();
     if (!b) return;
+    this.poke();
     if (b.hasAttribute('data-act')) return; // suwak bramy obsługuje wspólny kod
     e.stopPropagation();
     const v = b.dataset.v;
@@ -201,7 +204,8 @@ const Viewer = {
         buzz(5);
       } else {
         this.lastTap = { t: Date.now(), x, y };
-        clearTimeout(this.tapT); this.tapT = setTimeout(() => { if (!this.el) return; if (this.el.classList.contains('hide-ui')) this.poke(); else { this.el.classList.add('hide-ui'); clearTimeout(this.uiT); } }, 300);
+        const mouse = e.pointerType === 'mouse';
+        clearTimeout(this.tapT); this.tapT = setTimeout(() => { if (!this.el) return; if (mouse || this.el.classList.contains('hide-ui')) this.poke(); else { this.el.classList.add('hide-ui'); clearTimeout(this.uiT); } }, 300);
       }
       return;
     }
@@ -226,17 +230,26 @@ const Viewer = {
     if (!this.el || this.snapping) return; this.snapping = true;
     const el = this.el; const f = el.querySelector('.v-flash');
     f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); buzz(20);
-    const sh = el.querySelector('.v-shutter'); sh.classList.add('busy');
+    const sh = el.querySelector('.v-shutter'); sh.classList.add('busy'); el.classList.add('busy-snap');
     const crop = this.cropRect();
     try {
-      const r = await API.snapshot(this.eid, crop);
+      // z odtwarzacza wideo bierzemy klatkę w pełnej rozdzielczości (to, co widać), inaczej serwer pobiera obraz z HA
+      const m = this.live && this.live.media(); let blob = null;
+      if (m && m.tagName === 'VIDEO' && m.videoWidth) {
+        try {
+          const cv = document.createElement('canvas'); cv.width = m.videoWidth; cv.height = m.videoHeight;
+          cv.getContext('2d').drawImage(m, 0, 0);
+          blob = await new Promise((res) => cv.toBlob(res, 'image/jpeg', 0.92));
+        } catch (e) { blob = null; }
+      }
+      const r = await API.snapshot(this.eid, crop, blob);
       S.shots = [r].concat((S.shots || []).filter((x) => x.file !== r.file));
       const g = el.querySelector('.v-gal-in');
       if (g) { g.innerHTML = `<img alt="" src="${esc(r.thumb || r.url || API.shotUrl(r.file))}">`; g.parentElement.classList.remove('pop'); void g.offsetWidth; g.parentElement.classList.add('pop'); }
       toast(crop ? 'Zapisano przybliżony kadr w HA' : 'Zapisano zrzut w HA', { icon: 'images', action: ['Udostępnij', () => shareShot(r)] });
       schedule();
     } catch (e) { toast('Nie udało się zrobić zrzutu'); }
-    sh.classList.remove('busy'); this.snapping = false;
+    sh.classList.remove('busy'); el.classList.remove('busy-snap'); this.snapping = false;
   },
 };
 // odświeżanie kafelków kamer (tylko widoczne, tylko gdy ekran aktywny)

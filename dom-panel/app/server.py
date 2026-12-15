@@ -35,7 +35,7 @@ except Exception:  # noqa
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.2.8"
+VERSION = "0.2.9"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -362,15 +362,27 @@ def _save_shot(path, data, crop):
 async def snapshot(request):
     eid = cam_eid(request)
     crop = None
-    if request.can_read_body:
+    data = None
+    if request.content_type == "image/jpeg":
+        # klatka z odtwarzacza w przeglądarce (pełna rozdzielczość strumienia); kadr w ?crop=x,y,w,h
+        data = await request.read()
+        if not data.startswith(b"\xff\xd8"):
+            raise web.HTTPBadRequest(text="To nie jest JPEG")
+        try:
+            x, y, w, h = (float(n) for n in request.query.get("crop", "").split(","))
+            crop = {"x": x, "y": y, "w": w, "h": h}
+        except ValueError:
+            crop = None
+    elif request.can_read_body:
         try:
             body = await request.json()
             crop = body.get("crop") if isinstance(body, dict) else None
         except Exception:  # noqa
             crop = None
-    status, ctype, data = await ha_get("/camera_proxy/" + quote(eid), raw=True)
-    if status != 200:
-        raise web.HTTPBadGateway(text="Kamera niedostępna (%s)" % status)
+    if data is None:
+        status, ctype, data = await ha_get("/camera_proxy/" + quote(eid), raw=True)
+        if status != 200:
+            raise web.HTTPBadGateway(text="Kamera niedostępna (%s)" % status)
     cam = eid.split(".", 1)[1]
     ts = time.time()
     name = time.strftime("%Y-%m-%d_%H-%M-%S", time.localtime(ts)) + ("_kadr" if crop else "") + ".jpg"
@@ -688,7 +700,7 @@ async def on_stop(app):
 
 
 def make_app():
-    app = web.Application(middlewares=[no_cache])
+    app = web.Application(middlewares=[no_cache], client_max_size=24 * 1024 * 1024)
     app.router.add_get("/", index)
     app.router.add_get("/api/me", me)
     app.router.add_get("/api/settings", get_settings)

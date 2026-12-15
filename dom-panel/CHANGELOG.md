@@ -1,3 +1,10 @@
+## 0.2.9
+
+- Podgląd kamery: zamknięcie (X) i przycisk aparatu na obrazie są zawsze widoczne, także gdy reszta przycisków się schowa. Ruch myszy pokazuje przyciski.
+- Poprawka: kliknięcie w obraz pokazywało i od razu chowało przyciski, przez co nie dało się zamknąć podglądu myszą.
+- Obraz w pełnej rozdzielczości przez WebRTC (główny strumień kamery z go2rtc). MJPEG pokazuje obraz od razu, a po połączeniu WebRTC obraz staje się ostry („NA ŻYWO · HD”).
+- Zdjęcie z podglądu HD zapisuje klatkę w pełnej rozdzielczości (z przybliżeniem: wycięty kadr).
+
 ## 0.2.8
 
 - Pulpit może mieć styl i telewizor na stałe: adres karty `/local/dom-panel/start.html?style=studio` albo `?style=crt&tv=esper`. Takie pulpity nie zmieniają ustawień urządzenia w pozostałych.

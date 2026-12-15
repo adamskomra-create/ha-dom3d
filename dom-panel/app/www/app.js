@@ -30,6 +30,8 @@ const S = {
     style: PIN.style || LS.get('style', 'classic'),
     fish: Math.min(2, Math.max(0, +LS.get('fish', '1') || 0)),
     tv: PIN.tv || LS.get('tv', 'wall'),
+    side: LS.get('side', 'info'),
+    sideOff: LS.get('sideoff' + (PIN.style ? '.' + PIN.style + (PIN.tv ? '.' + PIN.tv : '') : ''), '0') === '1',
     kiosk: LS.get('kiosk', KIOSK_DEFAULT ? '1' : '0') === '1',
     saver: LS.get('saver', KIOSK_DEFAULT ? '1' : '0') === '1',
     saverMin: +LS.get('saverMin', '2'),
@@ -46,6 +48,8 @@ const VIEWS = [
 const DAYS = ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota'];
 const DAYS3 = ['nd', 'pon', 'wt', 'śr', 'czw', 'pt', 'sob'];
 const MONTHS = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
+const WX_IC = { 'clear-night': 'moon', cloudy: 'cloud', fog: 'fog', hail: 'snow', lightning: 'storm', 'lightning-rainy': 'storm', partlycloudy: 'partly',
+  pouring: 'rain', rainy: 'rain', snowy: 'snow', 'snowy-rainy': 'snow', sunny: 'sun', windy: 'wind', 'windy-variant': 'wind', exceptional: 'info' };
 const WEATHER = { 'clear-night': 'pogodnie', cloudy: 'pochmurno', fog: 'mgła', hail: 'grad', lightning: 'burza', 'lightning-rainy': 'burza z deszczem',
   partlycloudy: 'częściowe zachmurzenie', pouring: 'ulewa', rainy: 'deszcz', snowy: 'śnieg', 'snowy-rainy': 'deszcz ze śniegiem', sunny: 'słonecznie',
   windy: 'wietrznie', 'windy-variant': 'wietrznie', exceptional: 'nietypowo' };
@@ -96,6 +100,7 @@ const buzz = (ms = 8) => { try { if (navigator.vibrate) navigator.vibrate(ms); }
 // ------------------------------------------------------------------ ikony (linie 1.7 px, styl SF Symbols)
 const I = {
   home: '<path d="M3.5 10.2 12 3.5l8.5 6.7"/><path d="M5.5 8.8V20.5h13V8.8"/><path d="M10 20.5v-5.5h4v5.5"/>',
+  sidebar: '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M9 4.5v15"/>',
   cam: '<rect x="2.5" y="6.5" width="14" height="11" rx="2.5"/><path d="m16.5 10.5 5-3v9l-5-3"/>',
   photo: '<path d="M4 8h3l1.6-2.4h6.8L17 8h3a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V9.5A1.5 1.5 0 0 1 4 8Z"/><circle cx="12" cy="13.5" r="3.6"/>',
   bulb: '<path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.1V16h5v-.1c0-.8.4-1.6 1.1-2.1A6 6 0 0 0 12 3Z"/>',
@@ -141,6 +146,12 @@ const I = {
   grid: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
   car: '<path d="M4.5 16.5v-4l2-5h11l2 5v4"/><path d="M3.5 16.5h17v2.5h-17z"/><path d="M7 13h.1M17 13h.1"/>',
   sparkle: '<path d="M12 3.5 13.8 10l6.7 2-6.7 2L12 20.5 10.2 14l-6.7-2 6.7-2L12 3.5Z"/>',
+  partly: '<path d="M8 2.5v1.5M3.2 4.7l1 1M1.5 9.5H3M12.8 4.7l-1 1"/><path d="M5.3 11.3a3.5 3.5 0 0 1 6.2-3.1"/><path d="M9 19.5a3.5 3.5 0 1 1 .9-6.9 4.5 4.5 0 0 1 8.6 1.4 2.8 2.8 0 0 1-.5 5.5Z"/>',
+  wind: '<path d="M3 9h11a3 3 0 1 0-3-3"/><path d="M3 14h15a3 3 0 1 1-3 3"/><path d="M3 19h6"/>',
+  rain: '<path d="M7 15.5a4.5 4.5 0 1 1 1.3-8.8A5.5 5.5 0 0 1 18.8 9 3.3 3.3 0 0 1 18 15.5Z"/><path d="M9 18.5 8 21M13 18.5l-1 2.5M17 18.5l-1 2.5"/>',
+  snow: '<path d="M7 14.5a4.5 4.5 0 1 1 1.3-8.8A5.5 5.5 0 0 1 18.8 8 3.3 3.3 0 0 1 18 14.5Z"/><path d="M8.5 18h.01M12 20h.01M15.5 18h.01M10 21.5h.01M14 21.5h.01"/>',
+  fog: '<path d="M7 12a4.5 4.5 0 1 1 1.3-8.8A5.5 5.5 0 0 1 18.8 5.5 3.3 3.3 0 0 1 18 12"/><path d="M4 15.5h16M6 19h12"/>',
+  storm: '<path d="M7 14.5a4.5 4.5 0 1 1 1.3-8.8A5.5 5.5 0 0 1 18.8 8 3.3 3.3 0 0 1 18 14.5"/><path d="m12.5 12-2.5 4.5h4l-2.5 4.5"/>',
   cloud: '<path d="M7 18.5a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 17.6 9a4.5 4.5 0 0 1 .4 9.5H7Z"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
 };
@@ -267,6 +278,7 @@ const REAL = {
   eventSnap(ev) { return location.pathname.indexOf('/api/hassio_ingress/') === 0 ? REAL.frig(ev) + '/snapshot.jpg' : 'api/events/' + encodeURIComponent(ev.id) + '/snapshot.jpg'; },
   eventClip(ev) { if (!ev.has_clip) return null; return location.pathname.indexOf('/api/hassio_ingress/') === 0 ? REAL.frig(ev) + '/' + encodeURIComponent(ev.camera) + '/clip.mp4' : 'api/events/' + encodeURIComponent(ev.id) + '/clip.mp4?camera=' + encodeURIComponent(ev.camera); },
   history(ents, hours) { return REAL.json('api/history?hours=' + hours + '&entities=' + encodeURIComponent(ents.join(','))); },
+  forecast(eid) { return REAL.json('api/forecast?entity=' + encodeURIComponent(eid)); },
   calendar(a, b) { return REAL.json('api/calendar?start=' + encodeURIComponent(a.toISOString()) + '&end=' + encodeURIComponent(b.toISOString())); },
   saveSettings(data) { return REAL.json('api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }); },
 };
@@ -279,7 +291,7 @@ function onMsg(m) {
     case '_close': S.connected = false; keepSession(); schedule(); break;
     case 'hello': S.me = m.me || S.me; S.hello = true; S.ha = !!m.ha; S.version = m.version; if (!S.me.admin && adminOnly(S.view)) S.view = 'home'; schedule(); break;
     case 'settings': S.settings = m.settings || { map: {} }; if (!S.settings.map) S.settings.map = {}; invalidate(); break;
-    case 'states': S.states = {}; (m.states || []).forEach((s) => { S.states[s.entity_id] = s; }); S.ha = true; S.loaded = true; invalidate(); loadCalendar(); onStatesLoaded(); break;
+    case 'states': S.states = {}; (m.states || []).forEach((s) => { S.states[s.entity_id] = s; }); S.ha = true; S.loaded = true; invalidate(); loadCalendar(); loadForecast(); onStatesLoaded(); break;
     case 'state': {
       const prev = S.states[m.entity_id];
       if (m.state) S.states[m.entity_id] = m.state; else delete S.states[m.entity_id];
@@ -301,6 +313,12 @@ function call(domain, service, data, quiet) {
     if (!sent) { toast('Brak połączenia z domem'); res({ success: false }); return; }
     S.pending[id] = (m) => { if (!m.success && !quiet) toast((m.error && m.error.message) || 'Nie udało się'); res(m); };
   });
+}
+async function loadForecast(force) {
+  const e = index().roles.weather; if (!e || !API.forecast) return;
+  if (!force && Date.now() - (S.fcAt || 0) < 20 * 60 * 1000) return;
+  S.fcAt = Date.now();
+  try { S.fc = await API.forecast(e); schedule(); } catch (err) { /* bez prognozy */ }
 }
 async function loadCalendar(force) {
   if (!force && Date.now() - S.calAt < 10 * 60 * 1000) return;
@@ -934,11 +952,34 @@ function topBar() {
   const people = X.persons.map((p) => { const home = sv(p) === 'home'; const n = fname(p); return `<span class="av ${home ? '' : 'away'}" title="${esc(n)}: ${home ? 'w domu' : 'poza domem'}" aria-label="${esc(n)}: ${home ? 'w domu' : 'poza domem'}">${esc(n.slice(0, 1).toUpperCase())}</span>`; }).join('');
   const d = new Date();
   return `<header class="top">
-    <div class="tb-l"><b class="tb-time">${hhmm(d)}</b><span>${esc(dateLine(d))}</span><span class="crumb">Dom / ${esc(S.view === 'home' ? 'Przegląd' : (VIEWS.find((v) => v[0] === S.view) || VIEWS[0])[1])}</span></div>
+    <div class="tb-l"><button class="tb-side ${S.dev.sideOff ? '' : 'on'}" data-act="sidebar" aria-pressed="${!S.dev.sideOff}" aria-label="${S.dev.sideOff ? 'Pokaż' : 'Ukryj'} lewą kolumnę" title="${S.dev.sideOff ? 'Pokaż' : 'Ukryj'} lewą kolumnę">${ic('sidebar', 18)}</button><b class="tb-time">${hhmm(d)}</b><span>${esc(dateLine(d))}</span><span class="crumb">Dom / ${esc(S.view === 'home' ? 'Przegląd' : (VIEWS.find((v) => v[0] === S.view) || VIEWS[0])[1])}</span></div>
     <div class="tb-c">${iss.slice(0, 2).map((x) => `<button class="pill ${x.lv}" ${x.act ? `data-act="${esc(x.act)}"` : ''}>${ic(x.icon, 16)}<span>${esc(x.t)}</span></button>`).join('')}</div>
     <div class="tb-r">${Number.isFinite(out) ? `<span class="tb-w">${ic(w && /sun|clear/.test(w.key || '') ? (isNight() ? 'moon' : 'sun') : 'cloud', 18)}${f1(out, 0)}°${w ? ' · ' + esc(w.cond) : ''}</span>` : ''}<span class="avs">${people}</span>
       <button class="tb-btn" data-act="go:settings" aria-label="Ustawienia">${ic('gear', 20)}</button></div>
   </header>`;
+}
+// lewa kolumna: pogoda teraz i na kilka dni, kto jest w domu, najbliższe wydarzenia z kalendarzy
+function sideInfo() {
+  const X = index(); const w = weather(); const out = outside(); const now = new Date();
+  const dayLbl = (d) => { const t = new Date(); t.setHours(0, 0, 0, 0); const k = Math.round((new Date(d).setHours(0, 0, 0, 0) - t) / 864e5); return k === 0 ? 'Dziś' : k === 1 ? 'Jutro' : DAYS3[d.getDay()]; };
+  const fc = (S.fc || []).filter((f) => f.datetime && new Date(f.datetime).setHours(23, 59) >= now).slice(0, 5);
+  const wx = w ? `<section class="si si-wx" aria-label="Pogoda">
+      <div class="si-now">${ic(WX_IC[w.key] || 'cloud', 34)}<div><b>${Number.isFinite(out) ? f1(out, 0) : '–'}°</b><span>${esc(w.cond)}</span></div></div>
+      ${fc.length ? `<div class="si-days">${fc.map((f) => { const d = new Date(f.datetime); const p = Number.isFinite(f.precipitation_probability) ? f.precipitation_probability : null;
+        return `<div class="si-d" title="${esc(dateLine(d))}: ${esc(WEATHER[f.condition] || f.condition || '')}"><span>${esc(dayLbl(d))}</span>${ic(WX_IC[f.condition] || 'cloud', 22)}<b>${Number.isFinite(f.temperature) ? Math.round(f.temperature) + '°' : '–'}</b><i>${Number.isFinite(f.templow) ? Math.round(f.templow) + '°' : ''}</i>${p !== null && p >= 30 ? `<small>${p}%</small>` : ''}</div>`; }).join('')}</div>` : ''}
+    </section>` : '';
+  const ppl = X.persons.map((p) => {
+    const s = sv(p); const home = s === 'home'; const n = fname(p); const pic = attr(p, 'entity_picture');
+    const where = home ? 'w domu' : s === 'not_home' ? 'poza domem' : (fname('zone.' + s) !== 'zone.' + s ? fname('zone.' + s) : s.replace(/_/g, ' '));
+    return `<div class="pp ${home ? 'home' : 'away'}"><span class="pp-av">${pic && !API.demo ? `<img alt="" src="${esc(pic)}">` : esc(n.slice(0, 1).toUpperCase())}</span><span class="pp-t"><b>${esc(n)}</b><i>${esc(where)}</i></span></div>`;
+  });
+  const who = ppl.length ? `<section class="si si-who" aria-label="Domownicy"><h3>Domownicy <span>${X.persons.filter((p) => sv(p) === 'home').length} z ${X.persons.length} w domu</span></h3><div class="si-ppl">${ppl.join('')}</div></section>` : '';
+  const evs = (S.cal || []).filter((e) => e.start && new Date(e.end || e.start) > now).slice(0, 4);
+  const cal = `<section class="si si-cal" aria-label="Kalendarz"><h3>Najbliżej</h3>${evs.length ? `<div class="si-evs">${evs.map((e) => {
+      const d = new Date(e.start); const lbl = dayLbl(d);
+      return `<div class="si-ev"><span class="si-when"><b>${esc(lbl === 'Dziś' || lbl === 'Jutro' ? lbl : lbl + ' ' + d.getDate() + '.' + pad(d.getMonth() + 1))}</b><i>${e.allDay ? 'cały dzień' : esc(hhmm(d))}</i></span><span class="si-what"><b>${esc(e.summary || 'Wydarzenie')}</b><i>${esc(e.name || '')}</i></span></div>`;
+    }).join('')}</div>` : '<p class="muted">Nic w najbliższych dniach.</p>'}</section>`;
+  return `<div class="side-info">${wx}${who}${cal}</div>`;
 }
 function sideHero() {
   const h = houseTemp(); const out = outside(); const iss = issues(); const on = lightsOn().length; const g = garage();
@@ -950,7 +991,7 @@ function sideHero() {
       <div class="tsub">w domu${Number.isFinite(out) ? ` · ${f1(out, 0)}° na zewnątrz` : ''}</div>
       ${status}
     </div>
-    ${hero(false)}
+    ${S.dev.side === 'house' ? hero(false) : sideInfo()}
     <div class="quick">
       <button class="qb ${on ? 'on' : ''}" data-act="allOff" ${on ? '' : 'disabled'}><span class="qi">${ic('bulb', 24)}</span><span>${on ? 'Wyłącz ' + on : 'Światła wył.'}</span></button>
       ${g ? `<button class="qb ${g.open ? 'warn' : ''}" data-act="gate"><span class="qi">${ic('garage', 24)}</span><span>Brama</span></button>` : ''}
@@ -981,7 +1022,7 @@ function layout() {
   document.documentElement.classList.toggle('wide', wide);
   if (!S.loaded) return `<div class="boot"><div class="boot-in">${ic('home', 34)}<b>Dom</b><span>${S.connected ? 'Wczytuję dom…' : 'Łączę z domem…'}</span></div></div>`;
   const v = viewHtml(wide);
-  if (wide) return `${topBar()}${sideHero()}<main id="main" class="main" data-view="${S.view}">${v}</main>${dock()}`;
+  if (wide) return `${topBar()}${S.dev.sideOff ? '' : sideHero()}<main id="main" class="main" data-view="${S.view}">${v}</main>${dock()}`;
   return `<main id="main" class="main phone" data-view="${S.view}">${v}</main>${tabBar()}`;
 }
 function viewHtml(wide) {
@@ -1321,6 +1362,8 @@ function viewSettings(wide) {
       ${row('Styl', PIN.style ? 'Ten pulpit ma swój styl na stałe. Zmiana tutaj działa do odświeżenia strony.' : 'Klasyczny jak Tesla i Apple, Studio z grafitem i gradientami albo Kineskop: telewizor, zielony fosfor, rybie oko', seg([['classic', 'Klasyczny'], ['studio', 'Studio'], ['crt', 'Kineskop']], D.style, 'style:', 'Styl'))}
       ${D.style === 'crt' ? row('Telewizor', PIN.tv ? 'Ten pulpit ma swój telewizor na stałe. Zmiana tutaj działa do odświeżenia strony.' : 'Na szerokim ekranie panel siedzi w szybie telewizora', seg([['wall', 'W ścianie'], ['esper', 'Esper']], D.tv, 'tv:', 'Telewizor')) : ''}
       ${D.style === 'crt' ? row('Rybie oko', 'Wypukła szyba kineskopu. Wyłącz, jeśli tablet zwalnia.', seg([['0', 'Wyłączone'], ['1', 'Lekkie'], ['2', 'Mocne']], String(D.fish), 'fish:', 'Rybie oko')) : ''}
+      ${row('Pokaż lewą kolumnę', 'Ukryta daje więcej miejsca na kamery i kafle. Ten sam przycisk jest w lewym górnym rogu. Każdy pulpit pamięta to osobno.', sw(!D.sideOff, 'sidebar', 'Lewa kolumna'))}
+      ${row('Lewa kolumna', 'Pogoda, domownicy i kalendarz albo schemat domu ze światłami na piętrach', seg([['info', 'Pogoda i domownicy'], ['house', 'Schemat domu']], D.side, 'side:', 'Lewa kolumna'))}
       ${row('Kolory', 'Auto: jasny w dzień, ciemny 22:00-6:30', seg([['auto', 'Auto'], ['light', 'Jasny'], ['dark', 'Ciemny']], D.theme, 'theme:', 'Kolory'))}
     </section>
     <section class="card set-card"><div class="w-h">${ic('grid', 18)}<span>Tablet na ścianie</span></div>
@@ -2094,7 +2137,7 @@ setInterval(() => {
 }, 2000);
 
 // Kalendarz i zdarzenia odświeżane w tle
-setInterval(() => { loadCalendar(); if (S.view === 'cams' || S.view === 'home') loadEvents(); }, 60000);
+setInterval(() => { loadCalendar(); loadForecast(); if (S.view === 'cams' || S.view === 'home') loadEvents(); }, 60000);
 
 // Odtwarzacze (telewizor)
 const MP = { PAUSE: 1, VOL_SET: 4, MUTE: 8, ON: 128, OFF: 256, VOL_STEP: 1024, PLAY: 16384 };
@@ -2111,6 +2154,8 @@ Object.assign(ACT, {
   },
   cwu: (e) => { call('script', 'turn_on', { entity_id: e }).then((r) => { if (r.success) toast('Grzeję ciepłą wodę', { icon: 'drop' }); }); buzz(15); },
   flag: (e) => { const on = sv(e) === 'on'; const prev = optimistic(e, on ? 'off' : 'on'); schedule(); call('input_boolean', on ? 'turn_off' : 'turn_on', { entity_id: e }).then((r) => { if (!r.success && prev) { S.states[e] = prev; schedule(); } }); },
+  sidebar: () => { S.dev.sideOff = !S.dev.sideOff; LS.set('sideoff' + (PIN.style ? '.' + PIN.style + (PIN.tv ? '.' + PIN.tv : '') : ''), S.dev.sideOff ? '1' : '0'); schedule(); },
+  side: (v) => { S.dev.side = v === 'house' ? 'house' : 'info'; LS.set('side', S.dev.side); schedule(); },
   style: (v) => { S.dev.style = v; if (!PIN.style) LS.set('style', v); schedule(); },
 });
 
@@ -2209,6 +2254,7 @@ function render() {
     const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = dark ? '#000000' : '#F4F4F4';
   }
   html.classList.toggle('kiosk', S.dev.kiosk);
+  html.classList.toggle('side-off', !!S.dev.sideOff);
   crtLayout();
   if (html.dataset.style !== S.dev.style) html.dataset.style = S.dev.style;
   const a = document.activeElement;

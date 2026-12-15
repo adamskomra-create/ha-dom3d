@@ -1,3 +1,9 @@
+## 0.2.11
+
+- Lewa kolumna zamiast schematu domu: pogoda teraz i prognoza na 5 dni (z encji pogody), domownicy (kto w domu, kto poza), najbliższe wydarzenia z kalendarzy HA. Schemat domu można przywrócić w Ustawieniach (Lewa kolumna).
+- Lewą kolumnę można schować przyciskiem w lewym górnym rogu albo w Ustawieniach. Każdy pulpit (Dom, Dom Studio, Dom Esper) pamięta to osobno.
+- Ikony pogody: częściowe zachmurzenie, wiatr, deszcz, śnieg, mgła, burza.
+
 ## 0.2.10
 
 - Podgląd HD: po przełączeniu na WebRTC wyłączony MJPEG nie wraca już na ekran.

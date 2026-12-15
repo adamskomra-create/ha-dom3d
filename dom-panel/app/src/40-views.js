@@ -6,11 +6,34 @@ function topBar() {
   const people = X.persons.map((p) => { const home = sv(p) === 'home'; const n = fname(p); return `<span class="av ${home ? '' : 'away'}" title="${esc(n)}: ${home ? 'w domu' : 'poza domem'}" aria-label="${esc(n)}: ${home ? 'w domu' : 'poza domem'}">${esc(n.slice(0, 1).toUpperCase())}</span>`; }).join('');
   const d = new Date();
   return `<header class="top">
-    <div class="tb-l"><b class="tb-time">${hhmm(d)}</b><span>${esc(dateLine(d))}</span><span class="crumb">Dom / ${esc(S.view === 'home' ? 'Przegląd' : (VIEWS.find((v) => v[0] === S.view) || VIEWS[0])[1])}</span></div>
+    <div class="tb-l"><button class="tb-side ${S.dev.sideOff ? '' : 'on'}" data-act="sidebar" aria-pressed="${!S.dev.sideOff}" aria-label="${S.dev.sideOff ? 'Pokaż' : 'Ukryj'} lewą kolumnę" title="${S.dev.sideOff ? 'Pokaż' : 'Ukryj'} lewą kolumnę">${ic('sidebar', 18)}</button><b class="tb-time">${hhmm(d)}</b><span>${esc(dateLine(d))}</span><span class="crumb">Dom / ${esc(S.view === 'home' ? 'Przegląd' : (VIEWS.find((v) => v[0] === S.view) || VIEWS[0])[1])}</span></div>
     <div class="tb-c">${iss.slice(0, 2).map((x) => `<button class="pill ${x.lv}" ${x.act ? `data-act="${esc(x.act)}"` : ''}>${ic(x.icon, 16)}<span>${esc(x.t)}</span></button>`).join('')}</div>
     <div class="tb-r">${Number.isFinite(out) ? `<span class="tb-w">${ic(w && /sun|clear/.test(w.key || '') ? (isNight() ? 'moon' : 'sun') : 'cloud', 18)}${f1(out, 0)}°${w ? ' · ' + esc(w.cond) : ''}</span>` : ''}<span class="avs">${people}</span>
       <button class="tb-btn" data-act="go:settings" aria-label="Ustawienia">${ic('gear', 20)}</button></div>
   </header>`;
+}
+// lewa kolumna: pogoda teraz i na kilka dni, kto jest w domu, najbliższe wydarzenia z kalendarzy
+function sideInfo() {
+  const X = index(); const w = weather(); const out = outside(); const now = new Date();
+  const dayLbl = (d) => { const t = new Date(); t.setHours(0, 0, 0, 0); const k = Math.round((new Date(d).setHours(0, 0, 0, 0) - t) / 864e5); return k === 0 ? 'Dziś' : k === 1 ? 'Jutro' : DAYS3[d.getDay()]; };
+  const fc = (S.fc || []).filter((f) => f.datetime && new Date(f.datetime).setHours(23, 59) >= now).slice(0, 5);
+  const wx = w ? `<section class="si si-wx" aria-label="Pogoda">
+      <div class="si-now">${ic(WX_IC[w.key] || 'cloud', 34)}<div><b>${Number.isFinite(out) ? f1(out, 0) : '–'}°</b><span>${esc(w.cond)}</span></div></div>
+      ${fc.length ? `<div class="si-days">${fc.map((f) => { const d = new Date(f.datetime); const p = Number.isFinite(f.precipitation_probability) ? f.precipitation_probability : null;
+        return `<div class="si-d" title="${esc(dateLine(d))}: ${esc(WEATHER[f.condition] || f.condition || '')}"><span>${esc(dayLbl(d))}</span>${ic(WX_IC[f.condition] || 'cloud', 22)}<b>${Number.isFinite(f.temperature) ? Math.round(f.temperature) + '°' : '–'}</b><i>${Number.isFinite(f.templow) ? Math.round(f.templow) + '°' : ''}</i>${p !== null && p >= 30 ? `<small>${p}%</small>` : ''}</div>`; }).join('')}</div>` : ''}
+    </section>` : '';
+  const ppl = X.persons.map((p) => {
+    const s = sv(p); const home = s === 'home'; const n = fname(p); const pic = attr(p, 'entity_picture');
+    const where = home ? 'w domu' : s === 'not_home' ? 'poza domem' : (fname('zone.' + s) !== 'zone.' + s ? fname('zone.' + s) : s.replace(/_/g, ' '));
+    return `<div class="pp ${home ? 'home' : 'away'}"><span class="pp-av">${pic && !API.demo ? `<img alt="" src="${esc(pic)}">` : esc(n.slice(0, 1).toUpperCase())}</span><span class="pp-t"><b>${esc(n)}</b><i>${esc(where)}</i></span></div>`;
+  });
+  const who = ppl.length ? `<section class="si si-who" aria-label="Domownicy"><h3>Domownicy <span>${X.persons.filter((p) => sv(p) === 'home').length} z ${X.persons.length} w domu</span></h3><div class="si-ppl">${ppl.join('')}</div></section>` : '';
+  const evs = (S.cal || []).filter((e) => e.start && new Date(e.end || e.start) > now).slice(0, 4);
+  const cal = `<section class="si si-cal" aria-label="Kalendarz"><h3>Najbliżej</h3>${evs.length ? `<div class="si-evs">${evs.map((e) => {
+      const d = new Date(e.start); const lbl = dayLbl(d);
+      return `<div class="si-ev"><span class="si-when"><b>${esc(lbl === 'Dziś' || lbl === 'Jutro' ? lbl : lbl + ' ' + d.getDate() + '.' + pad(d.getMonth() + 1))}</b><i>${e.allDay ? 'cały dzień' : esc(hhmm(d))}</i></span><span class="si-what"><b>${esc(e.summary || 'Wydarzenie')}</b><i>${esc(e.name || '')}</i></span></div>`;
+    }).join('')}</div>` : '<p class="muted">Nic w najbliższych dniach.</p>'}</section>`;
+  return `<div class="side-info">${wx}${who}${cal}</div>`;
 }
 function sideHero() {
   const h = houseTemp(); const out = outside(); const iss = issues(); const on = lightsOn().length; const g = garage();
@@ -22,7 +45,7 @@ function sideHero() {
       <div class="tsub">w domu${Number.isFinite(out) ? ` · ${f1(out, 0)}° na zewnątrz` : ''}</div>
       ${status}
     </div>
-    ${hero(false)}
+    ${S.dev.side === 'house' ? hero(false) : sideInfo()}
     <div class="quick">
       <button class="qb ${on ? 'on' : ''}" data-act="allOff" ${on ? '' : 'disabled'}><span class="qi">${ic('bulb', 24)}</span><span>${on ? 'Wyłącz ' + on : 'Światła wył.'}</span></button>
       ${g ? `<button class="qb ${g.open ? 'warn' : ''}" data-act="gate"><span class="qi">${ic('garage', 24)}</span><span>Brama</span></button>` : ''}
@@ -53,7 +76,7 @@ function layout() {
   document.documentElement.classList.toggle('wide', wide);
   if (!S.loaded) return `<div class="boot"><div class="boot-in">${ic('home', 34)}<b>Dom</b><span>${S.connected ? 'Wczytuję dom…' : 'Łączę z domem…'}</span></div></div>`;
   const v = viewHtml(wide);
-  if (wide) return `${topBar()}${sideHero()}<main id="main" class="main" data-view="${S.view}">${v}</main>${dock()}`;
+  if (wide) return `${topBar()}${S.dev.sideOff ? '' : sideHero()}<main id="main" class="main" data-view="${S.view}">${v}</main>${dock()}`;
   return `<main id="main" class="main phone" data-view="${S.view}">${v}</main>${tabBar()}`;
 }
 function viewHtml(wide) {
@@ -393,6 +416,8 @@ function viewSettings(wide) {
       ${row('Styl', PIN.style ? 'Ten pulpit ma swój styl na stałe. Zmiana tutaj działa do odświeżenia strony.' : 'Klasyczny jak Tesla i Apple, Studio z grafitem i gradientami albo Kineskop: telewizor, zielony fosfor, rybie oko', seg([['classic', 'Klasyczny'], ['studio', 'Studio'], ['crt', 'Kineskop']], D.style, 'style:', 'Styl'))}
       ${D.style === 'crt' ? row('Telewizor', PIN.tv ? 'Ten pulpit ma swój telewizor na stałe. Zmiana tutaj działa do odświeżenia strony.' : 'Na szerokim ekranie panel siedzi w szybie telewizora', seg([['wall', 'W ścianie'], ['esper', 'Esper']], D.tv, 'tv:', 'Telewizor')) : ''}
       ${D.style === 'crt' ? row('Rybie oko', 'Wypukła szyba kineskopu. Wyłącz, jeśli tablet zwalnia.', seg([['0', 'Wyłączone'], ['1', 'Lekkie'], ['2', 'Mocne']], String(D.fish), 'fish:', 'Rybie oko')) : ''}
+      ${row('Pokaż lewą kolumnę', 'Ukryta daje więcej miejsca na kamery i kafle. Ten sam przycisk jest w lewym górnym rogu. Każdy pulpit pamięta to osobno.', sw(!D.sideOff, 'sidebar', 'Lewa kolumna'))}
+      ${row('Lewa kolumna', 'Pogoda, domownicy i kalendarz albo schemat domu ze światłami na piętrach', seg([['info', 'Pogoda i domownicy'], ['house', 'Schemat domu']], D.side, 'side:', 'Lewa kolumna'))}
       ${row('Kolory', 'Auto: jasny w dzień, ciemny 22:00-6:30', seg([['auto', 'Auto'], ['light', 'Jasny'], ['dark', 'Ciemny']], D.theme, 'theme:', 'Kolory'))}
     </section>
     <section class="card set-card"><div class="w-h">${ic('grid', 18)}<span>Tablet na ścianie</span></div>

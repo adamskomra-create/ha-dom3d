@@ -35,7 +35,7 @@ except Exception:  # noqa
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.2.10"
+VERSION = "0.2.11"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -551,6 +551,29 @@ async def event_file(request):
     return web.Response(body=body, content_type=ctype.split(";")[0], headers={"Cache-Control": "max-age=86400"})
 
 
+FC_CACHE = {}
+
+
+async def forecast(request):
+    """Prognoza dzienna z encji pogody (weather.get_forecasts), w pamięci na 20 minut."""
+    eid = request.query.get("entity", "")
+    if not eid.startswith("weather.") or eid not in BRIDGE.states:
+        raise web.HTTPNotFound(text="Brak encji pogody")
+    now = time.time()
+    hit = FC_CACHE.get(eid)
+    if hit and now - hit[0] < 1200:
+        return web.json_response(hit[1])
+    res = await BRIDGE.call({"type": "call_service", "domain": "weather", "service": "get_forecasts",
+                             "service_data": {"entity_id": eid, "type": "daily"}, "return_response": True})
+    if not res.get("success"):
+        return web.json_response(hit[1] if hit else [])
+    fc = (((res.get("result") or {}).get("response") or {}).get(eid) or {}).get("forecast") or []
+    keys = ("datetime", "condition", "temperature", "templow", "precipitation", "precipitation_probability")
+    out = [{k: f.get(k) for k in keys} for f in fc[:7]]
+    FC_CACHE[eid] = (now, out)
+    return web.json_response(out)
+
+
 async def calendar(request):
     start = request.query.get("start")
     end = request.query.get("end")
@@ -715,6 +738,7 @@ def make_app():
     app.router.add_get("/api/events", events)
     app.router.add_get("/api/events/{id}/{what}", event_file)
     app.router.add_get("/api/calendar", calendar)
+    app.router.add_get("/api/forecast", forecast)
     app.router.add_get("/api/history", history)
     app.router.add_get("/api/ws", ws_handler)
     app.router.add_static("/", WWW, show_index=False)

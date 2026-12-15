@@ -8,6 +8,7 @@ function render() {
     const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = dark ? '#000000' : '#F4F4F4';
   }
   html.classList.toggle('kiosk', S.dev.kiosk);
+  html.classList.toggle('side-off', !!S.dev.sideOff);
   crtLayout();
   if (html.dataset.style !== S.dev.style) html.dataset.style = S.dev.style;
   const a = document.activeElement;

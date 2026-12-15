@@ -25,6 +25,8 @@ const S = {
     style: PIN.style || LS.get('style', 'classic'),
     fish: Math.min(2, Math.max(0, +LS.get('fish', '1') || 0)),
     tv: PIN.tv || LS.get('tv', 'wall'),
+    side: LS.get('side', 'info'),
+    sideOff: LS.get('sideoff' + (PIN.style ? '.' + PIN.style + (PIN.tv ? '.' + PIN.tv : '') : ''), '0') === '1',
     kiosk: LS.get('kiosk', KIOSK_DEFAULT ? '1' : '0') === '1',
     saver: LS.get('saver', KIOSK_DEFAULT ? '1' : '0') === '1',
     saverMin: +LS.get('saverMin', '2'),
@@ -41,6 +43,8 @@ const VIEWS = [
 const DAYS = ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota'];
 const DAYS3 = ['nd', 'pon', 'wt', 'śr', 'czw', 'pt', 'sob'];
 const MONTHS = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
+const WX_IC = { 'clear-night': 'moon', cloudy: 'cloud', fog: 'fog', hail: 'snow', lightning: 'storm', 'lightning-rainy': 'storm', partlycloudy: 'partly',
+  pouring: 'rain', rainy: 'rain', snowy: 'snow', 'snowy-rainy': 'snow', sunny: 'sun', windy: 'wind', 'windy-variant': 'wind', exceptional: 'info' };
 const WEATHER = { 'clear-night': 'pogodnie', cloudy: 'pochmurno', fog: 'mgła', hail: 'grad', lightning: 'burza', 'lightning-rainy': 'burza z deszczem',
   partlycloudy: 'częściowe zachmurzenie', pouring: 'ulewa', rainy: 'deszcz', snowy: 'śnieg', 'snowy-rainy': 'deszcz ze śniegiem', sunny: 'słonecznie',
   windy: 'wietrznie', 'windy-variant': 'wietrznie', exceptional: 'nietypowo' };
@@ -91,6 +95,7 @@ const buzz = (ms = 8) => { try { if (navigator.vibrate) navigator.vibrate(ms); }
 // ------------------------------------------------------------------ ikony (linie 1.7 px, styl SF Symbols)
 const I = {
   home: '<path d="M3.5 10.2 12 3.5l8.5 6.7"/><path d="M5.5 8.8V20.5h13V8.8"/><path d="M10 20.5v-5.5h4v5.5"/>',
+  sidebar: '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M9 4.5v15"/>',
   cam: '<rect x="2.5" y="6.5" width="14" height="11" rx="2.5"/><path d="m16.5 10.5 5-3v9l-5-3"/>',
   photo: '<path d="M4 8h3l1.6-2.4h6.8L17 8h3a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V9.5A1.5 1.5 0 0 1 4 8Z"/><circle cx="12" cy="13.5" r="3.6"/>',
   bulb: '<path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.1V16h5v-.1c0-.8.4-1.6 1.1-2.1A6 6 0 0 0 12 3Z"/>',
@@ -136,6 +141,12 @@ const I = {
   grid: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
   car: '<path d="M4.5 16.5v-4l2-5h11l2 5v4"/><path d="M3.5 16.5h17v2.5h-17z"/><path d="M7 13h.1M17 13h.1"/>',
   sparkle: '<path d="M12 3.5 13.8 10l6.7 2-6.7 2L12 20.5 10.2 14l-6.7-2 6.7-2L12 3.5Z"/>',
+  partly: '<path d="M8 2.5v1.5M3.2 4.7l1 1M1.5 9.5H3M12.8 4.7l-1 1"/><path d="M5.3 11.3a3.5 3.5 0 0 1 6.2-3.1"/><path d="M9 19.5a3.5 3.5 0 1 1 .9-6.9 4.5 4.5 0 0 1 8.6 1.4 2.8 2.8 0 0 1-.5 5.5Z"/>',
+  wind: '<path d="M3 9h11a3 3 0 1 0-3-3"/><path d="M3 14h15a3 3 0 1 1-3 3"/><path d="M3 19h6"/>',
+  rain: '<path d="M7 15.5a4.5 4.5 0 1 1 1.3-8.8A5.5 5.5 0 0 1 18.8 9 3.3 3.3 0 0 1 18 15.5Z"/><path d="M9 18.5 8 21M13 18.5l-1 2.5M17 18.5l-1 2.5"/>',
+  snow: '<path d="M7 14.5a4.5 4.5 0 1 1 1.3-8.8A5.5 5.5 0 0 1 18.8 8 3.3 3.3 0 0 1 18 14.5Z"/><path d="M8.5 18h.01M12 20h.01M15.5 18h.01M10 21.5h.01M14 21.5h.01"/>',
+  fog: '<path d="M7 12a4.5 4.5 0 1 1 1.3-8.8A5.5 5.5 0 0 1 18.8 5.5 3.3 3.3 0 0 1 18 12"/><path d="M4 15.5h16M6 19h12"/>',
+  storm: '<path d="M7 14.5a4.5 4.5 0 1 1 1.3-8.8A5.5 5.5 0 0 1 18.8 8 3.3 3.3 0 0 1 18 14.5"/><path d="m12.5 12-2.5 4.5h4l-2.5 4.5"/>',
   cloud: '<path d="M7 18.5a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 17.6 9a4.5 4.5 0 0 1 .4 9.5H7Z"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
 };
@@ -262,6 +273,7 @@ const REAL = {
   eventSnap(ev) { return location.pathname.indexOf('/api/hassio_ingress/') === 0 ? REAL.frig(ev) + '/snapshot.jpg' : 'api/events/' + encodeURIComponent(ev.id) + '/snapshot.jpg'; },
   eventClip(ev) { if (!ev.has_clip) return null; return location.pathname.indexOf('/api/hassio_ingress/') === 0 ? REAL.frig(ev) + '/' + encodeURIComponent(ev.camera) + '/clip.mp4' : 'api/events/' + encodeURIComponent(ev.id) + '/clip.mp4?camera=' + encodeURIComponent(ev.camera); },
   history(ents, hours) { return REAL.json('api/history?hours=' + hours + '&entities=' + encodeURIComponent(ents.join(','))); },
+  forecast(eid) { return REAL.json('api/forecast?entity=' + encodeURIComponent(eid)); },
   calendar(a, b) { return REAL.json('api/calendar?start=' + encodeURIComponent(a.toISOString()) + '&end=' + encodeURIComponent(b.toISOString())); },
   saveSettings(data) { return REAL.json('api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }); },
 };
@@ -274,7 +286,7 @@ function onMsg(m) {
     case '_close': S.connected = false; keepSession(); schedule(); break;
     case 'hello': S.me = m.me || S.me; S.hello = true; S.ha = !!m.ha; S.version = m.version; if (!S.me.admin && adminOnly(S.view)) S.view = 'home'; schedule(); break;
     case 'settings': S.settings = m.settings || { map: {} }; if (!S.settings.map) S.settings.map = {}; invalidate(); break;
-    case 'states': S.states = {}; (m.states || []).forEach((s) => { S.states[s.entity_id] = s; }); S.ha = true; S.loaded = true; invalidate(); loadCalendar(); onStatesLoaded(); break;
+    case 'states': S.states = {}; (m.states || []).forEach((s) => { S.states[s.entity_id] = s; }); S.ha = true; S.loaded = true; invalidate(); loadCalendar(); loadForecast(); onStatesLoaded(); break;
     case 'state': {
       const prev = S.states[m.entity_id];
       if (m.state) S.states[m.entity_id] = m.state; else delete S.states[m.entity_id];
@@ -296,6 +308,12 @@ function call(domain, service, data, quiet) {
     if (!sent) { toast('Brak połączenia z domem'); res({ success: false }); return; }
     S.pending[id] = (m) => { if (!m.success && !quiet) toast((m.error && m.error.message) || 'Nie udało się'); res(m); };
   });
+}
+async function loadForecast(force) {
+  const e = index().roles.weather; if (!e || !API.forecast) return;
+  if (!force && Date.now() - (S.fcAt || 0) < 20 * 60 * 1000) return;
+  S.fcAt = Date.now();
+  try { S.fc = await API.forecast(e); schedule(); } catch (err) { /* bez prognozy */ }
 }
 async function loadCalendar(force) {
   if (!force && Date.now() - S.calAt < 10 * 60 * 1000) return;

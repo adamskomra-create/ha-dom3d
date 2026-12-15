@@ -58,7 +58,7 @@ setInterval(() => {
 }, 2000);
 
 // Kalendarz i zdarzenia odświeżane w tle
-setInterval(() => { loadCalendar(); if (S.view === 'cams' || S.view === 'home') loadEvents(); }, 60000);
+setInterval(() => { loadCalendar(); loadForecast(); if (S.view === 'cams' || S.view === 'home') loadEvents(); }, 60000);
 
 // Odtwarzacze (telewizor)
 const MP = { PAUSE: 1, VOL_SET: 4, MUTE: 8, ON: 128, OFF: 256, VOL_STEP: 1024, PLAY: 16384 };
@@ -75,5 +75,7 @@ Object.assign(ACT, {
   },
   cwu: (e) => { call('script', 'turn_on', { entity_id: e }).then((r) => { if (r.success) toast('Grzeję ciepłą wodę', { icon: 'drop' }); }); buzz(15); },
   flag: (e) => { const on = sv(e) === 'on'; const prev = optimistic(e, on ? 'off' : 'on'); schedule(); call('input_boolean', on ? 'turn_off' : 'turn_on', { entity_id: e }).then((r) => { if (!r.success && prev) { S.states[e] = prev; schedule(); } }); },
+  sidebar: () => { S.dev.sideOff = !S.dev.sideOff; LS.set('sideoff' + (PIN.style ? '.' + PIN.style + (PIN.tv ? '.' + PIN.tv : '') : ''), S.dev.sideOff ? '1' : '0'); schedule(); },
+  side: (v) => { S.dev.side = v === 'house' ? 'house' : 'info'; LS.set('side', S.dev.side); schedule(); },
   style: (v) => { S.dev.style = v; if (!PIN.style) LS.set('style', v); schedule(); },
 });

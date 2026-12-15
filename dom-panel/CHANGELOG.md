@@ -1,3 +1,8 @@
+## 0.2.15
+
+- Po każdej aktualizacji dodatek dopisuje numer wersji do adresu panelu w pulpitach HA (karta „Strona internetowa”). HA trzyma pliki z /local/ w pamięci przeglądarki, więc tablet brał starą stronę startową.
+- Komunikat błędu na stronie startowej mówi, na którym kroku i na jakim koncie się nie udało.
+
 ## 0.2.14
 
 - Konto bez uprawnień administratora (np. tablet) znowu otwiera panel w pulpicie. Nowe HA pozwala tworzyć sesję ingress przez `supervisor/api` tylko administratorom, więc karta, strona startowa i podtrzymanie sesji używają teraz poleceń `supervisor/ingress/*` (dla starszego HA zostaje dawna droga).

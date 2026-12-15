@@ -35,7 +35,7 @@ except Exception:  # noqa
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.2.14"
+VERSION = "0.2.15"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -705,6 +705,50 @@ def publish_card(slug):
     return "/local/dom-panel/dom-panel-card.js?v=" + VERSION
 
 
+def _bump_iframes(node):
+    """Dopisuje ?v=<wersja> do kart „Strona internetowa” z panelem Dom (HA trzyma /local/ w pamięci przeglądarki)."""
+    changed = False
+    if isinstance(node, dict):
+        url = node.get("url")
+        if node.get("type") == "iframe" and isinstance(url, str) and url.startswith("/local/dom-panel/start.html"):
+            base, _, q = url.partition("?")
+            parts = [p for p in q.split("&") if p and not p.startswith("v=")] + ["v=" + VERSION]
+            new = base + "?" + "&".join(parts)
+            if new != url:
+                node["url"] = new
+                changed = True
+        for v in node.values():
+            changed = _bump_iframes(v) or changed
+    elif isinstance(node, list):
+        for v in node:
+            changed = _bump_iframes(v) or changed
+    return changed
+
+
+async def bump_dashboards():
+    """Po aktualizacji dodatku: nowy adres strony startowej w pulpitach, żeby tablety nie brały starej z pamięci."""
+    for _ in range(90):
+        if BRIDGE.connected:
+            break
+        await asyncio.sleep(2)
+    await asyncio.sleep(3)
+    res = await BRIDGE.call({"type": "lovelace/dashboards/list"})
+    if not res.get("success"):
+        LOG.warning("Pulpity: %s", (res.get("error") or {}).get("message"))
+        return
+    for d in res.get("result") or []:
+        if d.get("mode") != "storage":
+            continue
+        up = d.get("url_path")
+        cfg = await BRIDGE.call({"type": "lovelace/config", "url_path": up})
+        if not cfg.get("success") or not isinstance(cfg.get("result"), dict):
+            continue
+        conf = cfg["result"]
+        if _bump_iframes(conf):
+            saved = await BRIDGE.call({"type": "lovelace/config/save", "url_path": up, "config": conf})
+            LOG.info("Pulpit %s: adres panelu z wersją %s (%s)", up, VERSION, "ok" if saved.get("success") else (saved.get("error") or {}).get("message"))
+
+
 async def on_start(app):
     try:
         slug = await addon_slug()
@@ -714,10 +758,11 @@ async def on_start(app):
         LOG.warning("Publikacja karty: %s", e)
     app["bridge"] = asyncio.create_task(BRIDGE.run())
     app["events"] = asyncio.create_task(event_watch())
+    app["dash"] = asyncio.create_task(bump_dashboards())
 
 
 async def on_stop(app):
-    for k in ("bridge", "events"):
+    for k in ("bridge", "events", "dash"):
         t = app.get(k)
         if t:
             t.cancel()

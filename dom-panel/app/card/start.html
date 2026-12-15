@@ -44,17 +44,20 @@ body.n{background:#000;color:#9A9AA1}
   // starsze HA: przez supervisor/api (tylko administrator)
   const ingInfo = () => hass.callWS({ type: 'supervisor/ingress/info', slug: SLUG }).catch(() => sv('/addons/' + SLUG + '/info'));
   const ingSession = () => hass.callWS({ type: 'supervisor/ingress/session', slug: SLUG }).catch(() => sv('/ingress/session', 'post'));
+  let step = '';
   try {
+    step = 'informacje o dodatku';
     const info = await ingInfo();
     const url = info && info.ingress_url;
     if (!url) throw new Error('dodatek Dom nie działa albo nie ma ingress');
+    step = 'sesja';
     const res = await ingSession();
     const s = res && res.session;
     if (!s) throw new Error('brak sesji ingress');
     document.cookie = 'ingress_session=' + s + ';path=/api/hassio_ingress/;SameSite=Strict' + (location.protocol === 'https:' ? ';Secure' : '');
     location.replace(url + '?' + pass.toString() + '#s=' + encodeURIComponent(s));
   } catch (e) {
-    m.textContent = 'Nie mogę otworzyć panelu Dom: ' + ((e && e.message) || e);
+    m.textContent = 'Nie mogę otworzyć panelu Dom (' + (step || '?') + ', konto ' + ((hass.user && hass.user.name) || '?') + (hass.user && hass.user.is_admin ? ', administrator' : '') + '): ' + ((e && e.message) || e);
   }
 })();
 </script>

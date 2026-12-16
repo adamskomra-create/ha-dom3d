@@ -1018,3 +1018,5 @@ html.crt .v-bell-in img, html.crt .bell-h img, html.crt .bell-hero img { filter:
 .quick .qb { flex: 1 1 0; min-width: 0; text-align: center; line-height: 1.15; }
 @media (max-width: 480px) { .quick { gap: 2px; } .quick .qi { width: 52px; height: 52px; } .quick .qb { font-size: 12px; } }
 .bell-hero img { max-height: min(46vh, 440px); }
+/* 0.2.29: listy encji w Ustawieniach nie wychodzą poza kartę */
+.role { min-width: 0; } .role select { width: 100%; min-width: 0; text-overflow: ellipsis; }

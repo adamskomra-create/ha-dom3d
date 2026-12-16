@@ -36,7 +36,7 @@ except Exception:  # noqa
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.2.28"
+VERSION = "0.2.29"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -612,10 +612,12 @@ async def history(request):
 
 
 def family_target(domain, data):
-    """Rodzina może zmieniać tylko cel ogrzewania (input_number), nic więcej z helperów."""
+    """Rodzina może zmieniać tylko cel ogrzewania i głośność komunikatów (input_number), nic więcej z helperów."""
     if domain != "input_number":
         return False
     eid = data.get("entity_id")
+    if eid == "input_number.glosnosc_glosnika":  # głośność komunikatów na głośniku - z każdego ekranu
+        return True
     target = (load_settings().get("map") or {}).get("heat_target")
     if target:
         return eid == target

@@ -136,6 +136,7 @@ const I = {
   shrink: '<path d="M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7"/>',
   images: '<rect x="3" y="5" width="15" height="13" rx="2"/><path d="M6 21h13a2 2 0 0 0 2-2V8"/><path d="m3.5 15 4-4 3.5 3.5 2-2L17.5 17"/>',
   play: '<path d="M7 4.5v15l12.5-7.5L7 4.5Z"/>', pause: '<path d="M8.5 5v14M15.5 5v14" stroke-width="2.6"/>', live: '<circle cx="12" cy="12" r="3.5"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4"/>',
+  speaker: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/>',
   bell: '<path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 2h-15L6 16.5Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>', alert: '<path d="M12 3.5 2.5 20h19L12 3.5Z"/><path d="M12 10v4.5"/><path d="M12 17.3v.2"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><path d="M12 7.8v.2"/>',
@@ -1423,6 +1424,10 @@ function viewSettings(wide) {
       ${D.savDark ? '' : row('Wygaszacz nocą: odwrócone kolory', '22:00-6:30 czarny ekran i białe cyfry', sw(D.savInv, 'dev:savInv', 'Odwrócone kolory nocą'))}
       <div class="set-a"><button class="btn ghost" data-act="saverNow">${ic('moon', 18)}Pokaż wygaszacz teraz</button><button class="btn ghost" data-act="gateTest">${ic('cam', 18)}Sprawdź alert z bramy</button></div>
     </section>
+    ${S.states['input_number.glosnosc_glosnika'] ? (() => { const v = num('input_number.glosnosc_glosnika'); const opts = [20, 35, 50, 65, 80, 100]; const near = Number.isFinite(v) ? opts.reduce((a, b) => Math.abs(b - v) < Math.abs(a - v) ? b : a) : 50;
+      return `<section class="card set-card"><div class="w-h">${ic('speaker', 18)}<span>Głośnik w salonie</span><span class="sub">${Number.isFinite(v) ? f1(v, 0) + '%' : ''}</span></div>
+      ${row('Głośność komunikatów', 'Nest Mini: brama otwiera się i zamyka, auto-zamknięcie garażu, brama otwarta za długo, dzwonek i opis osoby przy bramie', seg(opts.map((o) => [o, o + '%']), near, 'vol:', 'Głośność'))}
+      <div class="set-a"><button class="btn ghost" data-act="volTest">${ic('speaker', 18)}Sprawdź głośność</button></div></section>`; })() : ''}
     ${S.me.admin ? `<section class="card set-card"><div class="w-h">${ic('pulse', 18)}<span>Encje dla panelu</span><span class="sub">puste = wykrywanie automatyczne</span></div>
       <div class="roles">${ROLE_LABELS.map(([k, label, d]) => `<label class="role"><span>${esc(label)}</span><select data-role="${k}"><option value="">auto: ${esc(X.roles[k] && !map[k] ? X.roles[k] : (map[k] ? '-' : 'nie znaleziono'))}</option>${lists[d].map((e) => `<option value="${esc(e)}" ${map[k] === e ? 'selected' : ''}>${esc(fname(e))} · ${esc(e)}</option>`).join('')}</select></label>`).join('')}</div>
       <div class="set-a"><button class="btn" data-act="saveRoles">${ic('check', 18)}Zapisz dla wszystkich</button></div></section>` : ''}
@@ -1631,6 +1636,12 @@ const ACT = {
   room: (id) => { const r = index().rooms.find((x) => x.id === id); if (!r) return; const on = lightsOn(r.lights); if (on.length) turnOffList(on); else { r.lights.forEach((e) => optimistic(e, 'on')); const byDom = {}; r.lights.forEach((e) => { const d = svcDomain(e); (byDom[d] = byDom[d] || []).push(e); }); Object.entries(byDom).forEach(([d, ids]) => call(d, 'turn_on', { entity_id: ids })); schedule(); } },
   floor: (id) => openSheet('floor', id),
   gate: () => openSheet('gate'),
+  vol: (v) => {
+    const e = 'input_number.glosnosc_glosnika'; if (!S.states[e]) return;
+    S.states[e] = { ...S.states[e], state: String(+v) }; schedule();
+    call('input_number', 'set_value', { entity_id: e, value: +v });
+  },
+  volTest: () => { call('script', 'turn_on', { entity_id: 'script.glosnik_test' }); toast('Głośnik mówi komunikat testowy', { icon: 'speaker' }); },
   bellTest: () => {
     const d = doorbell(); if (!d || !d.script) return;
     if (!S.bellArm) { S.bellArm = true; clearTimeout(S.bellArmT); S.bellArmT = setTimeout(() => { S.bellArm = false; schedule(); }, 4000); schedule(); return; }

@@ -198,6 +198,12 @@ const ACT = {
   room: (id) => { const r = index().rooms.find((x) => x.id === id); if (!r) return; const on = lightsOn(r.lights); if (on.length) turnOffList(on); else { r.lights.forEach((e) => optimistic(e, 'on')); const byDom = {}; r.lights.forEach((e) => { const d = svcDomain(e); (byDom[d] = byDom[d] || []).push(e); }); Object.entries(byDom).forEach(([d, ids]) => call(d, 'turn_on', { entity_id: ids })); schedule(); } },
   floor: (id) => openSheet('floor', id),
   gate: () => openSheet('gate'),
+  vol: (v) => {
+    const e = 'input_number.glosnosc_glosnika'; if (!S.states[e]) return;
+    S.states[e] = { ...S.states[e], state: String(+v) }; schedule();
+    call('input_number', 'set_value', { entity_id: e, value: +v });
+  },
+  volTest: () => { call('script', 'turn_on', { entity_id: 'script.glosnik_test' }); toast('Głośnik mówi komunikat testowy', { icon: 'speaker' }); },
   bellTest: () => {
     const d = doorbell(); if (!d || !d.script) return;
     if (!S.bellArm) { S.bellArm = true; clearTimeout(S.bellArmT); S.bellArmT = setTimeout(() => { S.bellArm = false; schedule(); }, 4000); schedule(); return; }

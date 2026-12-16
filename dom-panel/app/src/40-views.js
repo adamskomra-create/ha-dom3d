@@ -441,6 +441,10 @@ function viewSettings(wide) {
       ${D.savDark ? '' : row('Wygaszacz nocą: odwrócone kolory', '22:00-6:30 czarny ekran i białe cyfry', sw(D.savInv, 'dev:savInv', 'Odwrócone kolory nocą'))}
       <div class="set-a"><button class="btn ghost" data-act="saverNow">${ic('moon', 18)}Pokaż wygaszacz teraz</button><button class="btn ghost" data-act="gateTest">${ic('cam', 18)}Sprawdź alert z bramy</button></div>
     </section>
+    ${S.states['input_number.glosnosc_glosnika'] ? (() => { const v = num('input_number.glosnosc_glosnika'); const opts = [20, 35, 50, 65, 80, 100]; const near = Number.isFinite(v) ? opts.reduce((a, b) => Math.abs(b - v) < Math.abs(a - v) ? b : a) : 50;
+      return `<section class="card set-card"><div class="w-h">${ic('speaker', 18)}<span>Głośnik w salonie</span><span class="sub">${Number.isFinite(v) ? f1(v, 0) + '%' : ''}</span></div>
+      ${row('Głośność komunikatów', 'Nest Mini: brama otwiera się i zamyka, auto-zamknięcie garażu, brama otwarta za długo, dzwonek i opis osoby przy bramie', seg(opts.map((o) => [o, o + '%']), near, 'vol:', 'Głośność'))}
+      <div class="set-a"><button class="btn ghost" data-act="volTest">${ic('speaker', 18)}Sprawdź głośność</button></div></section>`; })() : ''}
     ${S.me.admin ? `<section class="card set-card"><div class="w-h">${ic('pulse', 18)}<span>Encje dla panelu</span><span class="sub">puste = wykrywanie automatyczne</span></div>
       <div class="roles">${ROLE_LABELS.map(([k, label, d]) => `<label class="role"><span>${esc(label)}</span><select data-role="${k}"><option value="">auto: ${esc(X.roles[k] && !map[k] ? X.roles[k] : (map[k] ? '-' : 'nie znaleziono'))}</option>${lists[d].map((e) => `<option value="${esc(e)}" ${map[k] === e ? 'selected' : ''}>${esc(fname(e))} · ${esc(e)}</option>`).join('')}</select></label>`).join('')}</div>
       <div class="set-a"><button class="btn" data-act="saveRoles">${ic('check', 18)}Zapisz dla wszystkich</button></div></section>` : ''}

@@ -1,3 +1,8 @@
+## 0.2.29
+
+- Ustawienia → „Głośnik w salonie”: głośność komunikatów na Nest Mini (20-100%) i przycisk „Sprawdź głośność”. Działa z każdego ekranu, także z tabletu. Wymaga pomocnika `input_number.glosnosc_glosnika` i skryptu `script.glosnik_test`.
+- Listy encji w Ustawieniach nie wychodzą już poza kartę.
+
 ## 0.2.28
 
 - Dzwonek w panelu: przycisk „Dzwonek” na stronie głównej (obok Bramy) i znacznik „Dzwonek · kiedy” po ostatnim dzwonku.

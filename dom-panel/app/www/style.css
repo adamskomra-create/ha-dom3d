@@ -963,3 +963,16 @@ html.crt .saver.inv { color: rgba(124, 255, 170, .7) !important; }
 html.crt .saver.inv .sv-time { color: rgba(150, 255, 190, .92) !important; text-shadow: 0 0 14px rgba(124, 255, 170, .3); }
 html.saver-inv, html.saver-inv body { background: #000 !important; }
 html.saver-inv.crt-tv::after, html.saver-inv.crt::before { display: none; }
+/* wygaszacz: suwak garażu na dole */
+.saver.has-ctl { grid-template-rows: minmax(0, 1fr) auto; }
+.sv-ctl { width: min(420px, 82%); margin: 0 auto 58px; cursor: default; }
+.saver.has-ctl .sv-in { align-self: center; }
+.saver.has-ctl .sv-time { font-size: min(calc(20 * var(--vw)), calc(25 * var(--vh)), 200px); }
+.saver.has-ctl .sv-w, .saver.has-ctl .sv-gar { margin-top: 16px; }
+.saver.has-ctl .sv-items { margin-top: 16px; gap: 8px; }
+.saver.has-ctl .sv-it { padding: 7px 16px; }
+.saver.has-ctl .sv-it:nth-child(n+4) { display: none; }
+.sv-ctl:empty { display: none; }
+.saver.inv .sv-ctl .slide, .saver.night .sv-ctl .slide { background: rgba(255, 255, 255, .08); }
+.saver.inv .sv-ctl .slide-k, .saver.night .sv-ctl .slide-k { background: rgba(255, 255, 255, .85); color: #000; }
+.saver.inv .sv-ctl .slide.close .slide-k { background: #E5242A; color: #fff; }

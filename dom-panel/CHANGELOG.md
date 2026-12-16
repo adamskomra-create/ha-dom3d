@@ -1,3 +1,7 @@
+## 0.2.25
+
+- Wygaszacz: suwak „Przesuń, aby otworzyć garaż” / „zamknąć garaż” na dole ekranu. Przesunięcie (nie samo dotknięcie), żeby nie otworzyć przypadkiem; wygaszacz zostaje, a stan garażu od razu się zmienia. Dotknięcie gdzie indziej dalej budzi panel.
+
 ## 0.2.24
 
 - Wygaszacz nocą (22:00-6:30): odwrócone kolory - czarny ekran i jasne cyfry w każdym stylu, także przy jasnym motywie. W Kineskopie znika wtedy jasna obudowa telewizora, więc cały ekran jest czarny. Wyłącznik w Ustawieniach (Tablet na ścianie).

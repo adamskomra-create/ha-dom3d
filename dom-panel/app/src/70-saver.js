@@ -6,9 +6,10 @@ const Saver = {
     if (S.sheet) { S.sheet = null; schedule(); }
     this.on = true;
     const el = document.createElement('div'); el.className = 'saver'; el.setAttribute('aria-label', 'Wygaszacz - dotknij, żeby wrócić');
-    el.innerHTML = '<div class="sv-in"></div><span class="sv-hint">dotknij, żeby wrócić</span>';
-    document.body.appendChild(el); this.el = el;
-    const stop = (e) => { e.preventDefault(); e.stopPropagation(); this.hide(); };
+    el.innerHTML = '<div class="sv-in"></div><div class="sv-ctl"></div><span class="sv-hint">dotknij, żeby wrócić</span>';
+    document.body.appendChild(el); this.el = el; this.ctlKey = '';
+    // suwak garażu działa na wygaszaczu (przesunięcie, nie dotknięcie - żeby nie otworzyć przypadkiem); reszta ekranu budzi panel
+    const stop = (e) => { if (e.target.closest('.sv-ctl .slide')) return; e.preventDefault(); e.stopPropagation(); this.hide(); };
     el.addEventListener('pointerdown', stop); el.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
     this.render(); this.t = setInterval(() => this.render(), 10000);
     this.shift(); this.shiftT = setInterval(() => this.shift(), 60000);
@@ -47,6 +48,11 @@ const Saver = {
     // garaż zawsze na wygaszaczu: zamknięty spokojnie, otwarty miga na czerwono (razem z czerwoną poświatą przy krawędziach ekranu)
     const g = S.loaded ? garage() : null; const gOpen = !!(g && g.okk && g.s !== 'closed');
     this.el.classList.toggle('gar-open', gOpen);
+    // suwak otwierania/zamykania garażu - przebudowany tylko przy zmianie stanu i nie w trakcie przesuwania
+    const ctl = this.el.querySelector('.sv-ctl');
+    const ck = g && g.okk ? (!g.open || g.s === 'closing' ? 'open' : 'close') : '';
+    this.el.classList.toggle('has-ctl', !!ck);
+    if (ctl && ck !== this.ctlKey && !S.drag) { this.ctlKey = ck; ctl.innerHTML = ck ? slideCtl(g).replace(/Przesuń, aby (otworzyć|zamknąć)/, (m, v) => 'Przesuń, aby ' + v + ' garaż') : ''; }
     const gar = g ? `<div class="sv-gar ${gOpen ? 'open' : g.okk ? 'shut' : 'unk'}" role="status">${ic('garage', 26)}<span>${!g.okk ? 'Garaż: brak danych' : gOpen ? ({ opening: 'Garaż się otwiera', closing: 'Garaż się zamyka' }[g.s] || 'Garaż otwarty' + (g.last ? ' · ' + esc(rel(g.last)) : '')) : 'Garaż zamknięty'}</span></div>` : '';
     this.el.querySelector('.sv-in').innerHTML = `<div class="sv-time">${hhmm(d)}</div><div class="sv-date">${esc(dateLine(d))}</div>
       <div class="sv-w">${Number.isFinite(out) ? `<span>${ic(w && /sun|clear/.test(w.key || '') ? (isNight() ? 'moon' : 'sun') : 'cloud', 26)}${f1(out, 0)}°${w ? ' ' + esc(w.cond) : ''}</span>` : ''}${Number.isFinite(h.t) ? `<span>${ic('home', 24)}${f1(h.t)}° w domu</span>` : ''}</div>

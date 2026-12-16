@@ -11,7 +11,8 @@ const HAK = {
     const l = p && p.querySelector('ha-panel-lovelace'); return l && l.shadowRoot ? l.shadowRoot.querySelector('hui-root') : null;
   },
   // pełny ekran działa tylko w pulpicie HA (rodzic z <home-assistant>)
-  active() { return !API.demo && !!this.ha() && this.want(); },
+  inHA() { return !API.demo && !!this.ha(); },
+  active() { return this.inHA() && this.want(); },
   want() { const v = S.dev.haFull; return v === '1' || (v === '' && S.hello && !!S.me && !S.me.admin); },
   dock(mode) { const ha = this.ha(); if (ha) ha.dispatchEvent(new CustomEvent('hass-dock-sidebar', { detail: { dock: mode }, bubbles: true, composed: true })); },
   apply() {
@@ -34,7 +35,16 @@ const HAK = {
     clearTimeout(this.reT); this.reT = setTimeout(() => schedule(), 300); const m = this.main(); if (!m) { toast('Menu Home Assistant jest dostępne tylko w pulpicie HA'); return; } m.dispatchEvent(new CustomEvent('hass-toggle-menu', { bubbles: true, composed: true })); },
 };
 Object.assign(ACT, {
-  haFull: () => { S.dev.haFull = HAK.want() ? '0' : '1'; LS.set('hafull', S.dev.haFull); HAK.apply(); schedule(); },
+  haFull: () => {
+    const on = !HAK.want(); S.dev.haFull = on ? '1' : '0'; LS.set('hafull', S.dev.haFull); HAK.apply(); schedule();
+    // dodatkowo pełny ekran przeglądarki (chowa też paski przeglądarki), gdy przeglądarka na to pozwala
+    try {
+      const pd = window.parent.document;
+      if (on && !pd.fullscreenElement && pd.documentElement.requestFullscreen) pd.documentElement.requestFullscreen().catch(() => {});
+      if (!on && pd.fullscreenElement && pd.exitFullscreen) pd.exitFullscreen().catch(() => {});
+    } catch (e) { /* bez pełnego ekranu przeglądarki */ }
+    toast(on ? 'Pełny ekran. Menu HA: przycisk ☰ w lewym górnym rogu' : 'Menu i pasek HA wróciły');
+  },
   haMenu: () => HAK.menu(),
 });
 // przytrzymanie godziny w lewym górnym rogu otwiera menu HA

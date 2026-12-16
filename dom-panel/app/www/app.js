@@ -102,6 +102,8 @@ const buzz = (ms = 8) => { try { if (navigator.vibrate) navigator.vibrate(ms); }
 // ------------------------------------------------------------------ ikony (linie 1.7 px, styl SF Symbols)
 const I = {
   home: '<path d="M3.5 10.2 12 3.5l8.5 6.7"/><path d="M5.5 8.8V20.5h13V8.8"/><path d="M10 20.5v-5.5h4v5.5"/>',
+  expand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  shrink: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   sidebar: '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M9 4.5v15"/>',
   cam: '<rect x="2.5" y="6.5" width="14" height="11" rx="2.5"/><path d="m16.5 10.5 5-3v9l-5-3"/>',
@@ -955,7 +957,7 @@ function topBar() {
   const people = X.persons.map((p) => { const home = sv(p) === 'home'; const n = fname(p); return `<span class="av ${home ? '' : 'away'}" title="${esc(n)}: ${home ? 'w domu' : 'poza domem'}" aria-label="${esc(n)}: ${home ? 'w domu' : 'poza domem'}">${esc(n.slice(0, 1).toUpperCase())}</span>`; }).join('');
   const d = new Date();
   return `<header class="top">
-    <div class="tb-l">${HAK.active() ? `<button class="tb-side tb-ha" data-act="haMenu" aria-label="Menu Home Assistant" title="Menu Home Assistant">${ic('menu', 18)}</button>` : ''}<button class="tb-side ${S.dev.sideOff ? '' : 'on'}" data-act="sidebar" aria-pressed="${!S.dev.sideOff}" aria-label="${S.dev.sideOff ? 'Pokaż' : 'Ukryj'} lewą kolumnę" title="${S.dev.sideOff ? 'Pokaż' : 'Ukryj'} lewą kolumnę">${ic('sidebar', 18)}</button><b class="tb-time">${hhmm(d)}</b><span>${esc(dateLine(d))}</span><span class="crumb">Dom / ${esc(S.view === 'home' ? 'Przegląd' : (VIEWS.find((v) => v[0] === S.view) || VIEWS[0])[1])}</span></div>
+    <div class="tb-l">${HAK.inHA() ? `<button class="tb-side tb-full ${HAK.want() ? 'on' : ''}" data-act="haFull" aria-pressed="${HAK.want()}" aria-label="${HAK.want() ? 'Zakończ pełny ekran' : 'Pełny ekran'}" title="${HAK.want() ? 'Zakończ pełny ekran' : 'Pełny ekran'}">${ic(HAK.want() ? 'shrink' : 'expand', 18)}</button>` : ''}${HAK.active() ? `<button class="tb-side tb-ha" data-act="haMenu" aria-label="Menu Home Assistant" title="Menu Home Assistant">${ic('menu', 18)}</button>` : ''}<button class="tb-side ${S.dev.sideOff ? '' : 'on'}" data-act="sidebar" aria-pressed="${!S.dev.sideOff}" aria-label="${S.dev.sideOff ? 'Pokaż' : 'Ukryj'} lewą kolumnę" title="${S.dev.sideOff ? 'Pokaż' : 'Ukryj'} lewą kolumnę">${ic('sidebar', 18)}</button><b class="tb-time">${hhmm(d)}</b><span>${esc(dateLine(d))}</span><span class="crumb">Dom / ${esc(S.view === 'home' ? 'Przegląd' : (VIEWS.find((v) => v[0] === S.view) || VIEWS[0])[1])}</span></div>
     <div class="tb-c">${iss.slice(0, 2).map((x) => `<button class="pill ${x.lv}" ${x.act ? `data-act="${esc(x.act)}"` : ''}>${ic(x.icon, 16)}<span>${esc(x.t)}</span></button>`).join('')}</div>
     <div class="tb-r">${Number.isFinite(out) ? `<span class="tb-w">${ic(w && /sun|clear/.test(w.key || '') ? (isNight() ? 'moon' : 'sun') : 'cloud', 18)}${f1(out, 0)}°${w ? ' · ' + esc(w.cond) : ''}</span>` : ''}<span class="avs">${people}</span>
       <button class="tb-btn" data-act="go:settings" aria-label="Ustawienia">${ic('gear', 20)}</button></div>
@@ -1371,7 +1373,7 @@ function viewSettings(wide) {
       ${row('Kolory', 'Auto: jasny w dzień, ciemny 22:00-6:30', seg([['auto', 'Auto'], ['light', 'Jasny'], ['dark', 'Ciemny']], D.theme, 'theme:', 'Kolory'))}
     </section>
     <section class="card set-card"><div class="w-h">${ic('grid', 18)}<span>Tablet na ścianie</span></div>
-      ${row('Pełny ekran w Home Assistant', 'Bez menu HA po lewej i górnego paska. Menu otworzysz, przytrzymując godzinę w lewym górnym rogu, albo przyciskiem niżej. Domyślnie włączony na kontach bez uprawnień administratora, np. na tablecie.', sw(HAK.want(), 'haFull', 'Pełny ekran'))}
+      ${row('Pełny ekran w Home Assistant', 'Bez menu HA po lewej i górnego paska. Ten sam przełącznik jest w lewym górnym rogu panelu, a ☰ obok niego otwiera menu HA. Domyślnie włączony na kontach bez uprawnień administratora, np. na tablecie.', sw(HAK.want(), 'haFull', 'Pełny ekran'))}
       ${row('Menu Home Assistant', 'Wysuwa menu HA: inne pulpity, ustawienia, profil', '<button class="btn ghost" data-act="haMenu">Otwórz menu</button>')}
       ${row('To jest tablet na ścianie', 'Włącza wygaszacz, alert z bramy i nocne przyciemnianie', sw(D.kiosk, 'dev:kiosk', 'Tablet na ścianie'))}
       ${row('Wygaszacz', 'Zegar, pogoda i plan dnia po chwili bez dotyku', sw(D.saver, 'dev:saver', 'Wygaszacz'))}
@@ -2381,7 +2383,8 @@ const HAK = {
     const l = p && p.querySelector('ha-panel-lovelace'); return l && l.shadowRoot ? l.shadowRoot.querySelector('hui-root') : null;
   },
   // pełny ekran działa tylko w pulpicie HA (rodzic z <home-assistant>)
-  active() { return !API.demo && !!this.ha() && this.want(); },
+  inHA() { return !API.demo && !!this.ha(); },
+  active() { return this.inHA() && this.want(); },
   want() { const v = S.dev.haFull; return v === '1' || (v === '' && S.hello && !!S.me && !S.me.admin); },
   dock(mode) { const ha = this.ha(); if (ha) ha.dispatchEvent(new CustomEvent('hass-dock-sidebar', { detail: { dock: mode }, bubbles: true, composed: true })); },
   apply() {
@@ -2404,7 +2407,16 @@ const HAK = {
     clearTimeout(this.reT); this.reT = setTimeout(() => schedule(), 300); const m = this.main(); if (!m) { toast('Menu Home Assistant jest dostępne tylko w pulpicie HA'); return; } m.dispatchEvent(new CustomEvent('hass-toggle-menu', { bubbles: true, composed: true })); },
 };
 Object.assign(ACT, {
-  haFull: () => { S.dev.haFull = HAK.want() ? '0' : '1'; LS.set('hafull', S.dev.haFull); HAK.apply(); schedule(); },
+  haFull: () => {
+    const on = !HAK.want(); S.dev.haFull = on ? '1' : '0'; LS.set('hafull', S.dev.haFull); HAK.apply(); schedule();
+    // dodatkowo pełny ekran przeglądarki (chowa też paski przeglądarki), gdy przeglądarka na to pozwala
+    try {
+      const pd = window.parent.document;
+      if (on && !pd.fullscreenElement && pd.documentElement.requestFullscreen) pd.documentElement.requestFullscreen().catch(() => {});
+      if (!on && pd.fullscreenElement && pd.exitFullscreen) pd.exitFullscreen().catch(() => {});
+    } catch (e) { /* bez pełnego ekranu przeglądarki */ }
+    toast(on ? 'Pełny ekran. Menu HA: przycisk ☰ w lewym górnym rogu' : 'Menu i pasek HA wróciły');
+  },
   haMenu: () => HAK.menu(),
 });
 // przytrzymanie godziny w lewym górnym rogu otwiera menu HA

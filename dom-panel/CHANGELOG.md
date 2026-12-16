@@ -1,3 +1,7 @@
+## 0.2.19
+
+- Przycisk pełnego ekranu w lewym górnym rogu panelu (we wszystkich pulpitach: Dom, Dom Studio, Dom Esper). Włącza i wyłącza pełny ekran HA, a gdy przeglądarka pozwala, także jej pełny ekran.
+
 ## 0.2.18
 
 - Pełny ekran: widoczny przycisk menu HA (☰) w lewym górnym rogu panelu - jedno dotknięcie wysuwa menu HA.

@@ -1,3 +1,7 @@
+## 0.2.20
+
+- Pełny ekran we wszystkich pulpitach HA (Domek, Szkoła, Tablet, Mapa...): dodatek sam dodaje zasób Lovelace `/local/dom-panel/dom-fullscreen.js`. W górnym pasku każdego pulpitu jest przycisk pełnego ekranu, a w pełnym ekranie w lewym górnym rogu zostają dwa małe przyciski: menu HA i wyjście. Ustawienie wspólne z panelem Dom.
+
 ## 0.2.19
 
 - Przycisk pełnego ekranu w lewym górnym rogu panelu (we wszystkich pulpitach: Dom, Dom Studio, Dom Esper). Włącza i wyłącza pełny ekran HA, a gdy przeglądarka pozwala, także jej pełny ekran.

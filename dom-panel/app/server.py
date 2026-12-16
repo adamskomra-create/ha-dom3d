@@ -35,7 +35,7 @@ except Exception:  # noqa
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.2.19"
+VERSION = "0.2.20"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -696,7 +696,7 @@ def publish_card(slug):
         return None
     dst = os.path.join(root, "dom-panel")
     os.makedirs(dst, exist_ok=True)
-    for name in ("dom-panel-card.js", "start.html"):
+    for name in ("dom-panel-card.js", "start.html", "dom-fullscreen.js"):
         with open(os.path.join(HERE, "card", name), encoding="utf-8") as fh:
             txt = fh.read().replace("__DOM_SLUG__", slug).replace("__DOM_VERSION__", VERSION)
         with open(os.path.join(dst, name), "w", encoding="utf-8") as fh:
@@ -725,6 +725,23 @@ def _bump_iframes(node):
     return changed
 
 
+async def ensure_fullscreen_resource():
+    """Zasób Lovelace z przyciskiem pełnego ekranu dla wszystkich pulpitów (z numerem wersji w adresie)."""
+    url = "/local/dom-panel/dom-fullscreen.js?v=" + VERSION
+    res = await BRIDGE.call({"type": "lovelace/resources"})
+    if not res.get("success"):
+        LOG.warning("Zasoby Lovelace: %s", (res.get("error") or {}).get("message"))
+        return
+    mine = [r for r in res.get("result") or [] if str(r.get("url", "")).split("?")[0] == "/local/dom-panel/dom-fullscreen.js"]
+    if not mine:
+        out = await BRIDGE.call({"type": "lovelace/resources/create", "res_type": "module", "url": url})
+    elif mine[0].get("url") != url:
+        out = await BRIDGE.call({"type": "lovelace/resources/update", "resource_id": mine[0]["id"], "res_type": "module", "url": url})
+    else:
+        return
+    LOG.info("Pełny ekran we wszystkich pulpitach: %s (%s)", url, "ok" if out.get("success") else (out.get("error") or {}).get("message"))
+
+
 async def bump_dashboards():
     """Po aktualizacji dodatku: nowy adres strony startowej w pulpitach, żeby tablety nie brały starej z pamięci."""
     for _ in range(90):
@@ -732,6 +749,10 @@ async def bump_dashboards():
             break
         await asyncio.sleep(2)
     await asyncio.sleep(3)
+    try:
+        await ensure_fullscreen_resource()
+    except Exception as err:  # noqa
+        LOG.warning("Zasób pełnego ekranu: %s", err)
     res = await BRIDGE.call({"type": "lovelace/dashboards/list"})
     if not res.get("success"):
         LOG.warning("Pulpity: %s", (res.get("error") or {}).get("message"))

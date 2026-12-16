@@ -496,7 +496,11 @@ function index() {
   const media = ids.filter((e) => e.startsWith('media_player.') && !skip(e) && sv(e) !== 'unavailable').slice(0, 3);
   const cwu = ids.find((e) => e.startsWith('script.') && /cwu|c_w_u|ciepla_woda|dhw/.test(e) && /wymus|boost|podgrz|grzej/.test(e)) || null;
   const pumpFlags = ids.filter((e) => e.startsWith('input_boolean.') && /^input_boolean\.(pompa|cwu|co)_/.test(e));
-  IDX = { er, areaOf, skip, plat, areas, floors, floorOf, roles, lights, kids, schoolMsg, persons, cameras, camObj, frigCam, rooms, media, cwu, pumpFlags };
+  // przycisk dzwonka (np. IKEA na Zigbee): encja zdarzenia + bateria tego samego urządzenia
+  const bellEv = ids.find((e) => e.startsWith('event.') && has(e, /dzwon|doorbell/)) || null;
+  let bell = null;
+  if (bellEv) { const di = er[bellEv] && er[bellEv].di; bell = { ev: bellEv, batt: (di && ids.find((e) => e.startsWith('sensor.') && dc(e) === 'battery' && er[e] && er[e].di === di)) || null }; }
+  IDX = { er, areaOf, skip, plat, areas, floors, floorOf, roles, lights, kids, schoolMsg, persons, cameras, camObj, frigCam, rooms, media, cwu, pumpFlags, bell };
   return IDX;
 }
 
@@ -667,6 +671,9 @@ function issues() {
   if (!S.connected) out.push({ lv: 'bad', icon: 'wifi', t: 'Brak połączenia z domem' });
   if (g && g.open) out.push({ lv: 'warn', icon: 'garage', t: 'Brama otwarta' + (g.last ? ' · ' + rel(g.last) : ''), act: 'gate' });
   const p = num(X.roles.hp_pressure); if (Number.isFinite(p) && p > 0 && p < 1) out.push({ lv: 'bad', icon: 'alert', t: 'Niskie ciśnienie: ' + f1(p) + ' bar', act: 'go:climate' });
+  const bell = X.bell;
+  if (bell && sv(bell.ev) === 'unavailable') out.push({ lv: 'bad', icon: 'bell', t: 'Dzwonek przy bramie nie działa' + (bell.batt ? ' - wymień baterię' : ''), act: S.me.admin ? 'go:system' : '' });
+  else if (bell && bell.batt && num(bell.batt) < 25) out.push({ lv: 'warn', icon: 'bell', t: 'Dzwonek: bateria ' + f1(num(bell.batt), 0) + '%', act: S.me.admin ? 'go:system' : '' });
   if (h.dead && S.me.admin) out.push({ lv: 'info', icon: 'therm', t: h.dead + ' ' + plural(h.dead, 'czujnik temperatury nie odpowiada', 'czujniki temperatury nie odpowiadają', 'czujników temperatury nie odpowiada'), act: 'go:system' });
   return out;
 }
@@ -1313,16 +1320,19 @@ function viewSchool(wide) {
 function viewSystem(wide) {
   const X = index(); const ids = Object.keys(S.states);
   const unav = ids.filter((e) => sv(e) === 'unavailable' && !X.skip(e) && !/^(update|button|scene|event|image|notify|tts|stt|conversation|ai_task)\./.test(e));
-  const lowBat = ids.filter((e) => !X.skip(e) && ((e.startsWith('sensor.') && dc(e) === 'battery' && num(e) < 25) || (e.startsWith('binary_sensor.') && dc(e) === 'battery' && sv(e) === 'on')));
+  // baterie: słabe (<25%) i takie, które niedawno przestały odpowiadać (najczęściej rozładowane); bez telefonów i starych, dawno martwych parowań
+  const phone = (e) => /_battery_level$/.test(e);
+  const lowBat = ids.filter((e) => !X.skip(e) && !phone(e) && ((e.startsWith('sensor.') && dc(e) === 'battery' && num(e) < 25) || (e.startsWith('binary_sensor.') && dc(e) === 'battery' && sv(e) === 'on')));
+  const deadBat = ids.filter((e) => !X.skip(e) && !phone(e) && e.startsWith('sensor.') && dc(e) === 'battery' && sv(e) === 'unavailable' && S.states[e].last_changed && Date.now() - new Date(S.states[e].last_changed) < 14 * 864e5);
   const upd = ids.filter((e) => e.startsWith('update.') && sv(e) === 'on');
   const autos = ids.filter((e) => e.startsWith('automation.')).sort((a, b) => String(attr(b, 'last_triggered') || '').localeCompare(String(attr(a, 'last_triggered') || '')));
   const deadTemps = X.rooms.flatMap((r) => r.temps.filter((e) => !ok(e)).map((e) => [e, r.name]));
   const stat = (n, label, tone, icon) => `<div class="stat ${n && tone ? tone : ''}">${ic(icon, 20)}<b>${n}</b><span>${label}</span></div>`;
   return `<div class="view system">${viewHead('System|domu', `Home Assistant · ${ids.length} encji · Dom ${esc(S.version || '')}`)}
-    <div class="stats">${stat(unav.length, 'niedostępnych', 'warn', 'wifi')}${stat(lowBat.length, 'słabych baterii', 'warn', 'battery')}${stat(upd.length, plural(upd.length, 'aktualizacja', 'aktualizacje', 'aktualizacji'), 'info', 'update')}${stat(autos.filter((e) => sv(e) === 'on').length, 'automatyzacji wł.', '', 'robot')}</div>
+    <div class="stats">${stat(unav.length, 'niedostępnych', 'warn', 'wifi')}${stat(lowBat.length + deadBat.length, 'baterii do sprawdzenia', 'warn', 'battery')}${stat(upd.length, plural(upd.length, 'aktualizacja', 'aktualizacje', 'aktualizacji'), 'info', 'update')}${stat(autos.filter((e) => sv(e) === 'on').length, 'automatyzacji wł.', '', 'robot')}</div>
     <div class="sys-grid">
       <section class="card"><div class="w-h">${ic('battery', 18)}<span>Baterie do wymiany</span></div>
-        <div class="list">${lowBat.slice(0, 10).map((e) => `<div class="li"><span>${esc(fname(e))}</span><b class="warnc">${e.startsWith('sensor.') ? f1(num(e), 0) + '%' : 'słaba'}</b></div>`).join('') || '<p class="muted">Wszystkie baterie w porządku.</p>'}</div></section>
+        <div class="list">${deadBat.slice(0, 8).map((e) => `<div class="li"><span>${esc(fname(e).replace(/ (bateria|battery)$/i, ''))} <small class="muted">od ${esc(rel(S.states[e].last_changed))}</small></span><b class="badc">nie odpowiada</b></div>`).join('')}${lowBat.slice(0, 10).map((e) => `<div class="li"><span>${esc(fname(e))}</span><b class="warnc">${e.startsWith('sensor.') ? f1(num(e), 0) + '%' : 'słaba'}</b></div>`).join('') || (deadBat.length ? '' : '<p class="muted">Wszystkie baterie w porządku.</p>')}</div></section>
       <section class="card"><div class="w-h">${ic('therm', 18)}<span>Czujniki temperatury</span></div>
         <div class="list">${deadTemps.slice(0, 10).map(([e, r]) => `<div class="li"><span>${esc(r)} <small class="muted">${esc(e)}</small></span><b class="warnc">nie odpowiada</b></div>`).join('') || '<p class="muted">Wszystkie odpowiadają.</p>'}</div></section>
       <section class="card"><div class="w-h">${ic('update', 18)}<span>Aktualizacje</span></div>

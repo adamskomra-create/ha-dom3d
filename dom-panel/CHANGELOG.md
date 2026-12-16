@@ -1,3 +1,8 @@
+## 0.2.21
+
+- Dzwonek: gdy przycisk dzwonka przestanie odpowiadać, status domu pokazuje „Dzwonek przy bramie nie działa - wymień baterię” (na wszystkich ekranach, także na tablecie). Przy baterii poniżej 25% ostrzeżenie z procentem.
+- System: „Baterie do wymiany” pokazuje też urządzenia na baterie, które w ostatnich 14 dniach przestały odpowiadać (najczęściej rozładowane). Telefony pominięte.
+
 ## 0.2.20
 
 - Pełny ekran we wszystkich pulpitach HA (Domek, Szkoła, Tablet, Mapa...): dodatek sam dodaje zasób Lovelace `/local/dom-panel/dom-fullscreen.js`. W górnym pasku każdego pulpitu jest przycisk pełnego ekranu, a w pełnym ekranie w lewym górnym rogu zostają dwa małe przyciski: menu HA i wyjście. Ustawienie wspólne z panelem Dom.

@@ -88,7 +88,11 @@ function index() {
   const media = ids.filter((e) => e.startsWith('media_player.') && !skip(e) && sv(e) !== 'unavailable').slice(0, 3);
   const cwu = ids.find((e) => e.startsWith('script.') && /cwu|c_w_u|ciepla_woda|dhw/.test(e) && /wymus|boost|podgrz|grzej/.test(e)) || null;
   const pumpFlags = ids.filter((e) => e.startsWith('input_boolean.') && /^input_boolean\.(pompa|cwu|co)_/.test(e));
-  IDX = { er, areaOf, skip, plat, areas, floors, floorOf, roles, lights, kids, schoolMsg, persons, cameras, camObj, frigCam, rooms, media, cwu, pumpFlags };
+  // przycisk dzwonka (np. IKEA na Zigbee): encja zdarzenia + bateria tego samego urządzenia
+  const bellEv = ids.find((e) => e.startsWith('event.') && has(e, /dzwon|doorbell/)) || null;
+  let bell = null;
+  if (bellEv) { const di = er[bellEv] && er[bellEv].di; bell = { ev: bellEv, batt: (di && ids.find((e) => e.startsWith('sensor.') && dc(e) === 'battery' && er[e] && er[e].di === di)) || null }; }
+  IDX = { er, areaOf, skip, plat, areas, floors, floorOf, roles, lights, kids, schoolMsg, persons, cameras, camObj, frigCam, rooms, media, cwu, pumpFlags, bell };
   return IDX;
 }
 
@@ -259,6 +263,9 @@ function issues() {
   if (!S.connected) out.push({ lv: 'bad', icon: 'wifi', t: 'Brak połączenia z domem' });
   if (g && g.open) out.push({ lv: 'warn', icon: 'garage', t: 'Brama otwarta' + (g.last ? ' · ' + rel(g.last) : ''), act: 'gate' });
   const p = num(X.roles.hp_pressure); if (Number.isFinite(p) && p > 0 && p < 1) out.push({ lv: 'bad', icon: 'alert', t: 'Niskie ciśnienie: ' + f1(p) + ' bar', act: 'go:climate' });
+  const bell = X.bell;
+  if (bell && sv(bell.ev) === 'unavailable') out.push({ lv: 'bad', icon: 'bell', t: 'Dzwonek przy bramie nie działa' + (bell.batt ? ' - wymień baterię' : ''), act: S.me.admin ? 'go:system' : '' });
+  else if (bell && bell.batt && num(bell.batt) < 25) out.push({ lv: 'warn', icon: 'bell', t: 'Dzwonek: bateria ' + f1(num(bell.batt), 0) + '%', act: S.me.admin ? 'go:system' : '' });
   if (h.dead && S.me.admin) out.push({ lv: 'info', icon: 'therm', t: h.dead + ' ' + plural(h.dead, 'czujnik temperatury nie odpowiada', 'czujniki temperatury nie odpowiadają', 'czujników temperatury nie odpowiada'), act: 'go:system' });
   return out;
 }

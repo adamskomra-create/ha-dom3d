@@ -18,6 +18,7 @@ const Saver = {
     if (!this.on) return;
     this.on = false; clearInterval(this.t); clearInterval(this.shiftT);
     const el = this.el; this.el = null; S.lastInput = Date.now();
+    document.documentElement.classList.remove('saver-inv');
     S.held = Date.now() - 300;
     if (instant) el.remove(); else { el.classList.remove('show'); setTimeout(() => el.remove(), 400); SFX.play('power'); }
     schedule();
@@ -40,6 +41,9 @@ const Saver = {
     if (!this.el) return;
     const d = new Date(); const w = S.loaded ? weather() : null; const out = S.loaded ? outside() : NaN; const h = S.loaded ? houseTemp() : { t: NaN };
     this.el.classList.toggle('night', S.dev.dim && isNight());
+    // nocą odwrócone kolory: czarny ekran (także bez jasnej obudowy telewizora w Kineskopie) i jasne cyfry
+    const inv = S.dev.savInv && isNight();
+    this.el.classList.toggle('inv', inv); document.documentElement.classList.toggle('saver-inv', inv);
     // garaż zawsze na wygaszaczu: zamknięty spokojnie, otwarty miga na czerwono (razem z czerwoną poświatą przy krawędziach ekranu)
     const g = S.loaded ? garage() : null; const gOpen = !!(g && g.okk && g.s !== 'closed');
     this.el.classList.toggle('gar-open', gOpen);

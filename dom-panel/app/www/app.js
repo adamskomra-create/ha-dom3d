@@ -39,6 +39,7 @@ const S = {
     saverMin: +LS.get('saverMin', '2'),
     gate: LS.get('gate', KIOSK_DEFAULT ? '1' : '0') === '1',
     dim: LS.get('dim', KIOSK_DEFAULT ? '1' : '0') === '1',
+    savInv: LS.get('savInv', '1') === '1',
   },
   cal: [], calAt: 0, hist: {}, histAt: {}, events: [], eventsAt: 0, shots: [], shotsAt: 0,
   drag: null, held: 0, pending: {}, msgId: 1, saver: false, lastInput: Date.now(), opt: {}, det: {},
@@ -1392,6 +1393,7 @@ function viewSettings(wide) {
       ${D.saver ? row('Po jakim czasie', '', seg([[1, '1 min'], [2, '2 min'], [5, '5 min'], [10, '10 min']], D.saverMin, 'saverMin:', 'Czas')) : ''}
       ${row('Ktoś przy bramie', 'Kamera na pełny ekran, gdy Frigate wykryje osobę lub auto', sw(D.gate, 'dev:gate', 'Alert z bramy'))}
       ${row('Nocą przyciemniony ekran', '22:00-6:30', sw(D.dim, 'dev:dim', 'Nocne przyciemnianie'))}
+      ${row('Wygaszacz nocą: odwrócone kolory', '22:00-6:30 czarny ekran i jasne cyfry, w Kineskopie bez jasnej obudowy telewizora', sw(D.savInv, 'dev:savInv', 'Odwrócone kolory nocą'))}
       <div class="set-a"><button class="btn ghost" data-act="saverNow">${ic('moon', 18)}Pokaż wygaszacz teraz</button><button class="btn ghost" data-act="gateTest">${ic('cam', 18)}Sprawdź alert z bramy</button></div>
     </section>
     ${S.me.admin ? `<section class="card set-card"><div class="w-h">${ic('pulse', 18)}<span>Encje dla panelu</span><span class="sub">puste = wykrywanie automatyczne</span></div>
@@ -2047,6 +2049,7 @@ const Saver = {
     if (!this.on) return;
     this.on = false; clearInterval(this.t); clearInterval(this.shiftT);
     const el = this.el; this.el = null; S.lastInput = Date.now();
+    document.documentElement.classList.remove('saver-inv');
     S.held = Date.now() - 300;
     if (instant) el.remove(); else { el.classList.remove('show'); setTimeout(() => el.remove(), 400); SFX.play('power'); }
     schedule();
@@ -2069,6 +2072,9 @@ const Saver = {
     if (!this.el) return;
     const d = new Date(); const w = S.loaded ? weather() : null; const out = S.loaded ? outside() : NaN; const h = S.loaded ? houseTemp() : { t: NaN };
     this.el.classList.toggle('night', S.dev.dim && isNight());
+    // nocą odwrócone kolory: czarny ekran (także bez jasnej obudowy telewizora w Kineskopie) i jasne cyfry
+    const inv = S.dev.savInv && isNight();
+    this.el.classList.toggle('inv', inv); document.documentElement.classList.toggle('saver-inv', inv);
     // garaż zawsze na wygaszaczu: zamknięty spokojnie, otwarty miga na czerwono (razem z czerwoną poświatą przy krawędziach ekranu)
     const g = S.loaded ? garage() : null; const gOpen = !!(g && g.okk && g.s !== 'closed');
     this.el.classList.toggle('gar-open', gOpen);

@@ -954,3 +954,12 @@ html.crt .sv-gar.open { background: #E5242A; color: #fff; text-shadow: none; }
 .tb-time { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: default; }
 .tb-ha { color: var(--ink); }
 .badc { color: var(--bad, #E5484D); }
+/* wygaszacz nocą: odwrócone kolory - czarny ekran, jasne cyfry (w każdym stylu) */
+.saver.inv, html.crt .saver.inv { background: #000 !important; color: rgba(236, 236, 240, .78) !important; }
+.saver.inv .sv-time { color: #F2F2F4 !important; text-shadow: none; }
+.saver.inv .sv-it { background: rgba(255, 255, 255, .06); color: rgba(236, 236, 240, .78); }
+.saver.inv.night .sv-time { color: #B4B4B9 !important; }
+html.crt .saver.inv { color: rgba(124, 255, 170, .7) !important; }
+html.crt .saver.inv .sv-time { color: rgba(150, 255, 190, .92) !important; text-shadow: 0 0 14px rgba(124, 255, 170, .3); }
+html.saver-inv, html.saver-inv body { background: #000 !important; }
+html.saver-inv.crt-tv::after, html.saver-inv.crt::before { display: none; }

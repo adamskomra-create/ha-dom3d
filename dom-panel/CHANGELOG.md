@@ -1,3 +1,7 @@
+## 0.2.24
+
+- Wygaszacz nocą (22:00-6:30): odwrócone kolory - czarny ekran i jasne cyfry w każdym stylu, także przy jasnym motywie. W Kineskopie znika wtedy jasna obudowa telewizora, więc cały ekran jest czarny. Wyłącznik w Ustawieniach (Tablet na ścianie).
+
 ## 0.2.23
 
 - Baterie do wymiany: bez mylącej godziny (HA zeruje ją przy restarcie), powtórzone nazwy raz, przycisk dzwonka na górze listy.

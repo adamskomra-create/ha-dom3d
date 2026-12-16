@@ -22,6 +22,7 @@ import io
 import json
 import logging
 import os
+import re
 import shutil
 import time
 from urllib.parse import quote
@@ -36,7 +37,7 @@ except Exception:  # noqa
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.2.30"
+VERSION = "0.2.31"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -612,7 +613,11 @@ async def history(request):
 
 
 def family_target(domain, data):
-    """Rodzina może zmieniać tylko cel ogrzewania i głośność komunikatów (input_number), nic więcej z helperów."""
+    """Rodzina może zmieniać cel ogrzewania i głośność komunikatów (input_number) oraz program pralki
+    i tryby odkurzacza (select). Nic więcej z helperów."""
+    eid = data.get("entity_id")
+    if domain == "select":
+        return isinstance(eid, str) and bool(re.match(r"^select\.(pralka_|.*pralka.*program|saros_|.*odkurzacz)", eid))
     if domain != "input_number":
         return False
     eid = data.get("entity_id")

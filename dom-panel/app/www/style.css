@@ -1025,3 +1025,22 @@ html.crt .v-bell-in img, html.crt .bell-h img, html.crt .bell-hero img { filter:
 .sv-open { display: inline-flex; align-items: center; gap: 10px; padding: 9px 20px; border-radius: 999px; font-size: clamp(16px, calc(2 * var(--vw)), 22px); font-weight: 600; background: #F59E0B; color: #111; }
 .saver.has-ctl .sv-opens { margin-top: 10px; } .saver.has-ctl .sv-open { padding: 6px 16px; }
 html.crt .sv-open { border-radius: 4px; background: #FFB347; color: #03110A; }
+/* 0.2.31: zakładka Ogrzewanie, karta odkurzacza, przyciski pralki */
+.widgets { grid-auto-flow: row dense; }
+.he-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.he-grid .set-card { margin: 0; }
+@media (max-width: 900px) { .he-grid { grid-template-columns: minmax(0, 1fr); } }
+.he-kv { margin: 4px 0 10px; }
+.stepper.sm button { width: 38px; height: 38px; }
+.stepper.sm > div { min-width: 64px; }
+.stepper.sm > div b { font-size: 18px; }
+.btn.sm { height: 36px; padding: 0 12px; font-size: 14px; border-radius: 10px; }
+.btn.acc { background: var(--acc); color: var(--acc-fg, #fff); }
+.w-vac .row-btns, .w-wash .row-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.sh-vac .row-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 6px; }
+.vac-map { display: block; width: 100%; max-height: 360px; object-fit: contain; margin: 12px 0; border-radius: 12px; background: var(--fill); }
+.chips.wrap { flex-wrap: wrap; }
+.chip.on { background: var(--acc); color: var(--acc-fg, #fff); }
+.w-wash-b > div .sub + .sub { margin-top: 1px; }
+.he-grid .set .seg { flex: 1 1 100%; max-width: 100%; }
+.he-grid .seg button { flex: 1 1 0; min-width: 0; white-space: normal; line-height: 1.15; padding-top: 6px; padding-bottom: 6px; }

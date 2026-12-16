@@ -42,7 +42,7 @@ const S = {
   drag: null, held: 0, pending: {}, msgId: 1, saver: false, lastInput: Date.now(), opt: {}, det: {},
 };
 const VIEWS = [
-  ['home', 'Dom', 'home'], ['cams', 'Kamery', 'cam'], ['lights', 'Światła', 'bulb'], ['climate', 'Klimat', 'therm'],
+  ['home', 'Dom', 'home'], ['cams', 'Kamery', 'cam'], ['lights', 'Światła', 'bulb'], ['climate', 'Klimat', 'therm'], ['heat', 'Ogrzewanie', 'flame', true],
   ['energy', 'Energia', 'bolt'], ['school', 'Szkoła', 'school'], ['system', 'System', 'pulse', true], ['settings', 'Ustawienia', 'gear'],
 ];
 const DAYS = ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota'];

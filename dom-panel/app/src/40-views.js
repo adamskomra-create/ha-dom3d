@@ -85,6 +85,7 @@ function viewHtml(wide) {
     case 'cams': return viewCams(wide);
     case 'lights': return viewLights(wide);
     case 'climate': return viewClimate(wide);
+    case 'heat': return viewHeat(wide);
     case 'energy': return viewEnergy(wide);
     case 'school': return viewSchool(wide);
     case 'system': return S.me.admin ? viewSystem(wide) : viewHome(wide);
@@ -107,7 +108,7 @@ function viewHome(wide) {
   return `<div class="view home">${head}
     ${camsHtml}
     <div class="widgets">
-      ${wClimate()}${wWasher()}
+      ${wClimate()}${wWasher()}${wVacuum()}
       ${wLightsOn()}
       ${wMedia()}
       ${wSchool()}
@@ -133,12 +134,14 @@ function wClimate() {
   </section>`;
 }
 function wWasher() {
-  const w = washer(); if (!w) return '';
+  const w = washer(); if (!w) return ''; const hc = washerHC();
   const p = w.running ? (Number.isFinite(w.prog) ? w.prog : 50) : (w.done ? 100 : 0);
   return `<section class="card w-wash ${w.running ? 'run' : ''} ${w.done ? 'done' : ''}" data-act="washer">
     <div class="w-h">${ic('wash', 18)}<span>Pralka</span></div>
     <div class="w-wash-b">${ring(p, 58, 6)}<div><b>${w.running ? (w.left !== null ? dur(w.left) : 'pierze') : esc(w.label.charAt(0).toUpperCase() + w.label.slice(1))}</b>
-      <span class="sub">${w.running ? (w.fin ? 'koniec o ' + hhmm(w.fin) : esc(w.label)) : w.done ? 'skończyła ' + esc(rel(w.since)) : 'nic się nie pierze'}</span></div></div>
+      <span class="sub">${w.running ? (w.fin ? 'koniec o ' + hhmm(w.fin) : esc(w.label)) : w.done ? 'skończyła ' + esc(rel(w.since)) : 'nic się nie pierze'}</span>
+      ${hc.prog && ok(hc.prog) ? `<span class="sub">${esc(sv(hc.prog))}${hc.door && ok(hc.door) ? ' · drzwi ' + esc(DOOR_PL[sv(hc.door)] || sv(hc.door)) : ''}</span>` : ''}</div></div>
+    ${washBtns(w, hc, false)}
   </section>`;
 }
 function wLightsOn() {
@@ -289,7 +292,7 @@ function viewClimate(wide) {
         ${t ? '<span class="sub legend-i"><b class="lg-mark"></b>pionowa kreska = cel</span>' : ''}</section>
       <section class="card cl-hp"><div class="w-h">${ic('fan', 18, comp ? 'spin' : '')}<span>Pompa ciepła</span>${comp !== null ? `<span class="tag ${comp ? 'heat' : ''}">${comp ? 'sprężarka pracuje' : 'sprężarka stoi'}</span>` : ''}</div>
         <div class="kv">${kv.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
-        ${X.cwu || (S.me.admin && X.pumpFlags.length) ? `<div class="hp-a">${X.cwu ? `<button class="btn ghost" data-act="cwu:${esc(X.cwu)}">${ic('drop', 18)}Podgrzej wodę</button>` : ''}</div>` : ''}
+        ${X.cwu || S.me.admin ? `<div class="hp-a">${X.cwu ? `<button class="btn ghost" data-act="cwu:${esc(X.cwu)}">${ic('drop', 18)}Podgrzej wodę</button>` : ''}${S.me.admin ? `<button class="btn ghost" data-act="go:heat">${ic('flame', 18)}Sterowanie ogrzewaniem</button>` : ''}</div>` : ''}
         ${S.me.admin && X.pumpFlags.length ? `<div class="list flags">${X.pumpFlags.map((e) => `<div class="li"><span>${esc(fname(e))}</span>${sw(sv(e) === 'on', 'flag:' + e, fname(e))}</div>`).join('')}</div>` : ''}
         ${showErr ? `<div class="banner warn">${ic('alert', 16)}<span>Kod błędu pompy: ${esc(err)} · ${esc(rel(st(R.hp_error).last_changed))}</span></div>` : ''}</section>
       <section class="card cl-chart span2"><div class="w-h">${ic('clock', 18)}<span>Ostatnie 24 godziny</span><span class="legend"><span><i style="background:var(--heat)"></i>w domu</span>${t ? '<span><i class="dash"></i>cel</span>' : ''}<span><i class="bandk"></i>tania strefa</span></span></div>

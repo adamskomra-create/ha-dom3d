@@ -1,3 +1,10 @@
+## 0.2.31
+
+- Nowa zakładka „Ogrzewanie” (tylko administrator): tryb ogrzewania domu (bez HA / do temperatury / w taniej strefie), cel, obniżenie w przerwie, termostat w przerwie, histereza; ciepła woda (tryb dogrzewania, tylko w taniej strefie, minimum awaryjne, „Podgrzej wodę”); taryfa G12w (strefy, weekend, ceny kWh); praca pompy (sprężarka, starty, grzanie wody, grzałka). Przejście także z karty pompy w „Klimacie”.
+- Karta odkurzacza na stronie głównej (stan, bateria, ostatnie sprzątanie, Sprzątaj / Pauza / Do bazy) i arkusz z trybem, siłą ssania, mopem, mapą i konserwacją (szczotki, filtr, czujniki, sitko). Problemy stacji i błędy trafiają do paska stanu.
+- Pralka: program i drzwi na karcie, przyciski Start / Pauza / Wznów / Stop (także „Anuluj start” przy opóźnionym starcie), w arkuszu wybór programu i blokada przed dziećmi.
+- Rodzina (np. tablet) może wybrać program pralki i tryb odkurzacza.
+
 ## 0.2.30
 
 - Otwarte drzwi i okna na każdym ekranie: pomarańczowy znacznik „Otwarte: …” na stronie głównej i w pasku stanu, na wygaszaczu osobna pozycja z czasem („Drzwi tarasowe - otwarte · 7 min temu”), krótki komunikat w chwili otwarcia.

@@ -14,6 +14,7 @@ function sheetHtml() {
     case 'floor': r = shFloor(s.id); break;
     case 'gate': r = shGate(); break;
     case 'bell': r = shBell(s.id); break;
+    case 'vac': r = shVac(); break;
     case 'open': r = shOpen(); break;
     case 'washer': r = shWasher(); break;
     case 'away': case 'night': case 'film': r = shScene(s.type); break;
@@ -94,10 +95,13 @@ function shOpen() {
   return { title: n ? 'Otwarte: ' + n : 'Wszystko zamknięte', sub: 'drzwi i okna', icon: 'door', iconOn: !!n, body };
 }
 function shWasher() {
-  const w = washer(); if (!w) return null;
+  const w = washer(); if (!w) return null; const hc = washerHC();
   const p = w.running ? (Number.isFinite(w.prog) ? w.prog : 50) : (w.done ? 100 : 0);
   const body = `<div class="wash-big">${ring(p, 150, 10)}<div class="wash-c"><b>${w.running ? (w.left !== null ? dur(w.left) : 'pierze') : esc(w.label)}</b><span class="sub">${w.running && Number.isFinite(w.prog) ? f1(w.prog, 0) + '% programu' : ''}</span></div></div>
-    <div class="kv">${w.fin ? `<div><span>Koniec</span><b>${hhmm(w.fin)}</b></div>` : ''}<div><span>Stan</span><b>${esc(w.label)}</b></div>${w.since ? `<div><span>Od</span><b>${esc(rel(w.since))}</b></div>` : ''}</div>`;
+    <div class="kv">${w.fin ? `<div><span>Koniec</span><b>${hhmm(w.fin)}</b></div>` : ''}<div><span>Stan</span><b>${esc(w.label)}</b></div>${w.since ? `<div><span>Od</span><b>${esc(rel(w.since))}</b></div>` : ''}${hc.door && ok(hc.door) ? `<div><span>Drzwi</span><b>${esc(DOOR_PL[sv(hc.door)] || sv(hc.door))}</b></div>` : ''}${hc.remote ? `<div><span>Zdalny start</span><b class="${sv(hc.remote) === 'on' ? '' : 'warnc'}">${sv(hc.remote) === 'on' ? 'włączony' : 'wyłączony na pralce'}</b></div>` : ''}</div>
+    ${washBtns(w, hc, true)}
+    ${hc.prog && ok(hc.prog) && !w.running ? `<h3 class="sub-h">Program</h3><div class="chips wrap">${(attr(hc.prog, 'options') || []).map((o) => `<button class="chip ${o === sv(hc.prog) ? 'on' : ''}" data-act="opt:${esc(hc.prog)}:${esc(o)}" aria-pressed="${o === sv(hc.prog)}">${esc(o)}</button>`).join('')}</div>` : (hc.prog && ok(hc.prog) ? `<p class="muted">Program: ${esc(sv(hc.prog))}</p>` : '')}
+    ${hc.lock && ok(hc.lock) ? hRow('Blokada przed dziećmi', '', sw(sv(hc.lock) === 'on', 'tgl:' + hc.lock, 'Blokada przed dziećmi')) : ''}`;
   return { title: 'Pralka', sub: w.running ? 'pierze' : esc(w.label), icon: 'wash', iconOn: w.running, body };
 }
 function shScene(kind) {
@@ -206,6 +210,20 @@ const ACT = {
   room: (id) => { const r = index().rooms.find((x) => x.id === id); if (!r) return; const on = lightsOn(r.lights); if (on.length) turnOffList(on); else { r.lights.forEach((e) => optimistic(e, 'on')); const byDom = {}; r.lights.forEach((e) => { const d = svcDomain(e); (byDom[d] = byDom[d] || []).push(e); }); Object.entries(byDom).forEach(([d, ids]) => call(d, 'turn_on', { entity_id: ids })); schedule(); } },
   floor: (id) => openSheet('floor', id),
   gate: () => openSheet('gate'),
+  num: (a) => {
+    const i = a.lastIndexOf(':'); const e = a.slice(0, i); const d = +a.slice(i + 1); if (!S.states[e]) return;
+    const step = +(attr(e, 'step') ?? 1); const mn = +(attr(e, 'min') ?? -1e9); const mx = +(attr(e, 'max') ?? 1e9); const cur = num(e); if (!Number.isFinite(cur)) return;
+    const v = +clamp(Math.round((cur + d * step) / step) * step, mn, mx).toFixed(3);
+    optimistic(e, String(v)); schedule(); buzz(5);
+    S.numT = S.numT || {}; clearTimeout(S.numT[e]); S.numT[e] = setTimeout(() => call(dom(e) === 'number' ? 'number' : 'input_number', 'set_value', { entity_id: e, value: v }), 700);
+  },
+  opt: (a) => { const i = a.indexOf(':'); const e = a.slice(0, i); const o = a.slice(i + 1); if (!S.states[e]) return; const prev = optimistic(e, o); schedule(); buzz(6);
+    call(dom(e) === 'input_select' ? 'input_select' : 'select', 'select_option', { entity_id: e, option: o }).then((r) => { if (r && !r.success && prev) { S.states[e] = prev; schedule(); } }); },
+  tgl: (e) => toggleEntity(e),
+  press: (e) => { call('button', 'press', { entity_id: e }); buzz(8); toast('Wysłane do urządzenia', { icon: 'check' }); },
+  run: (e) => { call('script', 'turn_on', { entity_id: e }); buzz(8); toast('Uruchamiam', { icon: 'play' }); },
+  vac: (cmd) => { const e = vacuumMain(); if (!e) return; call('vacuum', cmd, { entity_id: e }); buzz(8); toast({ start: 'Odkurzacz rusza', pause: 'Odkurzacz: pauza', return_to_base: 'Odkurzacz wraca do bazy', locate: 'Odkurzacz daje sygnał' }[cmd] || 'Wysłane', { icon: 'robot' }); },
+  fan: (s) => { const e = vacuumMain(); if (!e) return; optimistic(e, sv(e), { fan_speed: s }); schedule(); call('vacuum', 'set_fan_speed', { entity_id: e, fan_speed: s }); },
   vol: (v) => {
     const e = 'input_number.glosnosc_glosnika'; if (!S.states[e]) return;
     S.states[e] = { ...S.states[e], state: String(+v) }; schedule();

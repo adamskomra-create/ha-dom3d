@@ -292,6 +292,7 @@ function issues() {
   const X = index(); const out = []; const g = garage(); const h = houseTemp();
   if (!S.connected) out.push({ lv: 'bad', icon: 'wifi', t: 'Brak połączenia z domem' });
   if (g && g.open) out.push({ lv: 'warn', icon: 'garage', t: 'Brama otwarta' + (g.last ? ' · ' + rel(g.last) : ''), act: 'gate' });
+  const vc = (typeof vacuum === 'function') ? vacuum() : null; if (vc && (vc.errText || vc.dock.length)) out.push({ lv: 'warn', icon: 'robot', t: 'Odkurzacz: ' + [vc.errText, ...vc.dock].filter(Boolean).join(', '), act: 'sheet:vac' });
   const op = openings(); if (op.length) out.push({ lv: 'warn', icon: 'door', t: 'Otwarte: ' + op.map((o) => o.name).join(', '), act: 'sheet:open' });
   const p = num(X.roles.hp_pressure); if (Number.isFinite(p) && p > 0 && p < 1) out.push({ lv: 'bad', icon: 'alert', t: 'Niskie ciśnienie: ' + f1(p) + ' bar', act: 'go:climate' });
   const bell = X.bell;

@@ -78,6 +78,11 @@ function onStateChange(eid, prev, next) {
       Viewer.open(cam, { alert: /_person_/.test(eid) ? 'osoba' : 'samochód' });
     }
   }
+  // ktoś dzwoni: skrypt dzwonka ruszył albo przycisk przy bramie wysłał naciśnięcie
+  const B = IDX ? IDX.bell : null;
+  if (B && was && was !== now && now !== 'unavailable' && now !== 'unknown' && ((eid === B.script && now === 'on') || (eid === B.active && now === 'on') || (!B.script && B.evs.includes(eid)))) bellRing();
+  if (B && eid === B.lastS && Viewer.el) Viewer.renderBell();
+  if (B && (eid === B.lastS || eid === B.active || eid === B.script) && S.sheet && S.sheet.type === 'bell') schedule();
   // pralka skończyła
   const R = IDX ? IDX.roles : null;
   if (R && eid === R.washer_state && was && was !== now && /skoncz|finish|koniec|gotow/.test(norm(now)) && !/skoncz|finish|koniec|gotow/.test(norm(was))) toast('Pranie skończone', { icon: 'wash', ms: 8000 });
@@ -85,5 +90,14 @@ function onStateChange(eid, prev, next) {
   if (R && eid === R.garage && now === 'open' && was && was !== 'open' && was !== 'opening') SFX.play('alarm');
   if (R && eid === R.garage && now === 'opening' && was && was !== 'opening') SFX.play('alarm');
   if (R && eid === R.garage && was && was !== now && (now === 'open' || now === 'closed') && !S.sheet && !Saver.on) toast(now === 'open' ? 'Brama otwarta' : 'Brama zamknięta', { icon: 'garage' });
+}
+function bellRing() {
+  if (Date.now() - (lastAlert.bell || 0) < 25000) return;
+  lastAlert.bell = Date.now(); schedule();
+  // okno z HA (browser_mod) już pokazuje kamerę na tym ekranie - wtedy tylko krótki komunikat, bez drugiego okna
+  let bm = false; try { bm = !!(window.parent !== window && window.parent.browser_mod && window.parent.browser_mod.registered && sv('input_boolean.dzwonek_okno') === 'on'); } catch (e) { bm = false; }
+  const cam = gateCam();
+  if (S.dev.bellPop && cam && !bm) Viewer.open(cam, { alert: hhmm(new Date()), title: 'Ktoś dzwoni do bramy', bell: Date.now() });
+  else { SFX.play('alarm'); buzz([60, 80, 60]); toast('Ktoś dzwoni do bramy', { icon: 'bell', ms: 12000, action: ['Pokaż', () => openSheet('bell')] }); }
 }
 function onStatesLoaded() { loadEvents(); setTimeout(camRefresh, 300); }

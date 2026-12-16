@@ -49,6 +49,7 @@ function sideHero() {
     <div class="quick">
       <button class="qb ${on ? 'on' : ''}" data-act="allOff" ${on ? '' : 'disabled'}><span class="qi">${ic('bulb', 24)}</span><span>${on ? 'Wyłącz ' + on : 'Światła wył.'}</span></button>
       ${g ? `<button class="qb ${g.open ? 'warn' : ''}" data-act="gate"><span class="qi">${ic('garage', 24)}</span><span>Brama</span></button>` : ''}
+      ${index().bell ? `<button class="qb ${doorbellFresh() ? 'warn' : ''}" data-act="sheet:bell"><span class="qi">${ic('bell', 24)}</span><span>Dzwonek</span></button>` : ''}
       ${sc.slice(0, 2).map(([k, label, icon]) => `<button class="qb" data-act="sheet:${k}"><span class="qi">${ic(icon, 24)}</span><span>${esc(label)}</span></button>`).join('')}
     </div>
   </aside>`;
@@ -117,6 +118,7 @@ function quickBtns() {
   const on = lightsOn().length; const g = garage();
   return `<button class="qb ${on ? 'on' : ''}" data-act="allOff" ${on ? '' : 'disabled'}><span class="qi">${ic('bulb', 22)}</span><span>${on ? 'Wyłącz ' + on : 'Wyłączone'}</span></button>
     ${g ? `<button class="qb ${g.open ? 'warn' : ''}" data-act="gate"><span class="qi">${ic('garage', 22)}</span><span>Brama</span></button>` : ''}
+    ${index().bell ? `<button class="qb ${doorbellFresh() ? 'warn' : ''}" data-act="sheet:bell"><span class="qi">${ic('bell', 22)}</span><span>Dzwonek</span></button>` : ''}
     ${scenes().slice(0, 2).map(([k, label, icon]) => `<button class="qb" data-act="sheet:${k}"><span class="qi">${ic(icon, 22)}</span><span>${esc(label)}</span></button>`).join('')}`;
 }
 function wClimate() {
@@ -433,6 +435,7 @@ function viewSettings(wide) {
       ${row('Wygaszacz', 'Zegar, pogoda i plan dnia po chwili bez dotyku', sw(D.saver, 'dev:saver', 'Wygaszacz'))}
       ${D.saver ? row('Po jakim czasie', '', seg([[1, '1 min'], [2, '2 min'], [5, '5 min'], [10, '10 min']], D.saverMin, 'saverMin:', 'Czas')) : ''}
       ${row('Ktoś przy bramie', 'Kamera na pełny ekran, gdy Frigate wykryje osobę lub auto', sw(D.gate, 'dev:gate', 'Alert z bramy'))}
+      ${index().bell ? row('Ktoś dzwoni', 'Kamera z bramy na pełny ekran, zdjęcie i opis, gdy ktoś naciśnie dzwonek', sw(D.bellPop, 'dev:bellPop', 'Okno dzwonka')) : ''}
       ${row('Nocą przyciemniony ekran', '22:00-6:30', sw(D.dim, 'dev:dim', 'Nocne przyciemnianie'))}
       ${row('Ciemny wygaszacz', 'Czarne tło i białe cyfry przez całą dobę, w Kineskopie bez jasnej obudowy telewizora', sw(D.savDark, 'dev:savDark', 'Ciemny wygaszacz'))}
       ${D.savDark ? '' : row('Wygaszacz nocą: odwrócone kolory', '22:00-6:30 czarny ekran i białe cyfry', sw(D.savInv, 'dev:savInv', 'Odwrócone kolory nocą'))}

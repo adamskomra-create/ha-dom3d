@@ -1,3 +1,9 @@
+## 0.2.28
+
+- Dzwonek w panelu: przycisk „Dzwonek” na stronie głównej (obok Bramy) i znacznik „Dzwonek · kiedy” po ostatnim dzwonku.
+- Arkusz dzwonka: ostatnie zdjęcie spod bramy z opisem AI, historia 15 dzwonków ze zdjęciami, stan przycisku i baterii, kamera na żywo, próbny dzwonek (z potwierdzeniem).
+- Gdy ktoś dzwoni: na każdym ekranie z panelem Dom kamera z bramy na pełny ekran, czerwony pasek „Ktoś dzwoni do bramy” i karta, która po chwili pokazuje zdjęcie i opis. Ustawienia → „Ktoś dzwoni” wyłącza okno na danym urządzeniu (wtedy tylko komunikat).
+
 ## 0.2.27
 
 - Ciemny wygaszacz przez całą dobę: czarne tło i białe cyfry (Ustawienia → Ciemny wygaszacz; wyłączony = stary tryb ciemny tylko nocą).

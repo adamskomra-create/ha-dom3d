@@ -13,6 +13,7 @@ function sheetHtml() {
     case 'light': r = shLight(s.id); break;
     case 'floor': r = shFloor(s.id); break;
     case 'gate': r = shGate(); break;
+    case 'bell': r = shBell(s.id); break;
     case 'washer': r = shWasher(); break;
     case 'away': case 'night': case 'film': r = shScene(s.type); break;
     case 'more': r = shMore(); break;
@@ -70,6 +71,19 @@ function shGate() {
     ${g.moving ? `<button class="btn ghost" data-act="coverStop:${esc(g.eid)}">Zatrzymaj</button>` : ''}</div>
     ${g.okk ? slideCtl(g) : '<p class="muted">Sterowanie bramą jest teraz niedostępne.</p>'}`;
   return { title: 'Brama garażowa', sub: esc(g.label), icon: 'garage', iconOn: g.open, body, cls: 'sh-gate' };
+}
+// dzwonek: ostatnie zdjęcie z opisem AI, historia, kamera na żywo, próbny dzwonek
+function shBell(sel) {
+  const d = doorbell(); if (!d) return null;
+  const cam = gateCam();
+  const items = d.hist.length ? d.hist : (d.last ? [{ t: d.last, opis: d.opis, foto: d.foto }] : []);
+  const cur = items.find((h) => sel && h.foto === sel) || items[0];
+  const hero = cur ? `<figure class="bell-hero">${cur.foto ? `<img alt="Zdjęcie spod bramy, ${esc(rel(cur.t))}" src="${esc(cur.foto)}">` : `<div class="bell-nofoto">${ic('bell', 30)}<span>Bez zdjęcia</span></div>`}
+      <figcaption><b>${esc(rel(cur.t))}</b><span>${esc(cur.opis && cur.opis !== 'Brak opisu' ? cur.opis : 'Brak opisu')}</span></figcaption></figure>` : '<p class="muted">Nikt jeszcze nie dzwonił.</p>';
+  const kv = `<div class="kv"><div><span>Przycisk</span><b class="${d.dead ? 'badc' : ''}">${d.dead ? 'nie odpowiada' : 'działa'}</b></div>${Number.isFinite(d.battery) ? `<div><span>Bateria</span><b class="${d.battery < 25 ? 'warnc' : ''}">${f1(d.battery, 0)}%</b></div>` : ''}${d.press ? `<div><span>Naciśnięty</span><b>${esc(rel(d.press))}</b></div>` : ''}</div>`;
+  const btns = `<div class="row-btns">${cam ? `<button class="btn" data-act="camLive:${esc(cam)}">${ic('live', 18)}Kamera na żywo</button>` : ''}${d.script ? `<button class="btn ghost" data-act="bellTest">${ic('bell', 18)}${S.bellArm ? 'Na pewno? Zadzwoni w domu' : 'Zadzwoń próbnie'}</button>` : ''}</div>`;
+  const list = items.length > 1 ? `<h3 class="sub-h">Historia</h3><div class="bell-list" role="list">${items.slice(0, 15).map((h) => `<button class="bell-h ${h === cur ? 'on' : ''}" role="listitem" data-act="sheet:bell:${esc(h.foto)}" ${h.foto ? '' : 'disabled'}>${h.foto ? `<img alt="" loading="lazy" src="${esc(h.foto)}">` : `<span class="bell-ph">${ic('bell', 18)}</span>`}<span><b>${esc(rel(h.t))}</b><i>${esc(h.opis && h.opis !== 'Brak opisu' ? h.opis : '')}</i></span></button>`).join('')}</div>` : '';
+  return { title: d.ringing ? 'Ktoś dzwoni' : 'Dzwonek przy bramie', sub: d.last ? 'ostatnio ' + esc(rel(d.last)) : 'brak historii', icon: 'bell', iconOn: d.ringing, body: hero + kv + btns + list, cls: 'sh-wide sh-bell' };
 }
 function shWasher() {
   const w = washer(); if (!w) return null;
@@ -184,6 +198,11 @@ const ACT = {
   room: (id) => { const r = index().rooms.find((x) => x.id === id); if (!r) return; const on = lightsOn(r.lights); if (on.length) turnOffList(on); else { r.lights.forEach((e) => optimistic(e, 'on')); const byDom = {}; r.lights.forEach((e) => { const d = svcDomain(e); (byDom[d] = byDom[d] || []).push(e); }); Object.entries(byDom).forEach(([d, ids]) => call(d, 'turn_on', { entity_id: ids })); schedule(); } },
   floor: (id) => openSheet('floor', id),
   gate: () => openSheet('gate'),
+  bellTest: () => {
+    const d = doorbell(); if (!d || !d.script) return;
+    if (!S.bellArm) { S.bellArm = true; clearTimeout(S.bellArmT); S.bellArmT = setTimeout(() => { S.bellArm = false; schedule(); }, 4000); schedule(); return; }
+    S.bellArm = false; clearTimeout(S.bellArmT); call('script', 'turn_on', { entity_id: d.script }); toast('Dzwonię próbnie', { icon: 'bell' });
+  },
   washer: () => openSheet('washer'),
   cam: (_, el) => Viewer.open(el.dataset.e),
   camLive: (e) => { closeSheet(); Viewer.open(e); },

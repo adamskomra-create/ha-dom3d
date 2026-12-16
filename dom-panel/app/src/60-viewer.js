@@ -7,7 +7,7 @@ const Viewer = {
   el: null, eid: null, live: null, z: { s: 1, x: 0, y: 0 }, uiT: 0, alertT: 0, clockT: 0, evMode: null,
   open(eid, opt = {}) {
     if (Saver.on) Saver.hide(true);
-    if (this.el && this.eid === eid) { if (opt.alert) this.setAlert(opt.alert); return; }
+    if (this.el && this.eid === eid) { if (opt.bell) this.setBell(opt.bell); if (opt.alert) this.setAlert(opt.alert, opt.title); return; }
     if (this.el) this.close(true);
     this.eid = eid; this.z = { s: 1, x: 0, y: 0 }; this.evMode = null;
     const X = index(); const cams = X.cameras;
@@ -44,7 +44,8 @@ const Viewer = {
     this.ptr = new Map();
     this.load(eid);
     this.clockT = setInterval(() => { const c = el.querySelector('.v-clock'); if (c) { const d = new Date(); c.textContent = hhmm(d) + ':' + pad(d.getSeconds()); } }, 1000);
-    if (opt.alert) { this.setAlert(opt.alert); SFX.play('alarm'); }
+    if (opt.bell) this.setBell(opt.bell);
+    if (opt.alert) { this.setAlert(opt.alert, opt.title); SFX.play('alarm'); }
     this.poke();
     requestAnimationFrame(() => el.classList.add('show'));
     loadEvents(true); loadShots();
@@ -92,20 +93,29 @@ const Viewer = {
     this.setLive((OBJ[ev.label] || ev.label).toUpperCase() + ' · ' + rel(ev.start * 1000));
     this.renderEvents();
   },
-  setAlert(text) {
+  setAlert(text, title) {
     const a = this.el.querySelector('.v-alert');
-    a.innerHTML = `${ic('bell', 18)}<span><b>Ktoś przy bramie</b> · ${esc(text)}</span><span class="v-cd"></span>`;
+    a.innerHTML = `${ic('bell', 18)}<span><b>${esc(title || 'Ktoś przy bramie')}</b>${text ? ' · ' + esc(text) : ''}</span><span class="v-cd"></span>`;
     a.hidden = false; this.el.classList.add('alerting'); buzz([60, 80, 60]);
-    let left = 60; clearInterval(this.alertT);
+    let left = this.bellSince ? 90 : 60; clearInterval(this.alertT);
     const cd = a.querySelector('.v-cd');
     this.alertT = setInterval(() => { left--; if (cd) cd.textContent = 'zamknę za ' + left + ' s'; if (left <= 0) this.close(); }, 1000);
+  },
+  setBell(since) { this.bellSince = since; this.renderBell(); },
+  renderBell() {
+    if (!this.el || !this.bellSince) return;
+    let box = this.el.querySelector('.v-bell');
+    if (!box) { box = document.createElement('div'); box.className = 'v-bell'; this.el.appendChild(box); }
+    const d = doorbell(); const fresh = d && d.last && d.last.getTime() > this.bellSince - 15000;
+    box.innerHTML = fresh ? `<button class="v-bell-in" data-v="bell">${d.foto ? `<img alt="Zdjęcie spod bramy" src="${esc(d.foto)}">` : ''}<span><b>Dzwonek · ${esc(hhmm(d.last))}</b><i>${esc(d.opis && d.opis !== 'Brak opisu' ? d.opis : 'Bez opisu')}</i></span></button>`
+      : `<div class="v-bell-in wait">${ic('photo', 18)}<span><b>Dzwonek · ${esc(hhmm(new Date(this.bellSince)))}</b><i>Robię zdjęcie i sprawdzam, kto stoi przy bramie…</i></span></div>`;
   },
   stopAlert() { clearInterval(this.alertT); this.alertT = 0; const a = this.el && this.el.querySelector('.v-cd'); if (a) a.textContent = ''; },
   close(instant) {
     if (!this.el) return;
     const el = this.el; this.el = null;
     if (this.live) { this.live.stop(); this.live = null; }
-    clearInterval(this.clockT); clearInterval(this.alertT); clearTimeout(this.uiT);
+    clearInterval(this.clockT); clearInterval(this.alertT); clearTimeout(this.uiT); this.bellSince = 0;
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     document.documentElement.classList.remove('viewer-open');
     if (instant) el.remove(); else { el.classList.remove('show'); el.classList.add('hiding'); setTimeout(() => el.remove(), 260); }
@@ -140,6 +150,7 @@ const Viewer = {
     else if (v === 'z1' || v === 'z2' || v === 'z4') { const r = this.el.querySelector('.v-stage').getBoundingClientRect(); const s = +v.slice(1); this.zoomAt(s, r.width / 2, r.height / 2, true, true); }
     else if (v === 'live') this.load(this.eid);
     else if (v === 'ev') this.showEvent(b.dataset.id);
+    else if (v === 'bell') { this.close(); openSheet('bell'); }
   },
   key(e) {
     if (e.key === 'Escape') this.close();

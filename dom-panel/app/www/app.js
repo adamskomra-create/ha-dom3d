@@ -41,6 +41,7 @@ const S = {
     dim: LS.get('dim', KIOSK_DEFAULT ? '1' : '0') === '1',
     savInv: LS.get('savInv', '1') === '1',
     savDark: LS.get('savDark', '1') === '1',
+    bellPop: LS.get('bellPop', '1') === '1',
   },
   cal: [], calAt: 0, hist: {}, histAt: {}, events: [], eventsAt: 0, shots: [], shotsAt: 0,
   drag: null, held: 0, pending: {}, msgId: 1, saver: false, lastInput: Date.now(), opt: {}, det: {},
@@ -501,7 +502,14 @@ function index() {
   // przycisk dzwonka (np. IKEA na Zigbee): encja zdarzenia + bateria tego samego urządzenia
   const bellEv = ids.find((e) => e.startsWith('event.') && has(e, /dzwon|doorbell/)) || null;
   let bell = null;
-  if (bellEv) { const di = er[bellEv] && er[bellEv].di; bell = { ev: bellEv, batt: (di && ids.find((e) => e.startsWith('sensor.') && dc(e) === 'battery' && er[e] && er[e].di === di)) || null }; }
+  const bellLast = ids.find((e) => e.startsWith('sensor.') && /dzwonek_ostatnio|doorbell_last/.test(e)) || null;
+  const bellScript = ids.includes('script.dzwonek') ? 'script.dzwonek' : null;
+  const bellActive = ids.includes('input_boolean.dzwonek_aktywny') ? 'input_boolean.dzwonek_aktywny' : null;
+  if (bellEv || bellLast || bellScript) {
+    const di = bellEv && er[bellEv] && er[bellEv].di;
+    bell = { ev: bellEv, batt: (di && ids.find((e) => e.startsWith('sensor.') && dc(e) === 'battery' && er[e] && er[e].di === di)) || null, lastS: bellLast, script: bellScript, active: bellActive,
+      evs: di ? ids.filter((e) => e.startsWith('event.') && er[e] && er[e].di === di) : (bellEv ? [bellEv] : []) };
+  }
   IDX = { er, areaOf, skip, plat, areas, floors, floorOf, roles, lights, kids, schoolMsg, persons, cameras, camObj, frigCam, rooms, media, cwu, pumpFlags, bell };
   return IDX;
 }
@@ -561,6 +569,19 @@ function washer() {
   const done = !running && /skoncz|finish|koniec|gotow/.test(norm(label)) && R.washer_state && Date.now() - new Date(st(R.washer_state).last_changed) < 3 * 3600e3;
   return { label, left, fin, prog, running, done, since: R.washer_state && st(R.washer_state) ? st(R.washer_state).last_changed : null };
 }
+// dzwonek przy bramie: ostatni dzwonek (zdjęcie + opis AI) i historia z sensor.dzwonek_ostatnio
+function doorbell() {
+  const b = index().bell; if (!b) return null;
+  const okT = (e) => { const v = e && sv(e); if (!v || v === 'unknown' || v === 'unavailable') return null; const d = new Date(v); return isNaN(d) ? null : d; };
+  const raw = b.lastS ? attr(b.lastS, 'historia') : null;
+  const hist = (Array.isArray(raw) ? raw : []).filter((h) => h && h.czas).map((h) => ({ t: new Date(h.czas), opis: h.opis || '', foto: h.zdjecie || '' }));
+  const last = okT(b.lastS);
+  const press = b.evs.map(okT).filter(Boolean).sort((x, y) => y - x)[0] || null;
+  return { ...b, hist, last, press, opis: b.lastS ? attr(b.lastS, 'opis') || '' : '', foto: b.lastS ? attr(b.lastS, 'zdjecie') || '' : '',
+    battery: b.batt ? num(b.batt) : NaN, dead: !!(b.ev && sv(b.ev) === 'unavailable'),
+    ringing: (b.active && sv(b.active) === 'on') || (b.script && sv(b.script) === 'on') };
+}
+function doorbellFresh() { const d = doorbell(); return !!(d && (d.ringing || (d.last && Date.now() - d.last < 10 * 60000))); }
 function garage() {
   const e = index().roles.garage; if (!e) return null;
   const s = sv(e);
@@ -674,7 +695,7 @@ function issues() {
   if (g && g.open) out.push({ lv: 'warn', icon: 'garage', t: 'Brama otwarta' + (g.last ? ' · ' + rel(g.last) : ''), act: 'gate' });
   const p = num(X.roles.hp_pressure); if (Number.isFinite(p) && p > 0 && p < 1) out.push({ lv: 'bad', icon: 'alert', t: 'Niskie ciśnienie: ' + f1(p) + ' bar', act: 'go:climate' });
   const bell = X.bell;
-  if (bell && sv(bell.ev) === 'unavailable') out.push({ lv: 'bad', icon: 'bell', t: 'Dzwonek przy bramie nie działa' + (bell.batt ? ' - wymień baterię' : ''), act: S.me.admin ? 'go:system' : '' });
+  if (bell && bell.ev && sv(bell.ev) === 'unavailable') out.push({ lv: 'bad', icon: 'bell', t: 'Dzwonek przy bramie nie działa' + (bell.batt ? ' - wymień baterię' : ''), act: S.me.admin ? 'go:system' : '' });
   else if (bell && bell.batt && num(bell.batt) < 25) out.push({ lv: 'warn', icon: 'bell', t: 'Dzwonek: bateria ' + f1(num(bell.batt), 0) + '%', act: S.me.admin ? 'go:system' : '' });
   if (h.dead && S.me.admin) out.push({ lv: 'info', icon: 'therm', t: h.dead + ' ' + plural(h.dead, 'czujnik temperatury nie odpowiada', 'czujniki temperatury nie odpowiadają', 'czujników temperatury nie odpowiada'), act: 'go:system' });
   return out;
@@ -820,6 +841,7 @@ function statusChips() {
   out.push(chip('therm', Number.isFinite(h.t) ? f1(h.t) + '° w domu' : 'Temperatura', 'go:climate'));
   out.push(chip('bulb', on ? on + ' ' + plural(on, 'światło', 'światła', 'świateł') : 'Światła wył.', 'go:lights', on ? 'warm' : ''));
   if (g) out.push(chip('garage', 'Brama ' + g.label.toLowerCase(), 'gate', g.open ? 'warn' : ''));
+  const db = doorbell(); if (db && (db.ringing || (db.last && Date.now() - db.last < 12 * 3600000))) out.push(chip('bell', db.ringing ? 'Ktoś dzwoni' : 'Dzwonek ' + rel(db.last), 'sheet:bell', db.ringing || doorbellFresh() ? 'warn' : ''));
   if (w && (w.running || w.done)) out.push(chip('wash', w.running ? 'Pralka' + (w.left !== null ? ' · ' + dur(w.left) : '') : 'Pranie gotowe', 'washer', w.done ? 'ok' : ''));
   const sc = X.kids.length ? school() : null;
   const ex = sc ? sc.kids.reduce((n, k) => n + k.exams.filter((x) => x.days_left <= 1).length, 0) : 0;
@@ -1009,6 +1031,7 @@ function sideHero() {
     <div class="quick">
       <button class="qb ${on ? 'on' : ''}" data-act="allOff" ${on ? '' : 'disabled'}><span class="qi">${ic('bulb', 24)}</span><span>${on ? 'Wyłącz ' + on : 'Światła wył.'}</span></button>
       ${g ? `<button class="qb ${g.open ? 'warn' : ''}" data-act="gate"><span class="qi">${ic('garage', 24)}</span><span>Brama</span></button>` : ''}
+      ${index().bell ? `<button class="qb ${doorbellFresh() ? 'warn' : ''}" data-act="sheet:bell"><span class="qi">${ic('bell', 24)}</span><span>Dzwonek</span></button>` : ''}
       ${sc.slice(0, 2).map(([k, label, icon]) => `<button class="qb" data-act="sheet:${k}"><span class="qi">${ic(icon, 24)}</span><span>${esc(label)}</span></button>`).join('')}
     </div>
   </aside>`;
@@ -1077,6 +1100,7 @@ function quickBtns() {
   const on = lightsOn().length; const g = garage();
   return `<button class="qb ${on ? 'on' : ''}" data-act="allOff" ${on ? '' : 'disabled'}><span class="qi">${ic('bulb', 22)}</span><span>${on ? 'Wyłącz ' + on : 'Wyłączone'}</span></button>
     ${g ? `<button class="qb ${g.open ? 'warn' : ''}" data-act="gate"><span class="qi">${ic('garage', 22)}</span><span>Brama</span></button>` : ''}
+    ${index().bell ? `<button class="qb ${doorbellFresh() ? 'warn' : ''}" data-act="sheet:bell"><span class="qi">${ic('bell', 22)}</span><span>Dzwonek</span></button>` : ''}
     ${scenes().slice(0, 2).map(([k, label, icon]) => `<button class="qb" data-act="sheet:${k}"><span class="qi">${ic(icon, 22)}</span><span>${esc(label)}</span></button>`).join('')}`;
 }
 function wClimate() {
@@ -1393,6 +1417,7 @@ function viewSettings(wide) {
       ${row('Wygaszacz', 'Zegar, pogoda i plan dnia po chwili bez dotyku', sw(D.saver, 'dev:saver', 'Wygaszacz'))}
       ${D.saver ? row('Po jakim czasie', '', seg([[1, '1 min'], [2, '2 min'], [5, '5 min'], [10, '10 min']], D.saverMin, 'saverMin:', 'Czas')) : ''}
       ${row('Ktoś przy bramie', 'Kamera na pełny ekran, gdy Frigate wykryje osobę lub auto', sw(D.gate, 'dev:gate', 'Alert z bramy'))}
+      ${index().bell ? row('Ktoś dzwoni', 'Kamera z bramy na pełny ekran, zdjęcie i opis, gdy ktoś naciśnie dzwonek', sw(D.bellPop, 'dev:bellPop', 'Okno dzwonka')) : ''}
       ${row('Nocą przyciemniony ekran', '22:00-6:30', sw(D.dim, 'dev:dim', 'Nocne przyciemnianie'))}
       ${row('Ciemny wygaszacz', 'Czarne tło i białe cyfry przez całą dobę, w Kineskopie bez jasnej obudowy telewizora', sw(D.savDark, 'dev:savDark', 'Ciemny wygaszacz'))}
       ${D.savDark ? '' : row('Wygaszacz nocą: odwrócone kolory', '22:00-6:30 czarny ekran i białe cyfry', sw(D.savInv, 'dev:savInv', 'Odwrócone kolory nocą'))}
@@ -1421,6 +1446,7 @@ function sheetHtml() {
     case 'light': r = shLight(s.id); break;
     case 'floor': r = shFloor(s.id); break;
     case 'gate': r = shGate(); break;
+    case 'bell': r = shBell(s.id); break;
     case 'washer': r = shWasher(); break;
     case 'away': case 'night': case 'film': r = shScene(s.type); break;
     case 'more': r = shMore(); break;
@@ -1478,6 +1504,19 @@ function shGate() {
     ${g.moving ? `<button class="btn ghost" data-act="coverStop:${esc(g.eid)}">Zatrzymaj</button>` : ''}</div>
     ${g.okk ? slideCtl(g) : '<p class="muted">Sterowanie bramą jest teraz niedostępne.</p>'}`;
   return { title: 'Brama garażowa', sub: esc(g.label), icon: 'garage', iconOn: g.open, body, cls: 'sh-gate' };
+}
+// dzwonek: ostatnie zdjęcie z opisem AI, historia, kamera na żywo, próbny dzwonek
+function shBell(sel) {
+  const d = doorbell(); if (!d) return null;
+  const cam = gateCam();
+  const items = d.hist.length ? d.hist : (d.last ? [{ t: d.last, opis: d.opis, foto: d.foto }] : []);
+  const cur = items.find((h) => sel && h.foto === sel) || items[0];
+  const hero = cur ? `<figure class="bell-hero">${cur.foto ? `<img alt="Zdjęcie spod bramy, ${esc(rel(cur.t))}" src="${esc(cur.foto)}">` : `<div class="bell-nofoto">${ic('bell', 30)}<span>Bez zdjęcia</span></div>`}
+      <figcaption><b>${esc(rel(cur.t))}</b><span>${esc(cur.opis && cur.opis !== 'Brak opisu' ? cur.opis : 'Brak opisu')}</span></figcaption></figure>` : '<p class="muted">Nikt jeszcze nie dzwonił.</p>';
+  const kv = `<div class="kv"><div><span>Przycisk</span><b class="${d.dead ? 'badc' : ''}">${d.dead ? 'nie odpowiada' : 'działa'}</b></div>${Number.isFinite(d.battery) ? `<div><span>Bateria</span><b class="${d.battery < 25 ? 'warnc' : ''}">${f1(d.battery, 0)}%</b></div>` : ''}${d.press ? `<div><span>Naciśnięty</span><b>${esc(rel(d.press))}</b></div>` : ''}</div>`;
+  const btns = `<div class="row-btns">${cam ? `<button class="btn" data-act="camLive:${esc(cam)}">${ic('live', 18)}Kamera na żywo</button>` : ''}${d.script ? `<button class="btn ghost" data-act="bellTest">${ic('bell', 18)}${S.bellArm ? 'Na pewno? Zadzwoni w domu' : 'Zadzwoń próbnie'}</button>` : ''}</div>`;
+  const list = items.length > 1 ? `<h3 class="sub-h">Historia</h3><div class="bell-list" role="list">${items.slice(0, 15).map((h) => `<button class="bell-h ${h === cur ? 'on' : ''}" role="listitem" data-act="sheet:bell:${esc(h.foto)}" ${h.foto ? '' : 'disabled'}>${h.foto ? `<img alt="" loading="lazy" src="${esc(h.foto)}">` : `<span class="bell-ph">${ic('bell', 18)}</span>`}<span><b>${esc(rel(h.t))}</b><i>${esc(h.opis && h.opis !== 'Brak opisu' ? h.opis : '')}</i></span></button>`).join('')}</div>` : '';
+  return { title: d.ringing ? 'Ktoś dzwoni' : 'Dzwonek przy bramie', sub: d.last ? 'ostatnio ' + esc(rel(d.last)) : 'brak historii', icon: 'bell', iconOn: d.ringing, body: hero + kv + btns + list, cls: 'sh-wide sh-bell' };
 }
 function shWasher() {
   const w = washer(); if (!w) return null;
@@ -1592,6 +1631,11 @@ const ACT = {
   room: (id) => { const r = index().rooms.find((x) => x.id === id); if (!r) return; const on = lightsOn(r.lights); if (on.length) turnOffList(on); else { r.lights.forEach((e) => optimistic(e, 'on')); const byDom = {}; r.lights.forEach((e) => { const d = svcDomain(e); (byDom[d] = byDom[d] || []).push(e); }); Object.entries(byDom).forEach(([d, ids]) => call(d, 'turn_on', { entity_id: ids })); schedule(); } },
   floor: (id) => openSheet('floor', id),
   gate: () => openSheet('gate'),
+  bellTest: () => {
+    const d = doorbell(); if (!d || !d.script) return;
+    if (!S.bellArm) { S.bellArm = true; clearTimeout(S.bellArmT); S.bellArmT = setTimeout(() => { S.bellArm = false; schedule(); }, 4000); schedule(); return; }
+    S.bellArm = false; clearTimeout(S.bellArmT); call('script', 'turn_on', { entity_id: d.script }); toast('Dzwonię próbnie', { icon: 'bell' });
+  },
   washer: () => openSheet('washer'),
   cam: (_, el) => Viewer.open(el.dataset.e),
   camLive: (e) => { closeSheet(); Viewer.open(e); },
@@ -1757,7 +1801,7 @@ const Viewer = {
   el: null, eid: null, live: null, z: { s: 1, x: 0, y: 0 }, uiT: 0, alertT: 0, clockT: 0, evMode: null,
   open(eid, opt = {}) {
     if (Saver.on) Saver.hide(true);
-    if (this.el && this.eid === eid) { if (opt.alert) this.setAlert(opt.alert); return; }
+    if (this.el && this.eid === eid) { if (opt.bell) this.setBell(opt.bell); if (opt.alert) this.setAlert(opt.alert, opt.title); return; }
     if (this.el) this.close(true);
     this.eid = eid; this.z = { s: 1, x: 0, y: 0 }; this.evMode = null;
     const X = index(); const cams = X.cameras;
@@ -1794,7 +1838,8 @@ const Viewer = {
     this.ptr = new Map();
     this.load(eid);
     this.clockT = setInterval(() => { const c = el.querySelector('.v-clock'); if (c) { const d = new Date(); c.textContent = hhmm(d) + ':' + pad(d.getSeconds()); } }, 1000);
-    if (opt.alert) { this.setAlert(opt.alert); SFX.play('alarm'); }
+    if (opt.bell) this.setBell(opt.bell);
+    if (opt.alert) { this.setAlert(opt.alert, opt.title); SFX.play('alarm'); }
     this.poke();
     requestAnimationFrame(() => el.classList.add('show'));
     loadEvents(true); loadShots();
@@ -1842,20 +1887,29 @@ const Viewer = {
     this.setLive((OBJ[ev.label] || ev.label).toUpperCase() + ' · ' + rel(ev.start * 1000));
     this.renderEvents();
   },
-  setAlert(text) {
+  setAlert(text, title) {
     const a = this.el.querySelector('.v-alert');
-    a.innerHTML = `${ic('bell', 18)}<span><b>Ktoś przy bramie</b> · ${esc(text)}</span><span class="v-cd"></span>`;
+    a.innerHTML = `${ic('bell', 18)}<span><b>${esc(title || 'Ktoś przy bramie')}</b>${text ? ' · ' + esc(text) : ''}</span><span class="v-cd"></span>`;
     a.hidden = false; this.el.classList.add('alerting'); buzz([60, 80, 60]);
-    let left = 60; clearInterval(this.alertT);
+    let left = this.bellSince ? 90 : 60; clearInterval(this.alertT);
     const cd = a.querySelector('.v-cd');
     this.alertT = setInterval(() => { left--; if (cd) cd.textContent = 'zamknę za ' + left + ' s'; if (left <= 0) this.close(); }, 1000);
+  },
+  setBell(since) { this.bellSince = since; this.renderBell(); },
+  renderBell() {
+    if (!this.el || !this.bellSince) return;
+    let box = this.el.querySelector('.v-bell');
+    if (!box) { box = document.createElement('div'); box.className = 'v-bell'; this.el.appendChild(box); }
+    const d = doorbell(); const fresh = d && d.last && d.last.getTime() > this.bellSince - 15000;
+    box.innerHTML = fresh ? `<button class="v-bell-in" data-v="bell">${d.foto ? `<img alt="Zdjęcie spod bramy" src="${esc(d.foto)}">` : ''}<span><b>Dzwonek · ${esc(hhmm(d.last))}</b><i>${esc(d.opis && d.opis !== 'Brak opisu' ? d.opis : 'Bez opisu')}</i></span></button>`
+      : `<div class="v-bell-in wait">${ic('photo', 18)}<span><b>Dzwonek · ${esc(hhmm(new Date(this.bellSince)))}</b><i>Robię zdjęcie i sprawdzam, kto stoi przy bramie…</i></span></div>`;
   },
   stopAlert() { clearInterval(this.alertT); this.alertT = 0; const a = this.el && this.el.querySelector('.v-cd'); if (a) a.textContent = ''; },
   close(instant) {
     if (!this.el) return;
     const el = this.el; this.el = null;
     if (this.live) { this.live.stop(); this.live = null; }
-    clearInterval(this.clockT); clearInterval(this.alertT); clearTimeout(this.uiT);
+    clearInterval(this.clockT); clearInterval(this.alertT); clearTimeout(this.uiT); this.bellSince = 0;
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     document.documentElement.classList.remove('viewer-open');
     if (instant) el.remove(); else { el.classList.remove('show'); el.classList.add('hiding'); setTimeout(() => el.remove(), 260); }
@@ -1890,6 +1944,7 @@ const Viewer = {
     else if (v === 'z1' || v === 'z2' || v === 'z4') { const r = this.el.querySelector('.v-stage').getBoundingClientRect(); const s = +v.slice(1); this.zoomAt(s, r.width / 2, r.height / 2, true, true); }
     else if (v === 'live') this.load(this.eid);
     else if (v === 'ev') this.showEvent(b.dataset.id);
+    else if (v === 'bell') { this.close(); openSheet('bell'); }
   },
   key(e) {
     if (e.key === 'Escape') this.close();
@@ -2111,6 +2166,11 @@ function onStateChange(eid, prev, next) {
       Viewer.open(cam, { alert: /_person_/.test(eid) ? 'osoba' : 'samochód' });
     }
   }
+  // ktoś dzwoni: skrypt dzwonka ruszył albo przycisk przy bramie wysłał naciśnięcie
+  const B = IDX ? IDX.bell : null;
+  if (B && was && was !== now && now !== 'unavailable' && now !== 'unknown' && ((eid === B.script && now === 'on') || (eid === B.active && now === 'on') || (!B.script && B.evs.includes(eid)))) bellRing();
+  if (B && eid === B.lastS && Viewer.el) Viewer.renderBell();
+  if (B && (eid === B.lastS || eid === B.active || eid === B.script) && S.sheet && S.sheet.type === 'bell') schedule();
   // pralka skończyła
   const R = IDX ? IDX.roles : null;
   if (R && eid === R.washer_state && was && was !== now && /skoncz|finish|koniec|gotow/.test(norm(now)) && !/skoncz|finish|koniec|gotow/.test(norm(was))) toast('Pranie skończone', { icon: 'wash', ms: 8000 });
@@ -2118,6 +2178,15 @@ function onStateChange(eid, prev, next) {
   if (R && eid === R.garage && now === 'open' && was && was !== 'open' && was !== 'opening') SFX.play('alarm');
   if (R && eid === R.garage && now === 'opening' && was && was !== 'opening') SFX.play('alarm');
   if (R && eid === R.garage && was && was !== now && (now === 'open' || now === 'closed') && !S.sheet && !Saver.on) toast(now === 'open' ? 'Brama otwarta' : 'Brama zamknięta', { icon: 'garage' });
+}
+function bellRing() {
+  if (Date.now() - (lastAlert.bell || 0) < 25000) return;
+  lastAlert.bell = Date.now(); schedule();
+  // okno z HA (browser_mod) już pokazuje kamerę na tym ekranie - wtedy tylko krótki komunikat, bez drugiego okna
+  let bm = false; try { bm = !!(window.parent !== window && window.parent.browser_mod && window.parent.browser_mod.registered && sv('input_boolean.dzwonek_okno') === 'on'); } catch (e) { bm = false; }
+  const cam = gateCam();
+  if (S.dev.bellPop && cam && !bm) Viewer.open(cam, { alert: hhmm(new Date()), title: 'Ktoś dzwoni do bramy', bell: Date.now() });
+  else { SFX.play('alarm'); buzz([60, 80, 60]); toast('Ktoś dzwoni do bramy', { icon: 'bell', ms: 12000, action: ['Pokaż', () => openSheet('bell')] }); }
 }
 function onStatesLoaded() { loadEvents(); setTimeout(camRefresh, 300); }
 

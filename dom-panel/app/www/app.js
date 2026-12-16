@@ -1136,7 +1136,7 @@ function wWasher() {
   return `<section class="card w-wash ${w.running ? 'run' : ''} ${w.done ? 'done' : ''}" data-act="washer">
     <div class="w-h">${ic('wash', 18)}<span>Pralka</span></div>
     <div class="w-wash-b">${ring(p, 58, 6)}<div><b>${w.running ? (w.left !== null ? dur(w.left) : 'pierze') : esc(w.label.charAt(0).toUpperCase() + w.label.slice(1))}</b>
-      <span class="sub">${w.running ? (w.fin ? 'koniec o ' + hhmm(w.fin) : esc(w.label)) : w.done ? 'skończyła ' + esc(rel(w.since)) : 'nic się nie pierze'}</span>
+      <span class="sub">${w.running ? (w.fin ? 'koniec o ' + hhmm(w.fin) : esc(w.label)) : w.done ? 'skończyła ' + esc(rel(w.since)) : /opozn|delayed/.test(norm(w.label)) ? 'czeka na opóźniony start' : /pauz/.test(norm(w.label)) ? 'wstrzymana' : 'nic się nie pierze'}</span>
       ${hc.prog && ok(hc.prog) ? `<span class="sub">${esc(sv(hc.prog))}${hc.door && ok(hc.door) ? ' · drzwi ' + esc(DOOR_PL[sv(hc.door)] || sv(hc.door)) : ''}</span>` : ''}</div></div>
     ${washBtns(w, hc, false)}
   </section>`;

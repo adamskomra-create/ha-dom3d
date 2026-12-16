@@ -1,3 +1,7 @@
+## 0.2.32
+
+- Karta pralki: przy opóźnionym starcie pisze „czeka na opóźniony start”, a przy pauzie „wstrzymana” zamiast „nic się nie pierze”.
+
 ## 0.2.31
 
 - Nowa zakładka „Ogrzewanie” (tylko administrator): tryb ogrzewania domu (bez HA / do temperatury / w taniej strefie), cel, obniżenie w przerwie, termostat w przerwie, histereza; ciepła woda (tryb dogrzewania, tylko w taniej strefie, minimum awaryjne, „Podgrzej wodę”); taryfa G12w (strefy, weekend, ceny kWh); praca pompy (sprężarka, starty, grzanie wody, grzałka). Przejście także z karty pompy w „Klimacie”.

@@ -1020,3 +1020,8 @@ html.crt .v-bell-in img, html.crt .bell-h img, html.crt .bell-hero img { filter:
 .bell-hero img { max-height: min(46vh, 440px); }
 /* 0.2.29: listy encji w Ustawieniach nie wychodzą poza kartę */
 .role { min-width: 0; } .role select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+/* 0.2.30: otwarte drzwi i okna na wygaszaczu */
+.sv-opens { margin-top: 14px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.sv-open { display: inline-flex; align-items: center; gap: 10px; padding: 9px 20px; border-radius: 999px; font-size: clamp(16px, calc(2 * var(--vw)), 22px); font-weight: 600; background: #F59E0B; color: #111; }
+.saver.has-ctl .sv-opens { margin-top: 10px; } .saver.has-ctl .sv-open { padding: 6px 16px; }
+html.crt .sv-open { border-radius: 4px; background: #FFB347; color: #03110A; }

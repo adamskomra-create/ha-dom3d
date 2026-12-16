@@ -8,6 +8,7 @@ function statusChips() {
   out.push(chip('therm', Number.isFinite(h.t) ? f1(h.t) + '° w domu' : 'Temperatura', 'go:climate'));
   out.push(chip('bulb', on ? on + ' ' + plural(on, 'światło', 'światła', 'świateł') : 'Światła wył.', 'go:lights', on ? 'warm' : ''));
   if (g) out.push(chip('garage', 'Brama ' + g.label.toLowerCase(), 'gate', g.open ? 'warn' : ''));
+  const op = openings(); if (op.length) out.push(chip('door', op.length === 1 ? op[0].name + ' - otwarte' : 'Otwarte: ' + op.map((o) => o.name).join(', '), 'sheet:open', 'warn'));
   const db = doorbell(); if (db && (db.ringing || (db.last && Date.now() - db.last < 12 * 3600000))) out.push(chip('bell', db.ringing ? 'Ktoś dzwoni' : 'Dzwonek ' + rel(db.last), 'sheet:bell', db.ringing || doorbellFresh() ? 'warn' : ''));
   if (w && (w.running || w.done)) out.push(chip('wash', w.running ? 'Pralka' + (w.left !== null ? ' · ' + dur(w.left) : '') : 'Pranie gotowe', 'washer', w.done ? 'ok' : ''));
   const sc = X.kids.length ? school() : null;

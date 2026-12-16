@@ -99,7 +99,10 @@ function index() {
     bell = { ev: bellEv, batt: (di && ids.find((e) => e.startsWith('sensor.') && dc(e) === 'battery' && er[e] && er[e].di === di)) || null, lastS: bellLast, script: bellScript, active: bellActive,
       evs: di ? ids.filter((e) => e.startsWith('event.') && er[e] && er[e].di === di) : (bellEv ? [bellEv] : []) };
   }
-  IDX = { er, areaOf, skip, plat, areas, floors, floorOf, roles, lights, kids, schoolMsg, persons, cameras, camObj, frigCam, rooms, media, cwu, pumpFlags, bell };
+  const swDev = new Set(ids.filter((e) => e.startsWith('switch.') && er[e] && er[e].di).map((e) => er[e].di));
+  const contacts = ids.filter((e) => e.startsWith('binary_sensor.') && ['door', 'window', 'opening', 'garage_door'].includes(dc(e)) && !skip(e)
+    && !(dc(e) === 'garage_door' && roles.garage) && !(er[e] && er[e].di && swDev.has(er[e].di)));
+  IDX = { er, areaOf, skip, plat, areas, floors, floorOf, roles, lights, kids, schoolMsg, persons, cameras, camObj, frigCam, rooms, media, cwu, pumpFlags, bell, contacts };
   return IDX;
 }
 
@@ -170,6 +173,13 @@ function doorbell() {
     battery: b.batt ? num(b.batt) : NaN, dead: !!(b.ev && sv(b.ev) === 'unavailable'),
     ringing: (b.active && sv(b.active) === 'on') || (b.script && sv(b.script) === 'on') };
 }
+// otwarte drzwi i okna (czujniki otwarcia)
+function contactName(e) {
+  let n = fname(e).replace(/czujnik\s*/i, '').replace(/otwarci[ae]\s*/i, '').replace(/\(nowy\)/i, '').replace(/\s+/g, ' ').trim();
+  if (/^dom$/i.test(n) || !n) n = 'Drzwi wejściowe';
+  return n.charAt(0).toUpperCase() + n.slice(1);
+}
+function openings() { return (index().contacts || []).filter((e) => sv(e) === 'on').map((e) => ({ e, name: contactName(e), since: st(e) && st(e).last_changed })); }
 function doorbellFresh() { const d = doorbell(); return !!(d && (d.ringing || (d.last && Date.now() - d.last < 10 * 60000))); }
 function garage() {
   const e = index().roles.garage; if (!e) return null;
@@ -282,6 +292,7 @@ function issues() {
   const X = index(); const out = []; const g = garage(); const h = houseTemp();
   if (!S.connected) out.push({ lv: 'bad', icon: 'wifi', t: 'Brak połączenia z domem' });
   if (g && g.open) out.push({ lv: 'warn', icon: 'garage', t: 'Brama otwarta' + (g.last ? ' · ' + rel(g.last) : ''), act: 'gate' });
+  const op = openings(); if (op.length) out.push({ lv: 'warn', icon: 'door', t: 'Otwarte: ' + op.map((o) => o.name).join(', '), act: 'sheet:open' });
   const p = num(X.roles.hp_pressure); if (Number.isFinite(p) && p > 0 && p < 1) out.push({ lv: 'bad', icon: 'alert', t: 'Niskie ciśnienie: ' + f1(p) + ' bar', act: 'go:climate' });
   const bell = X.bell;
   if (bell && bell.ev && sv(bell.ev) === 'unavailable') out.push({ lv: 'bad', icon: 'bell', t: 'Dzwonek przy bramie nie działa' + (bell.batt ? ' - wymień baterię' : ''), act: S.me.admin ? 'go:system' : '' });

@@ -57,6 +57,7 @@ const Saver = {
     this.el.querySelector('.sv-in').innerHTML = `<div class="sv-time">${hhmm(d)}</div><div class="sv-date">${esc(dateLine(d))}</div>
       <div class="sv-w">${Number.isFinite(out) ? `<span>${ic(w && /sun|clear/.test(w.key || '') ? (isNight() ? 'moon' : 'sun') : 'cloud', 26)}${f1(out, 0)}°${w ? ' ' + esc(w.cond) : ''}</span>` : ''}${Number.isFinite(h.t) ? `<span>${ic('home', 24)}${f1(h.t)}° w domu</span>` : ''}</div>
       ${gar}
+      ${(() => { const op = S.loaded ? openings() : []; return op.length ? `<div class="sv-opens">${op.slice(0, 4).map((o) => `<div class="sv-open" role="status">${ic('door', 24)}<span>${esc(o.name)} - otwarte${o.since ? ' · ' + esc(rel(o.since)) : ''}</span></div>`).join('')}</div>` : ''; })()}
       <div class="sv-items">${this.items().map(([tone, icon, t]) => `<div class="sv-it ${tone}">${ic(icon, 20)}<span>${esc(t)}</span></div>`).join('')}</div>`;
   },
 };
@@ -83,6 +84,11 @@ function onStateChange(eid, prev, next) {
   if (B && was && was !== now && now !== 'unavailable' && now !== 'unknown' && ((eid === B.script && now === 'on') || (eid === B.active && now === 'on') || (!B.script && B.evs.includes(eid)))) bellRing();
   if (B && eid === B.lastS && Viewer.el) Viewer.renderBell();
   if (B && (eid === B.lastS || eid === B.active || eid === B.script) && S.sheet && S.sheet.type === 'bell') schedule();
+  // drzwi albo okno otwarte / zamknięte
+  if (IDX && IDX.contacts && IDX.contacts.includes(eid) && was && was !== now) {
+    if (Saver.on) Saver.render(); else schedule();
+    if (now === 'on' && was === 'off' && !S.sheet) toast(contactName(eid) + ' - otwarte', { icon: 'door', ms: 5000 });
+  }
   // pralka skończyła
   const R = IDX ? IDX.roles : null;
   if (R && eid === R.washer_state && was && was !== now && /skoncz|finish|koniec|gotow/.test(norm(now)) && !/skoncz|finish|koniec|gotow/.test(norm(was))) toast('Pranie skończone', { icon: 'wash', ms: 8000 });

@@ -1,3 +1,8 @@
+## 0.2.30
+
+- Otwarte drzwi i okna na każdym ekranie: pomarańczowy znacznik „Otwarte: …” na stronie głównej i w pasku stanu, na wygaszaczu osobna pozycja z czasem („Drzwi tarasowe - otwarte · 7 min temu”), krótki komunikat w chwili otwarcia.
+- Arkusz „Drzwi i okna” (dotknięcie znacznika): wszystkie czujniki otwarcia ze stanem. Brama garażowa zostaje przy swoim alarmie, wejścia modułów przekaźnikowych nie są liczone jako czujniki.
+
 ## 0.2.29
 
 - Ustawienia → „Głośnik w salonie”: głośność komunikatów na Nest Mini (20-100%) i przycisk „Sprawdź głośność”. Działa z każdego ekranu, także z tabletu. Wymaga pomocnika `input_number.glosnosc_glosnika` i skryptu `script.glosnik_test`.

@@ -137,6 +137,7 @@ const I = {
   images: '<rect x="3" y="5" width="15" height="13" rx="2"/><path d="M6 21h13a2 2 0 0 0 2-2V8"/><path d="m3.5 15 4-4 3.5 3.5 2-2L17.5 17"/>',
   play: '<path d="M7 4.5v15l12.5-7.5L7 4.5Z"/>', pause: '<path d="M8.5 5v14M15.5 5v14" stroke-width="2.6"/>', live: '<circle cx="12" cy="12" r="3.5"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4"/>',
   speaker: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+  door: '<path d="M6 21V4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21"/><path d="M3.5 21h17"/><circle cx="14.5" cy="12.5" r=".9"/>',
   bell: '<path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 2h-15L6 16.5Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>', alert: '<path d="M12 3.5 2.5 20h19L12 3.5Z"/><path d="M12 10v4.5"/><path d="M12 17.3v.2"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><path d="M12 7.8v.2"/>',
@@ -511,7 +512,10 @@ function index() {
     bell = { ev: bellEv, batt: (di && ids.find((e) => e.startsWith('sensor.') && dc(e) === 'battery' && er[e] && er[e].di === di)) || null, lastS: bellLast, script: bellScript, active: bellActive,
       evs: di ? ids.filter((e) => e.startsWith('event.') && er[e] && er[e].di === di) : (bellEv ? [bellEv] : []) };
   }
-  IDX = { er, areaOf, skip, plat, areas, floors, floorOf, roles, lights, kids, schoolMsg, persons, cameras, camObj, frigCam, rooms, media, cwu, pumpFlags, bell };
+  const swDev = new Set(ids.filter((e) => e.startsWith('switch.') && er[e] && er[e].di).map((e) => er[e].di));
+  const contacts = ids.filter((e) => e.startsWith('binary_sensor.') && ['door', 'window', 'opening', 'garage_door'].includes(dc(e)) && !skip(e)
+    && !(dc(e) === 'garage_door' && roles.garage) && !(er[e] && er[e].di && swDev.has(er[e].di)));
+  IDX = { er, areaOf, skip, plat, areas, floors, floorOf, roles, lights, kids, schoolMsg, persons, cameras, camObj, frigCam, rooms, media, cwu, pumpFlags, bell, contacts };
   return IDX;
 }
 
@@ -582,6 +586,13 @@ function doorbell() {
     battery: b.batt ? num(b.batt) : NaN, dead: !!(b.ev && sv(b.ev) === 'unavailable'),
     ringing: (b.active && sv(b.active) === 'on') || (b.script && sv(b.script) === 'on') };
 }
+// otwarte drzwi i okna (czujniki otwarcia)
+function contactName(e) {
+  let n = fname(e).replace(/czujnik\s*/i, '').replace(/otwarci[ae]\s*/i, '').replace(/\(nowy\)/i, '').replace(/\s+/g, ' ').trim();
+  if (/^dom$/i.test(n) || !n) n = 'Drzwi wejściowe';
+  return n.charAt(0).toUpperCase() + n.slice(1);
+}
+function openings() { return (index().contacts || []).filter((e) => sv(e) === 'on').map((e) => ({ e, name: contactName(e), since: st(e) && st(e).last_changed })); }
 function doorbellFresh() { const d = doorbell(); return !!(d && (d.ringing || (d.last && Date.now() - d.last < 10 * 60000))); }
 function garage() {
   const e = index().roles.garage; if (!e) return null;
@@ -694,6 +705,7 @@ function issues() {
   const X = index(); const out = []; const g = garage(); const h = houseTemp();
   if (!S.connected) out.push({ lv: 'bad', icon: 'wifi', t: 'Brak połączenia z domem' });
   if (g && g.open) out.push({ lv: 'warn', icon: 'garage', t: 'Brama otwarta' + (g.last ? ' · ' + rel(g.last) : ''), act: 'gate' });
+  const op = openings(); if (op.length) out.push({ lv: 'warn', icon: 'door', t: 'Otwarte: ' + op.map((o) => o.name).join(', '), act: 'sheet:open' });
   const p = num(X.roles.hp_pressure); if (Number.isFinite(p) && p > 0 && p < 1) out.push({ lv: 'bad', icon: 'alert', t: 'Niskie ciśnienie: ' + f1(p) + ' bar', act: 'go:climate' });
   const bell = X.bell;
   if (bell && bell.ev && sv(bell.ev) === 'unavailable') out.push({ lv: 'bad', icon: 'bell', t: 'Dzwonek przy bramie nie działa' + (bell.batt ? ' - wymień baterię' : ''), act: S.me.admin ? 'go:system' : '' });
@@ -842,6 +854,7 @@ function statusChips() {
   out.push(chip('therm', Number.isFinite(h.t) ? f1(h.t) + '° w domu' : 'Temperatura', 'go:climate'));
   out.push(chip('bulb', on ? on + ' ' + plural(on, 'światło', 'światła', 'świateł') : 'Światła wył.', 'go:lights', on ? 'warm' : ''));
   if (g) out.push(chip('garage', 'Brama ' + g.label.toLowerCase(), 'gate', g.open ? 'warn' : ''));
+  const op = openings(); if (op.length) out.push(chip('door', op.length === 1 ? op[0].name + ' - otwarte' : 'Otwarte: ' + op.map((o) => o.name).join(', '), 'sheet:open', 'warn'));
   const db = doorbell(); if (db && (db.ringing || (db.last && Date.now() - db.last < 12 * 3600000))) out.push(chip('bell', db.ringing ? 'Ktoś dzwoni' : 'Dzwonek ' + rel(db.last), 'sheet:bell', db.ringing || doorbellFresh() ? 'warn' : ''));
   if (w && (w.running || w.done)) out.push(chip('wash', w.running ? 'Pralka' + (w.left !== null ? ' · ' + dur(w.left) : '') : 'Pranie gotowe', 'washer', w.done ? 'ok' : ''));
   const sc = X.kids.length ? school() : null;
@@ -1452,6 +1465,7 @@ function sheetHtml() {
     case 'floor': r = shFloor(s.id); break;
     case 'gate': r = shGate(); break;
     case 'bell': r = shBell(s.id); break;
+    case 'open': r = shOpen(); break;
     case 'washer': r = shWasher(); break;
     case 'away': case 'night': case 'film': r = shScene(s.type); break;
     case 'more': r = shMore(); break;
@@ -1522,6 +1536,13 @@ function shBell(sel) {
   const btns = `<div class="row-btns">${cam ? `<button class="btn" data-act="camLive:${esc(cam)}">${ic('live', 18)}Kamera na żywo</button>` : ''}${d.script ? `<button class="btn ghost" data-act="bellTest">${ic('bell', 18)}${S.bellArm ? 'Na pewno? Zadzwoni w domu' : 'Zadzwoń próbnie'}</button>` : ''}</div>`;
   const list = items.length > 1 ? `<h3 class="sub-h">Historia</h3><div class="bell-list" role="list">${items.slice(0, 15).map((h) => `<button class="bell-h ${h === cur ? 'on' : ''}" role="listitem" data-act="sheet:bell:${esc(h.foto)}" ${h.foto ? '' : 'disabled'}>${h.foto ? `<img alt="" loading="lazy" src="${esc(h.foto)}">` : `<span class="bell-ph">${ic('bell', 18)}</span>`}<span><b>${esc(rel(h.t))}</b><i>${esc(h.opis && h.opis !== 'Brak opisu' ? h.opis : '')}</i></span></button>`).join('')}</div>` : '';
   return { title: d.ringing ? 'Ktoś dzwoni' : 'Dzwonek przy bramie', sub: d.last ? 'ostatnio ' + esc(rel(d.last)) : 'brak historii', icon: 'bell', iconOn: d.ringing, body: hero + kv + btns + list, cls: 'sh-wide sh-bell' };
+}
+function shOpen() {
+  const all = index().contacts || []; if (!all.length) return null;
+  const rows = all.map((e) => ({ e, name: contactName(e), on: sv(e) === 'on', bad: sv(e) === 'unavailable', t: st(e) && st(e).last_changed })).sort((a, b) => (b.on - a.on) || a.name.localeCompare(b.name, 'pl'));
+  const n = rows.filter((x) => x.on).length;
+  const body = `<div class="list">${rows.map((x) => `<div class="li"><span>${esc(x.name)}</span><b class="${x.on ? 'warnc' : x.bad ? 'badc' : ''}">${x.on ? 'otwarte · ' + esc(rel(x.t)) : x.bad ? 'nie odpowiada' : 'zamknięte'}</b></div>`).join('')}</div>`;
+  return { title: n ? 'Otwarte: ' + n : 'Wszystko zamknięte', sub: 'drzwi i okna', icon: 'door', iconOn: !!n, body };
 }
 function shWasher() {
   const w = washer(); if (!w) return null;
@@ -2156,6 +2177,7 @@ const Saver = {
     this.el.querySelector('.sv-in').innerHTML = `<div class="sv-time">${hhmm(d)}</div><div class="sv-date">${esc(dateLine(d))}</div>
       <div class="sv-w">${Number.isFinite(out) ? `<span>${ic(w && /sun|clear/.test(w.key || '') ? (isNight() ? 'moon' : 'sun') : 'cloud', 26)}${f1(out, 0)}°${w ? ' ' + esc(w.cond) : ''}</span>` : ''}${Number.isFinite(h.t) ? `<span>${ic('home', 24)}${f1(h.t)}° w domu</span>` : ''}</div>
       ${gar}
+      ${(() => { const op = S.loaded ? openings() : []; return op.length ? `<div class="sv-opens">${op.slice(0, 4).map((o) => `<div class="sv-open" role="status">${ic('door', 24)}<span>${esc(o.name)} - otwarte${o.since ? ' · ' + esc(rel(o.since)) : ''}</span></div>`).join('')}</div>` : ''; })()}
       <div class="sv-items">${this.items().map(([tone, icon, t]) => `<div class="sv-it ${tone}">${ic(icon, 20)}<span>${esc(t)}</span></div>`).join('')}</div>`;
   },
 };
@@ -2182,6 +2204,11 @@ function onStateChange(eid, prev, next) {
   if (B && was && was !== now && now !== 'unavailable' && now !== 'unknown' && ((eid === B.script && now === 'on') || (eid === B.active && now === 'on') || (!B.script && B.evs.includes(eid)))) bellRing();
   if (B && eid === B.lastS && Viewer.el) Viewer.renderBell();
   if (B && (eid === B.lastS || eid === B.active || eid === B.script) && S.sheet && S.sheet.type === 'bell') schedule();
+  // drzwi albo okno otwarte / zamknięte
+  if (IDX && IDX.contacts && IDX.contacts.includes(eid) && was && was !== now) {
+    if (Saver.on) Saver.render(); else schedule();
+    if (now === 'on' && was === 'off' && !S.sheet) toast(contactName(eid) + ' - otwarte', { icon: 'door', ms: 5000 });
+  }
   // pralka skończyła
   const R = IDX ? IDX.roles : null;
   if (R && eid === R.washer_state && was && was !== now && /skoncz|finish|koniec|gotow/.test(norm(now)) && !/skoncz|finish|koniec|gotow/.test(norm(was))) toast('Pranie skończone', { icon: 'wash', ms: 8000 });

@@ -14,6 +14,7 @@ function sheetHtml() {
     case 'floor': r = shFloor(s.id); break;
     case 'gate': r = shGate(); break;
     case 'bell': r = shBell(s.id); break;
+    case 'open': r = shOpen(); break;
     case 'washer': r = shWasher(); break;
     case 'away': case 'night': case 'film': r = shScene(s.type); break;
     case 'more': r = shMore(); break;
@@ -84,6 +85,13 @@ function shBell(sel) {
   const btns = `<div class="row-btns">${cam ? `<button class="btn" data-act="camLive:${esc(cam)}">${ic('live', 18)}Kamera na żywo</button>` : ''}${d.script ? `<button class="btn ghost" data-act="bellTest">${ic('bell', 18)}${S.bellArm ? 'Na pewno? Zadzwoni w domu' : 'Zadzwoń próbnie'}</button>` : ''}</div>`;
   const list = items.length > 1 ? `<h3 class="sub-h">Historia</h3><div class="bell-list" role="list">${items.slice(0, 15).map((h) => `<button class="bell-h ${h === cur ? 'on' : ''}" role="listitem" data-act="sheet:bell:${esc(h.foto)}" ${h.foto ? '' : 'disabled'}>${h.foto ? `<img alt="" loading="lazy" src="${esc(h.foto)}">` : `<span class="bell-ph">${ic('bell', 18)}</span>`}<span><b>${esc(rel(h.t))}</b><i>${esc(h.opis && h.opis !== 'Brak opisu' ? h.opis : '')}</i></span></button>`).join('')}</div>` : '';
   return { title: d.ringing ? 'Ktoś dzwoni' : 'Dzwonek przy bramie', sub: d.last ? 'ostatnio ' + esc(rel(d.last)) : 'brak historii', icon: 'bell', iconOn: d.ringing, body: hero + kv + btns + list, cls: 'sh-wide sh-bell' };
+}
+function shOpen() {
+  const all = index().contacts || []; if (!all.length) return null;
+  const rows = all.map((e) => ({ e, name: contactName(e), on: sv(e) === 'on', bad: sv(e) === 'unavailable', t: st(e) && st(e).last_changed })).sort((a, b) => (b.on - a.on) || a.name.localeCompare(b.name, 'pl'));
+  const n = rows.filter((x) => x.on).length;
+  const body = `<div class="list">${rows.map((x) => `<div class="li"><span>${esc(x.name)}</span><b class="${x.on ? 'warnc' : x.bad ? 'badc' : ''}">${x.on ? 'otwarte · ' + esc(rel(x.t)) : x.bad ? 'nie odpowiada' : 'zamknięte'}</b></div>`).join('')}</div>`;
+  return { title: n ? 'Otwarte: ' + n : 'Wszystko zamknięte', sub: 'drzwi i okna', icon: 'door', iconOn: !!n, body };
 }
 function shWasher() {
   const w = washer(); if (!w) return null;

@@ -364,8 +364,10 @@ function viewSystem(wide) {
   const unav = ids.filter((e) => sv(e) === 'unavailable' && !X.skip(e) && !/^(update|button|scene|event|image|notify|tts|stt|conversation|ai_task)\./.test(e));
   // baterie: słabe (<25%) i takie, które niedawno przestały odpowiadać (najczęściej rozładowane); bez telefonów i starych, dawno martwych parowań
   const phone = (e) => /_battery_level$/.test(e);
-  const lowBat = ids.filter((e) => !X.skip(e) && !phone(e) && ((e.startsWith('sensor.') && dc(e) === 'battery' && num(e) < 25) || (e.startsWith('binary_sensor.') && dc(e) === 'battery' && sv(e) === 'on')));
-  const deadBat = ids.filter((e) => !X.skip(e) && !phone(e) && e.startsWith('sensor.') && dc(e) === 'battery' && sv(e) === 'unavailable' && S.states[e].last_changed && Date.now() - new Date(S.states[e].last_changed) < 14 * 864e5);
+  // baterie to zwykle encje diagnostyczne, więc pomijamy tylko ukryte
+  const hidden = (e) => !!(X.er[e] && X.er[e].hb);
+  const lowBat = ids.filter((e) => !hidden(e) && !phone(e) && ((e.startsWith('sensor.') && dc(e) === 'battery' && num(e) < 25) || (e.startsWith('binary_sensor.') && dc(e) === 'battery' && sv(e) === 'on')));
+  const deadBat = ids.filter((e) => !hidden(e) && !phone(e) && e.startsWith('sensor.') && dc(e) === 'battery' && sv(e) === 'unavailable' && S.states[e].last_changed && Date.now() - new Date(S.states[e].last_changed) < 14 * 864e5);
   const upd = ids.filter((e) => e.startsWith('update.') && sv(e) === 'on');
   const autos = ids.filter((e) => e.startsWith('automation.')).sort((a, b) => String(attr(b, 'last_triggered') || '').localeCompare(String(attr(a, 'last_triggered') || '')));
   const deadTemps = X.rooms.flatMap((r) => r.temps.filter((e) => !ok(e)).map((e) => [e, r.name]));

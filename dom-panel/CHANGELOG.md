@@ -1,3 +1,7 @@
+## 0.2.22
+
+- Baterie do wymiany: uwzględnia czujniki baterii oznaczone w HA jako diagnostyczne (większość urządzeń Zigbee).
+
 ## 0.2.21
 
 - Dzwonek: gdy przycisk dzwonka przestanie odpowiadać, status domu pokazuje „Dzwonek przy bramie nie działa - wymień baterię” (na wszystkich ekranach, także na tablecie). Przy baterii poniżej 25% ostrzeżenie z procentem.

@@ -1,3 +1,9 @@
+## 0.2.27
+
+- Ciemny wygaszacz przez całą dobę: czarne tło i białe cyfry (Ustawienia → Ciemny wygaszacz; wyłączony = stary tryb ciemny tylko nocą).
+- Bez szarego tekstu: opisy, etykiety i nieaktywne zakładki są czarne w jasnym motywie i białe w ciemnym (Klasyczny i Studio). Kineskop bez zmian.
+- Napis na suwaku garażu na wygaszaczu jest znów czytelny.
+
 ## 0.2.26
 
 - Dźwięk delikatnego pikania bramy (`/media/dom-panel-dzwieki/brama-pikanie.mp3`) dla automatyzacji HA - dodatek kopiuje go do mediów przy starcie.

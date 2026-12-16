@@ -42,8 +42,8 @@ const Saver = {
     if (!this.el) return;
     const d = new Date(); const w = S.loaded ? weather() : null; const out = S.loaded ? outside() : NaN; const h = S.loaded ? houseTemp() : { t: NaN };
     this.el.classList.toggle('night', S.dev.dim && isNight());
-    // nocą odwrócone kolory: czarny ekran (także bez jasnej obudowy telewizora w Kineskopie) i jasne cyfry
-    const inv = S.dev.savInv && isNight();
+    // ciemny wygaszacz: czarny ekran (także bez jasnej obudowy telewizora w Kineskopie) i białe cyfry - zawsze albo tylko nocą
+    const inv = S.dev.savDark || (S.dev.savInv && isNight());
     this.el.classList.toggle('inv', inv); document.documentElement.classList.toggle('saver-inv', inv);
     // garaż zawsze na wygaszaczu: zamknięty spokojnie, otwarty miga na czerwono (razem z czerwoną poświatą przy krawędziach ekranu)
     const g = S.loaded ? garage() : null; const gOpen = !!(g && g.okk && g.s !== 'closed');

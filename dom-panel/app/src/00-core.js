@@ -35,6 +35,7 @@ const S = {
     gate: LS.get('gate', KIOSK_DEFAULT ? '1' : '0') === '1',
     dim: LS.get('dim', KIOSK_DEFAULT ? '1' : '0') === '1',
     savInv: LS.get('savInv', '1') === '1',
+    savDark: LS.get('savDark', '1') === '1',
   },
   cal: [], calAt: 0, hist: {}, histAt: {}, events: [], eventsAt: 0, shots: [], shotsAt: 0,
   drag: null, held: 0, pending: {}, msgId: 1, saver: false, lastInput: Date.now(), opt: {}, det: {},

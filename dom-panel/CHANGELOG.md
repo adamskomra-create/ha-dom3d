@@ -1,3 +1,7 @@
+## 0.2.26
+
+- Dźwięk delikatnego pikania bramy (`/media/dom-panel-dzwieki/brama-pikanie.mp3`) dla automatyzacji HA - dodatek kopiuje go do mediów przy starcie.
+
 ## 0.2.25
 
 - Wygaszacz: suwak „Przesuń, aby otworzyć garaż” / „zamknąć garaż” na dole ekranu. Przesunięcie (nie samo dotknięcie), żeby nie otworzyć przypadkiem; wygaszacz zostaje, a stan garażu od razu się zmienia. Dotknięcie gdzie indziej dalej budzi panel.

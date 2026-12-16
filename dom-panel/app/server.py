@@ -22,6 +22,7 @@ import io
 import json
 import logging
 import os
+import shutil
 import time
 from urllib.parse import quote
 
@@ -35,7 +36,7 @@ except Exception:  # noqa
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.2.25"
+VERSION = "0.2.26"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -770,8 +771,26 @@ async def bump_dashboards():
             LOG.info("Pulpit %s: adres panelu z wersją %s (%s)", up, VERSION, "ok" if saved.get("success") else (saved.get("error") or {}).get("message"))
 
 
+def publish_sounds():
+    """Dźwięki dla automatyzacji (np. pikanie bramy) do /media/dom-panel-dzwieki - widoczne w HA jako media lokalne."""
+    src = os.path.join(HERE, "sounds")
+    dst = os.path.join(os.path.dirname(MEDIA.rstrip("/")) or "/media", "dom-panel-dzwieki")
+    if not os.path.isdir(src):
+        return
+    try:
+        os.makedirs(dst, exist_ok=True)
+        for name in os.listdir(src):
+            a = os.path.join(src, name)
+            b = os.path.join(dst, name)
+            if not os.path.exists(b) or os.path.getsize(b) != os.path.getsize(a):
+                shutil.copyfile(a, b)
+    except OSError as err:
+        LOG.warning("Dźwięki: %s", err)
+
+
 async def on_start(app):
     try:
+        await asyncio.get_running_loop().run_in_executor(None, publish_sounds)
         slug = await addon_slug()
         app["slug"] = slug
         await asyncio.get_running_loop().run_in_executor(None, publish_card, slug)

@@ -85,7 +85,7 @@ function index() {
   }).filter((r) => r.temps.length || r.lights.length || r.motion.length)
     .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
   const floorOf = (fid) => floors.find((f) => f.id === fid) || null;
-  const media = ids.filter((e) => e.startsWith('media_player.') && !skip(e) && sv(e) !== 'unavailable').slice(0, 3);
+  const media = ids.filter((e) => e.startsWith('media_player.') && !skip(e) && sv(e) !== 'unavailable' && plat(e) !== 'xbox' && !/xbox/.test(e)).slice(0, 3);
   const cwu = ids.find((e) => e.startsWith('script.') && /cwu|c_w_u|ciepla_woda|dhw/.test(e) && /wymus|boost|podgrz|grzej/.test(e)) || null;
   const pumpFlags = ids.filter((e) => e.startsWith('input_boolean.') && /^input_boolean\.(pompa|cwu|co)_/.test(e));
   // przycisk dzwonka (np. IKEA na Zigbee): encja zdarzenia + bateria tego samego urządzenia

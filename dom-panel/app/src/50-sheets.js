@@ -15,6 +15,7 @@ function sheetHtml() {
     case 'gate': r = shGate(); break;
     case 'bell': r = shBell(s.id); break;
     case 'vac': r = shVac(); break;
+    case 'xbox': r = shXbox(); break;
     case 'open': r = shOpen(); break;
     case 'washer': r = shWasher(); break;
     case 'away': case 'night': case 'film': r = shScene(s.type); break;
@@ -223,6 +224,12 @@ const ACT = {
   press: (e) => { call('button', 'press', { entity_id: e }); buzz(8); toast('Wysłane do urządzenia', { icon: 'check' }); },
   run: (e) => { call('script', 'turn_on', { entity_id: e }); buzz(8); toast('Uruchamiam', { icon: 'play' }); },
   vac: (cmd) => { const e = vacuumMain(); if (!e) return; call('vacuum', cmd, { entity_id: e }); buzz(8); toast({ start: 'Odkurzacz rusza', pause: 'Odkurzacz: pauza', return_to_base: 'Odkurzacz wraca do bazy', locate: 'Odkurzacz daje sygnał' }[cmd] || 'Wysłane', { icon: 'robot' }); },
+  mp: (svc) => {
+    const x = xbox(); if (!x) return; buzz(6);
+    if (svc === 'mute') { call('media_player', 'volume_mute', { entity_id: x.mp, is_volume_muted: !x.muted }); optimistic(x.mp, sv(x.mp), { is_volume_muted: !x.muted }); schedule(); return; }
+    if (svc === 'turn_on' || svc === 'turn_off') { optimistic(x.mp, svc === 'turn_on' ? 'on' : 'off'); schedule(); toast(svc === 'turn_on' ? 'Włączam Xboxa' : 'Wyłączam Xboxa', { icon: 'game' }); }
+    call('media_player', svc, { entity_id: x.mp });
+  },
   fan: (s) => { const e = vacuumMain(); if (!e) return; optimistic(e, sv(e), { fan_speed: s }); schedule(); call('vacuum', 'set_fan_speed', { entity_id: e, fan_speed: s }); },
   vol: (v) => {
     const e = 'input_number.glosnosc_glosnika'; if (!S.states[e]) return;

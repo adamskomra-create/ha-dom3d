@@ -1,3 +1,8 @@
+## 0.2.33
+
+- Karta Xbox na stronie głównej: okładka i nazwa gry, co się dzieje w grze, kto gra; przyciski pauza/graj, głośność, wyciszenie, wyłącz (albo „Włącz”, gdy konsola śpi). Arkusz z grafiką gry, gamerscore i wolnym miejscem na dysku konsoli.
+- Xbox nie dubluje się już w karcie odtwarzaczy.
+
 ## 0.2.32
 
 - Karta pralki: przy opóźnionym starcie pisze „czeka na opóźniony start”, a przy pauzie „wstrzymana” zamiast „nic się nie pierze”.

@@ -138,6 +138,8 @@ const I = {
   play: '<path d="M7 4.5v15l12.5-7.5L7 4.5Z"/>', pause: '<path d="M8.5 5v14M15.5 5v14" stroke-width="2.6"/>', live: '<circle cx="12" cy="12" r="3.5"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4"/>',
   speaker: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/>',
   door: '<path d="M6 21V4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21"/><path d="M3.5 21h17"/><circle cx="14.5" cy="12.5" r=".9"/>',
+  game: '<path d="M7 8.5h10a4.5 4.5 0 0 1 4.3 5.8l-1 3.3a2.2 2.2 0 0 1-3.8.8L14.8 16H9.2l-1.7 2.4a2.2 2.2 0 0 1-3.8-.8l-1-3.3A4.5 4.5 0 0 1 7 8.5Z"/><path d="M7.5 11.5v3M6 13h3M15.5 12.2v.1M17.5 13.8v.1"/>',
+  mute: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>',
   bell: '<path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 2h-15L6 16.5Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>', alert: '<path d="M12 3.5 2.5 20h19L12 3.5Z"/><path d="M12 10v4.5"/><path d="M12 17.3v.2"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><path d="M12 7.8v.2"/>',
@@ -498,7 +500,7 @@ function index() {
   }).filter((r) => r.temps.length || r.lights.length || r.motion.length)
     .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
   const floorOf = (fid) => floors.find((f) => f.id === fid) || null;
-  const media = ids.filter((e) => e.startsWith('media_player.') && !skip(e) && sv(e) !== 'unavailable').slice(0, 3);
+  const media = ids.filter((e) => e.startsWith('media_player.') && !skip(e) && sv(e) !== 'unavailable' && plat(e) !== 'xbox' && !/xbox/.test(e)).slice(0, 3);
   const cwu = ids.find((e) => e.startsWith('script.') && /cwu|c_w_u|ciepla_woda|dhw/.test(e) && /wymus|boost|podgrz|grzej/.test(e)) || null;
   const pumpFlags = ids.filter((e) => e.startsWith('input_boolean.') && /^input_boolean\.(pompa|cwu|co)_/.test(e));
   // przycisk dzwonka (np. IKEA na Zigbee): encja zdarzenia + bateria tego samego urządzenia
@@ -1105,7 +1107,7 @@ function viewHome(wide) {
   return `<div class="view home">${head}
     ${camsHtml}
     <div class="widgets">
-      ${wClimate()}${wWasher()}${wVacuum()}
+      ${wClimate()}${wWasher()}${wVacuum()}${wXbox()}
       ${wLightsOn()}
       ${wMedia()}
       ${wSchool()}
@@ -1618,6 +1620,53 @@ function washBtns(w, hc, big) {
   return out.length ? `<div class="row-btns wash-btns" data-stop>${out.join('')}</div>` : '';
 }
 
+// ------------------------------------------------------------------ Xbox: konsola (media_player) + profil gracza (sensory integracji Xbox)
+function xbox() {
+  const X = index(); const ids = Object.keys(S.states);
+  const mp = ids.find((e) => e.startsWith('media_player.') && (X.plat(e) === 'xbox' || /xbox/.test(e)) && !X.skip(e)); if (!mp) return null;
+  const xb = (e) => X.plat(e) === 'xbox';
+  const gamer = ids.find((e) => e.startsWith('binary_sensor.') && xb(e) && S.states['sensor.' + e.slice(14) + '_gamerscore']) || null;
+  const base = gamer ? gamer.slice(14) : null;
+  const g = (k) => (base && S.states['sensor.' + base + '_' + k] ? 'sensor.' + base + '_' + k : null);
+  const pickImg = (keys) => (base ? keys.map((k) => 'image.' + base + '_' + k).find((e) => S.states[e] && attr(e, 'entity_picture')) : null);
+  const img = pickImg(['box_art', 'poster', 'now_playing', 'titled_hero_art']); const hero = pickImg(['titled_hero_art', 'superhero_art', 'branded_key_art', 'box_art', 'poster']);
+  const sF = ids.find((e) => e.startsWith('sensor.') && xb(e) && /free_space/.test(e)); const sT = ids.find((e) => e.startsWith('sensor.') && xb(e) && /total_space/.test(e));
+  const game = g('now_playing') && ok(g('now_playing')) ? sv(g('now_playing')) : '';
+  let detail = g('status') && ok(g('status')) ? sv(g('status')) : '';
+  if (game && detail.startsWith(game)) detail = detail.slice(game.length).replace(/^\s*[-–:]\s*/, '');
+  if (/^(online|offline|home|ekran główny)$/i.test(detail)) detail = '';
+  const inG = base && S.states['binary_sensor.' + base + '_in_game'] ? sv('binary_sensor.' + base + '_in_game') === 'on' : false;
+  return { mp, on: !['off', 'unavailable', 'standby', 'unknown'].includes(sv(mp)), st: sv(mp), game, detail, inGame: inG,
+    online: gamer ? sv(gamer) === 'on' : null, gamer: gamer ? fname(gamer) : '', score: g('gamerscore') ? num(g('gamerscore')) : NaN,
+    pic: img ? attr(img, 'entity_picture') : null, hero: hero ? attr(hero, 'entity_picture') : null, free: sF ? num(sF) : NaN, total: sT ? num(sT) : NaN, muted: !!attr(mp, 'is_volume_muted') };
+}
+function xbBtns(x, big) {
+  const b = (act, icon, t, cls, lab) => `<button class="btn ${cls || 'ghost'} ${big ? '' : 'sm'} ${t ? '' : 'ico'}" data-act="${act}" aria-label="${esc(lab || t)}">${ic(icon, 18)}${t}</button>`;
+  if (!x.on) return `<div class="row-btns" data-stop>${b('mp:turn_on', 'power', 'Włącz', 'acc')}</div>`;
+  return `<div class="row-btns" data-stop>${b('mp:media_play_pause', 'pause', big ? 'Pauza / graj' : '', '', 'Pauza lub graj')}${b('mp:volume_down', 'minus', '', '', 'Ciszej')}${b('mp:volume_up', 'plus', '', '', 'Głośniej')}${b('mp:mute', 'mute', big ? (x.muted ? 'Włącz dźwięk' : 'Wycisz') : '', '', 'Wycisz')}${b('mp:turn_off', 'power', big ? 'Wyłącz' : '', '', 'Wyłącz konsolę')}</div>`;
+}
+function wXbox() {
+  const x = xbox(); if (!x) return '';
+  const tag = x.inGame ? 'w grze' : x.on ? 'włączona' : 'wyłączona';
+  return `<section class="card w-xbox ${x.on ? 'on' : ''}" data-act="sheet:xbox">
+    <div class="w-h">${ic('game', 18)}<span>Xbox</span><span class="tag ${x.inGame ? 'acc' : ''}">${tag}</span></div>
+    <div class="xb-b">${x.pic && (x.on || x.inGame) ? `<img class="xb-art" alt="" src="${esc(x.pic)}">` : `<span class="xb-ph">${ic('game', 28)}</span>`}
+      <div><b>${esc(x.game || (x.on ? 'Ekran główny' : 'Konsola wyłączona'))}</b>${x.detail ? `<span class="sub">${esc(x.detail)}</span>` : ''}${x.gamer && x.online ? `<span class="sub">${esc(x.gamer)} gra</span>` : ''}</div></div>
+    ${xbBtns(x, false)}
+  </section>`;
+}
+function shXbox() {
+  const x = xbox(); if (!x) return null;
+  const used = Number.isFinite(x.total) && Number.isFinite(x.free) ? x.total - x.free : NaN;
+  const body = `${x.hero || x.pic ? `<img class="xb-hero" alt="${esc(x.game || 'Xbox')}" src="${esc(x.hero || x.pic)}">` : ''}
+    <div class="kv"><div><span>Konsola</span><b>${x.on ? 'włączona' : 'wyłączona'}</b></div>${x.game ? `<div><span>Gra</span><b>${esc(x.game)}</b></div>` : ''}${x.detail ? `<div><span>W grze</span><b>${esc(x.detail)}</b></div>` : ''}
+    ${x.gamer ? `<div><span>Gracz</span><b>${esc(x.gamer)}${x.online === false ? ' · offline' : ''}</b></div>` : ''}${Number.isFinite(x.score) ? `<div><span>Gamerscore</span><b>${f1(x.score, 0)}</b></div>` : ''}
+    ${Number.isFinite(x.free) ? `<div><span>Wolne miejsce</span><b class="${x.free < 50 ? 'warnc' : ''}">${f1(x.free, 0)} GB${Number.isFinite(x.total) ? ' z ' + f1(x.total, 0) : ''}</b></div>` : ''}</div>
+    ${Number.isFinite(used) && x.total > 0 ? `<div class="xb-disk" role="img" aria-label="Zajęte ${f1(used / x.total * 100, 0)}% dysku"><i style="width:${(used / x.total * 100).toFixed(1)}%"></i></div>` : ''}
+    ${xbBtns(x, true)}`;
+  return { title: 'Xbox', sub: esc(x.game || (x.on ? 'włączona' : 'wyłączona')), icon: 'game', iconOn: x.on, body, cls: 'sh-wide sh-xbox' };
+}
+
 // ==== src/50-sheets.js
 // ------------------------------------------------------------------ arkusze (od dołu na telefonie, okno na tablecie)
 function openSheet(type, id) { S.sheet = { type, id: id || '' }; buzz(6); hideToast(); schedule(); }
@@ -1636,6 +1685,7 @@ function sheetHtml() {
     case 'gate': r = shGate(); break;
     case 'bell': r = shBell(s.id); break;
     case 'vac': r = shVac(); break;
+    case 'xbox': r = shXbox(); break;
     case 'open': r = shOpen(); break;
     case 'washer': r = shWasher(); break;
     case 'away': case 'night': case 'film': r = shScene(s.type); break;
@@ -1844,6 +1894,12 @@ const ACT = {
   press: (e) => { call('button', 'press', { entity_id: e }); buzz(8); toast('Wysłane do urządzenia', { icon: 'check' }); },
   run: (e) => { call('script', 'turn_on', { entity_id: e }); buzz(8); toast('Uruchamiam', { icon: 'play' }); },
   vac: (cmd) => { const e = vacuumMain(); if (!e) return; call('vacuum', cmd, { entity_id: e }); buzz(8); toast({ start: 'Odkurzacz rusza', pause: 'Odkurzacz: pauza', return_to_base: 'Odkurzacz wraca do bazy', locate: 'Odkurzacz daje sygnał' }[cmd] || 'Wysłane', { icon: 'robot' }); },
+  mp: (svc) => {
+    const x = xbox(); if (!x) return; buzz(6);
+    if (svc === 'mute') { call('media_player', 'volume_mute', { entity_id: x.mp, is_volume_muted: !x.muted }); optimistic(x.mp, sv(x.mp), { is_volume_muted: !x.muted }); schedule(); return; }
+    if (svc === 'turn_on' || svc === 'turn_off') { optimistic(x.mp, svc === 'turn_on' ? 'on' : 'off'); schedule(); toast(svc === 'turn_on' ? 'Włączam Xboxa' : 'Wyłączam Xboxa', { icon: 'game' }); }
+    call('media_player', svc, { entity_id: x.mp });
+  },
   fan: (s) => { const e = vacuumMain(); if (!e) return; optimistic(e, sv(e), { fan_speed: s }); schedule(); call('vacuum', 'set_fan_speed', { entity_id: e, fan_speed: s }); },
   vol: (v) => {
     const e = 'input_number.glosnosc_glosnika'; if (!S.states[e]) return;

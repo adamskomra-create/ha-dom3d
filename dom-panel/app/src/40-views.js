@@ -108,7 +108,7 @@ function viewHome(wide) {
   return `<div class="view home">${head}
     ${camsHtml}
     <div class="widgets">
-      ${wClimate()}${wWasher()}${wVacuum()}
+      ${wClimate()}${wWasher()}${wVacuum()}${wXbox()}
       ${wLightsOn()}
       ${wMedia()}
       ${wSchool()}

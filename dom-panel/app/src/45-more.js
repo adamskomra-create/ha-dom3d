@@ -162,3 +162,50 @@ function washBtns(w, hc, big) {
   if ((w.running || paused || delayed) && av(hc.stop)) out.push(b('press:' + hc.stop, 'x', delayed ? 'Anuluj start' : 'Stop'));
   return out.length ? `<div class="row-btns wash-btns" data-stop>${out.join('')}</div>` : '';
 }
+
+// ------------------------------------------------------------------ Xbox: konsola (media_player) + profil gracza (sensory integracji Xbox)
+function xbox() {
+  const X = index(); const ids = Object.keys(S.states);
+  const mp = ids.find((e) => e.startsWith('media_player.') && (X.plat(e) === 'xbox' || /xbox/.test(e)) && !X.skip(e)); if (!mp) return null;
+  const xb = (e) => X.plat(e) === 'xbox';
+  const gamer = ids.find((e) => e.startsWith('binary_sensor.') && xb(e) && S.states['sensor.' + e.slice(14) + '_gamerscore']) || null;
+  const base = gamer ? gamer.slice(14) : null;
+  const g = (k) => (base && S.states['sensor.' + base + '_' + k] ? 'sensor.' + base + '_' + k : null);
+  const pickImg = (keys) => (base ? keys.map((k) => 'image.' + base + '_' + k).find((e) => S.states[e] && attr(e, 'entity_picture')) : null);
+  const img = pickImg(['box_art', 'poster', 'now_playing', 'titled_hero_art']); const hero = pickImg(['titled_hero_art', 'superhero_art', 'branded_key_art', 'box_art', 'poster']);
+  const sF = ids.find((e) => e.startsWith('sensor.') && xb(e) && /free_space/.test(e)); const sT = ids.find((e) => e.startsWith('sensor.') && xb(e) && /total_space/.test(e));
+  const game = g('now_playing') && ok(g('now_playing')) ? sv(g('now_playing')) : '';
+  let detail = g('status') && ok(g('status')) ? sv(g('status')) : '';
+  if (game && detail.startsWith(game)) detail = detail.slice(game.length).replace(/^\s*[-–:]\s*/, '');
+  if (/^(online|offline|home|ekran główny)$/i.test(detail)) detail = '';
+  const inG = base && S.states['binary_sensor.' + base + '_in_game'] ? sv('binary_sensor.' + base + '_in_game') === 'on' : false;
+  return { mp, on: !['off', 'unavailable', 'standby', 'unknown'].includes(sv(mp)), st: sv(mp), game, detail, inGame: inG,
+    online: gamer ? sv(gamer) === 'on' : null, gamer: gamer ? fname(gamer) : '', score: g('gamerscore') ? num(g('gamerscore')) : NaN,
+    pic: img ? attr(img, 'entity_picture') : null, hero: hero ? attr(hero, 'entity_picture') : null, free: sF ? num(sF) : NaN, total: sT ? num(sT) : NaN, muted: !!attr(mp, 'is_volume_muted') };
+}
+function xbBtns(x, big) {
+  const b = (act, icon, t, cls, lab) => `<button class="btn ${cls || 'ghost'} ${big ? '' : 'sm'} ${t ? '' : 'ico'}" data-act="${act}" aria-label="${esc(lab || t)}">${ic(icon, 18)}${t}</button>`;
+  if (!x.on) return `<div class="row-btns" data-stop>${b('mp:turn_on', 'power', 'Włącz', 'acc')}</div>`;
+  return `<div class="row-btns" data-stop>${b('mp:media_play_pause', 'pause', big ? 'Pauza / graj' : '', '', 'Pauza lub graj')}${b('mp:volume_down', 'minus', '', '', 'Ciszej')}${b('mp:volume_up', 'plus', '', '', 'Głośniej')}${b('mp:mute', 'mute', big ? (x.muted ? 'Włącz dźwięk' : 'Wycisz') : '', '', 'Wycisz')}${b('mp:turn_off', 'power', big ? 'Wyłącz' : '', '', 'Wyłącz konsolę')}</div>`;
+}
+function wXbox() {
+  const x = xbox(); if (!x) return '';
+  const tag = x.inGame ? 'w grze' : x.on ? 'włączona' : 'wyłączona';
+  return `<section class="card w-xbox ${x.on ? 'on' : ''}" data-act="sheet:xbox">
+    <div class="w-h">${ic('game', 18)}<span>Xbox</span><span class="tag ${x.inGame ? 'acc' : ''}">${tag}</span></div>
+    <div class="xb-b">${x.pic && (x.on || x.inGame) ? `<img class="xb-art" alt="" src="${esc(x.pic)}">` : `<span class="xb-ph">${ic('game', 28)}</span>`}
+      <div><b>${esc(x.game || (x.on ? 'Ekran główny' : 'Konsola wyłączona'))}</b>${x.detail ? `<span class="sub">${esc(x.detail)}</span>` : ''}${x.gamer && x.online ? `<span class="sub">${esc(x.gamer)} gra</span>` : ''}</div></div>
+    ${xbBtns(x, false)}
+  </section>`;
+}
+function shXbox() {
+  const x = xbox(); if (!x) return null;
+  const used = Number.isFinite(x.total) && Number.isFinite(x.free) ? x.total - x.free : NaN;
+  const body = `${x.hero || x.pic ? `<img class="xb-hero" alt="${esc(x.game || 'Xbox')}" src="${esc(x.hero || x.pic)}">` : ''}
+    <div class="kv"><div><span>Konsola</span><b>${x.on ? 'włączona' : 'wyłączona'}</b></div>${x.game ? `<div><span>Gra</span><b>${esc(x.game)}</b></div>` : ''}${x.detail ? `<div><span>W grze</span><b>${esc(x.detail)}</b></div>` : ''}
+    ${x.gamer ? `<div><span>Gracz</span><b>${esc(x.gamer)}${x.online === false ? ' · offline' : ''}</b></div>` : ''}${Number.isFinite(x.score) ? `<div><span>Gamerscore</span><b>${f1(x.score, 0)}</b></div>` : ''}
+    ${Number.isFinite(x.free) ? `<div><span>Wolne miejsce</span><b class="${x.free < 50 ? 'warnc' : ''}">${f1(x.free, 0)} GB${Number.isFinite(x.total) ? ' z ' + f1(x.total, 0) : ''}</b></div>` : ''}</div>
+    ${Number.isFinite(used) && x.total > 0 ? `<div class="xb-disk" role="img" aria-label="Zajęte ${f1(used / x.total * 100, 0)}% dysku"><i style="width:${(used / x.total * 100).toFixed(1)}%"></i></div>` : ''}
+    ${xbBtns(x, true)}`;
+  return { title: 'Xbox', sub: esc(x.game || (x.on ? 'włączona' : 'wyłączona')), icon: 'game', iconOn: x.on, body, cls: 'sh-wide sh-xbox' };
+}

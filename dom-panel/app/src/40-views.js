@@ -362,21 +362,21 @@ function viewSchool(wide) {
 function viewSystem(wide) {
   const X = index(); const ids = Object.keys(S.states);
   const unav = ids.filter((e) => sv(e) === 'unavailable' && !X.skip(e) && !/^(update|button|scene|event|image|notify|tts|stt|conversation|ai_task)\./.test(e));
-  // baterie: słabe (<25%) i takie, które niedawno przestały odpowiadać (najczęściej rozładowane); bez telefonów i starych, dawno martwych parowań
+  // baterie: słabe (<25%) i takie, które nie odpowiadają (najczęściej rozładowane); bez telefonów, powtórzone nazwy raz
   const phone = (e) => /_battery_level$/.test(e);
   // baterie to zwykle encje diagnostyczne, więc pomijamy tylko ukryte
   const hidden = (e) => !!(X.er[e] && X.er[e].hb);
   const lowBat = ids.filter((e) => !hidden(e) && !phone(e) && ((e.startsWith('sensor.') && dc(e) === 'battery' && num(e) < 25) || (e.startsWith('binary_sensor.') && dc(e) === 'battery' && sv(e) === 'on')));
-  const deadBat = ids.filter((e) => !hidden(e) && !phone(e) && e.startsWith('sensor.') && dc(e) === 'battery' && sv(e) === 'unavailable' && S.states[e].last_changed && Date.now() - new Date(S.states[e].last_changed) < 14 * 864e5);
+  const deadBat = ids.filter((e) => !hidden(e) && !phone(e) && e.startsWith('sensor.') && dc(e) === 'battery' && sv(e) === 'unavailable' );
   const upd = ids.filter((e) => e.startsWith('update.') && sv(e) === 'on');
   const autos = ids.filter((e) => e.startsWith('automation.')).sort((a, b) => String(attr(b, 'last_triggered') || '').localeCompare(String(attr(a, 'last_triggered') || '')));
   const deadTemps = X.rooms.flatMap((r) => r.temps.filter((e) => !ok(e)).map((e) => [e, r.name]));
   const stat = (n, label, tone, icon) => `<div class="stat ${n && tone ? tone : ''}">${ic(icon, 20)}<b>${n}</b><span>${label}</span></div>`;
   return `<div class="view system">${viewHead('System|domu', `Home Assistant · ${ids.length} encji · Dom ${esc(S.version || '')}`)}
-    <div class="stats">${stat(unav.length, 'niedostępnych', 'warn', 'wifi')}${stat(lowBat.length + deadBat.length, 'baterii do sprawdzenia', 'warn', 'battery')}${stat(upd.length, plural(upd.length, 'aktualizacja', 'aktualizacje', 'aktualizacji'), 'info', 'update')}${stat(autos.filter((e) => sv(e) === 'on').length, 'automatyzacji wł.', '', 'robot')}</div>
+    <div class="stats">${stat(unav.length, 'niedostępnych', 'warn', 'wifi')}${stat(lowBat.length + new Set(deadBat.map((e) => fname(e))).size, 'baterii do sprawdzenia', 'warn', 'battery')}${stat(upd.length, plural(upd.length, 'aktualizacja', 'aktualizacje', 'aktualizacji'), 'info', 'update')}${stat(autos.filter((e) => sv(e) === 'on').length, 'automatyzacji wł.', '', 'robot')}</div>
     <div class="sys-grid">
       <section class="card"><div class="w-h">${ic('battery', 18)}<span>Baterie do wymiany</span></div>
-        <div class="list">${deadBat.slice(0, 8).map((e) => `<div class="li"><span>${esc(fname(e).replace(/ (bateria|battery)$/i, ''))} <small class="muted">od ${esc(rel(S.states[e].last_changed))}</small></span><b class="badc">nie odpowiada</b></div>`).join('')}${lowBat.slice(0, 10).map((e) => `<div class="li"><span>${esc(fname(e))}</span><b class="warnc">${e.startsWith('sensor.') ? f1(num(e), 0) + '%' : 'słaba'}</b></div>`).join('') || (deadBat.length ? '' : '<p class="muted">Wszystkie baterie w porządku.</p>')}</div></section>
+        <div class="list">${[...new Map(deadBat.sort((a, b) => (X.bell && a === X.bell.batt ? -1 : X.bell && b === X.bell.batt ? 1 : 0)).map((e) => [fname(e).replace(/ (bateria|battery)$/i, ''), e])).keys()].slice(0, 8).map((n) => `<div class="li"><span>${esc(n)}</span><b class="badc">nie odpowiada</b></div>`).join('')}${lowBat.slice(0, 10).map((e) => `<div class="li"><span>${esc(fname(e))}</span><b class="warnc">${e.startsWith('sensor.') ? f1(num(e), 0) + '%' : 'słaba'}</b></div>`).join('') || (deadBat.length ? '' : '<p class="muted">Wszystkie baterie w porządku.</p>')}</div></section>
       <section class="card"><div class="w-h">${ic('therm', 18)}<span>Czujniki temperatury</span></div>
         <div class="list">${deadTemps.slice(0, 10).map(([e, r]) => `<div class="li"><span>${esc(r)} <small class="muted">${esc(e)}</small></span><b class="warnc">nie odpowiada</b></div>`).join('') || '<p class="muted">Wszystkie odpowiadają.</p>'}</div></section>
       <section class="card"><div class="w-h">${ic('update', 18)}<span>Aktualizacje</span></div>

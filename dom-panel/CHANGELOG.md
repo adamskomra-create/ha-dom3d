@@ -1,3 +1,7 @@
+## 0.2.23
+
+- Baterie do wymiany: bez mylącej godziny (HA zeruje ją przy restarcie), powtórzone nazwy raz, przycisk dzwonka na górze listy.
+
 ## 0.2.22
 
 - Baterie do wymiany: uwzględnia czujniki baterii oznaczone w HA jako diagnostyczne (większość urządzeń Zigbee).

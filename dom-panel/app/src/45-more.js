@@ -218,16 +218,28 @@ function plugNext(t) {
 }
 function wPlugs() {
   return timedPlugs().map((t) => {
-    const p = t.pw && ok(t.pw) ? num(t.pw) : NaN;
+    const p = t.pw && ok(t.pw) ? num(t.pw) : NaN; const pe = plugEnergy(t);
     return `<section class="card w-plug ${t.on ? 'on' : ''}" data-act="sheet:plug:${esc(t.e)}">
       <div class="w-h">${ic('tree', 18)}<span>${esc(t.name)}</span><span class="tag ${t.on ? 'acc' : ''}">${!t.okk ? 'brak połączenia' : t.on ? 'świeci' : 'zgaszona'}</span></div>
       <div class="plug-b"><button class="plug-pw ${t.on ? 'on' : ''}" data-act="tgl:${esc(t.e)}" aria-pressed="${t.on}" aria-label="${t.on ? 'Zgaś' : 'Zapal'}: ${esc(t.name)}" ${t.okk ? '' : 'disabled'}>${ic('power', 26)}</button>
-        <div><b>${t.on ? (Number.isFinite(p) ? f1(p, 1) + ' W' : 'Świeci') : 'Zgaszona'}</b><span class="sub">${esc(plugNext(t))}</span></div></div>
+        <div><b>${t.on ? (Number.isFinite(p) ? f1(p, 1) + ' W' : 'Świeci') : 'Zgaszona'}</b><span class="sub">${esc(plugNext(t))}</span>${pe ? `<span class="sub plug-use">${ic('bolt', 13)}<span class="nw">Dziś ${whTxt(pe.today.kwh)}</span>${pe.priced ? ` <span class="nw">· ${zlTxt(pe.today.cost)}</span>` : ''}</span>` : ''}</div></div>
     </section>`;
   }).join('');
 }
 function tmStep(e, label) {
   return hRow(label, '', `<div class="stepper sm" data-stop><button data-act="tm:${esc(e)}:-30" aria-label="${esc(label)}: 30 minut wcześniej">${ic('minus', 18)}</button><div><b>${tm(e)}</b></div><button data-act="tm:${esc(e)}:30" aria-label="${esc(label)}: 30 minut później">${ic('plus', 18)}</button></div>`);
+}
+function plugUse(t, p) {
+  if (!t.pw && !t.en) return '';
+  const pe = plugEnergy(t);
+  const kv = `<div class="kv"><div><span>Teraz</span><b>${t.on && Number.isFinite(p) ? f1(p, 1) + ' W' : t.on ? '–' : '0 W'}</b></div>
+    ${t.en ? `<div><span>Dziś</span><b>${pe ? whTxt(pe.today.kwh) : '…'}</b>${pe && pe.priced ? `<small class="muted">${zlTxt(pe.today.cost)}</small>` : ''}</div>
+    <div><span>Ostatnie 7 dni</span><b>${pe ? whTxt(pe.week) : '…'}</b>${pe && pe.priced ? `<small class="muted">${zlTxt(pe.weekCost)}</small>` : ''}</div>
+    <div><span>Od podłączenia</span><b>${pe ? whTxt(pe.total) : '…'}</b></div>` : ''}</div>`;
+  const used = pe ? pe.days.filter((d) => d.kwh > 0).length : 0;
+  const maxD = pe ? Math.max(...pe.days.map((d) => d.kwh), 0.001) : 1;
+  const bars = pe && used >= 2 ? `<div class="ebars sm" role="img" aria-label="Zużycie w ostatnich 8 dniach">${pe.days.map((d, k) => { const dt = new Date(d.t); const today = k === pe.days.length - 1; return `<div class="eb ${today ? 'today' : ''}" title="${whTxt(d.kwh)}${Number.isFinite(d.cost) ? ' · ' + zlTxt(d.cost) : ''}"><span class="eb-v">${d.kwh > 0 ? f1(d.kwh * 1000, 0) : ''}</span><div class="eb-col"><i class="p" style="height:${(d.peak / maxD * 100).toFixed(1)}%"></i><i class="c" style="height:${(d.cheap / maxD * 100).toFixed(1)}%"></i></div><span class="eb-d">${today ? 'dziś' : DAYS3[dt.getDay()]}</span></div>`; }).join('')}</div><div class="legend plug-leg"><span>Wh dziennie</span><span><i class="zc"></i>tania strefa</span><span><i class="zp"></i>droga strefa</span></div>` : '';
+  return `<div class="sub-h">Zużycie prądu</div>${kv}${bars}${pe && pe.priced ? '<p class="muted">Koszt liczony z cen G12w w HA, wg strefy, w której przybywało prądu.</p>' : ''}`;
 }
 function shPlug(e) {
   const t = timedPlugs().find((x) => x.e === e) || timedPlugs()[0]; if (!t) return null;
@@ -235,6 +247,7 @@ function shPlug(e) {
   const body = `<div class="plug-big"><button class="plug-pw big ${t.on ? 'on' : ''}" data-act="tgl:${esc(t.e)}" aria-pressed="${t.on}" ${t.okk ? '' : 'disabled'}>${ic('power', 40)}</button>
       <div><b>${!t.okk ? 'Brak połączenia' : t.on ? 'Świeci' : 'Zgaszona'}</b><span class="sub">${Number.isFinite(p) && t.on ? f1(p, 1) + ' W · ' : ''}${esc(plugNext(t))}</span></div></div>
     ${t.sched ? hSw(t.sched, 'Włączaj i wyłączaj automatycznie', 'Codziennie o tych samych godzinach') : ''}
-    ${sched && t.tOn ? tmStep(t.tOn, 'Zaświeć o') : ''}${sched && t.tOff ? tmStep(t.tOff, 'Zgaś o') : ''}`;
+    ${sched && t.tOn ? tmStep(t.tOn, 'Zaświeć o') : ''}${sched && t.tOff ? tmStep(t.tOff, 'Zgaś o') : ''}
+    ${plugUse(t, p)}`;
   return { title: t.name, sub: !t.okk ? 'brak połączenia' : t.on ? 'świeci' : 'zgaszona', icon: 'tree', iconOn: t.on, body, cls: 'sh-plug' };
 }

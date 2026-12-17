@@ -201,8 +201,9 @@ function timedPlugs() {
     const base = (norm(fname(e)).match(/choink\w*/) || ['choinka'])[0].replace(/i$/, 'a');
     const h = (d, k) => (S.states[d + '.' + base + '_' + k] ? d + '.' + base + '_' + k : null);
     const dev = X.er[e] && X.er[e].di;
-    const pw = ids.find((x) => x.startsWith('sensor.') && dc(x) === 'power' && X.er[x] && dev && X.er[x].di === dev) || null;
-    return { e, name: fname(e).replace(/^salon\s+/i, ''), on: sv(e) === 'on', okk: ok(e), pw, sched: h('input_boolean', 'harmonogram'), tOn: h('input_datetime', 'wlacz'), tOff: h('input_datetime', 'wylacz') };
+    const same = (c) => ids.find((x) => x.startsWith('sensor.') && dc(x) === c && X.er[x] && dev && X.er[x].di === dev) || null;
+    const pw = same('power'); const en = same('energy');
+    return { e, name: fname(e).replace(/^salon\s+/i, ''), on: sv(e) === 'on', okk: ok(e), pw, en, sched: h('input_boolean', 'harmonogram'), tOn: h('input_datetime', 'wlacz'), tOff: h('input_datetime', 'wylacz') };
   });
 }
 function weather() {
@@ -240,6 +241,18 @@ function energyToday() {
   days.forEach((d) => { d.cost = Number.isFinite(pc) && Number.isFinite(pp) ? d.cheap * pc + d.peak * pp : NaN; });
   return { days, today: days[days.length - 1] };
 }
+// zużycie gniazdka z jego licznika kWh, koszt wg strefy G12w (ceny z HA)
+function plugEnergy(t) {
+  if (!t || !t.en) return null;
+  const k = 'pe_' + t.en; const h = S.hist[k]; if (!h) { loadHistory(k, [t.en], 24 * 8); return null; }
+  const R = index().roles; const pc = num(R.price_cheap); const pp = num(R.price_peak); const priced = Number.isFinite(pc) && Number.isFinite(pp);
+  const days = energyDays(seriesFrom(h, t.en).concat(ok(t.en) ? [[Date.now(), num(t.en)]] : []), 8);
+  days.forEach((d) => { d.cost = priced ? d.cheap * pc + d.peak * pp : NaN; });
+  const wk = days.slice(1);
+  return { days, today: days[days.length - 1], week: wk.reduce((a, d) => a + d.kwh, 0), weekCost: priced ? wk.reduce((a, d) => a + d.cost, 0) : NaN, total: ok(t.en) ? num(t.en) : NaN, priced };
+}
+const whTxt = (kwh) => (!Number.isFinite(kwh) ? '–' : kwh < 1 ? f1(kwh * 1000, 0) + ' Wh' : f1(kwh, kwh < 10 ? 2 : 1) + ' kWh');
+const zlTxt = (c) => (!Number.isFinite(c) ? '' : c <= 0 ? '0 gr' : c < 0.005 ? 'poniżej 1 gr' : c < 1 ? Math.round(c * 100) + ' gr' : f1(c, 2) + ' zł');
 function lightsOn(list) { return (list || index().lights).filter((e) => sv(e) === 'on'); }
 function brightness(e) { if (dom(e) !== 'light') return sv(e) === 'on' ? 100 : 0; const b = attr(e, 'brightness'); if (sv(e) !== 'on') return 0; return Number.isFinite(+b) && b !== null ? Math.max(1, Math.round(b / 2.55)) : 100; }
 function lightCaps(e) {

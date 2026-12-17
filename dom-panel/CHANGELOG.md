@@ -1,3 +1,7 @@
+## 0.2.36
+- Choinka: zużycie prądu z licznika gniazdka - dziś, ostatnie 7 dni, od podłączenia, z kosztem wg G12w; słupki dzienne w Wh.
+- Karta choinki pokazuje dzisiejsze zużycie i koszt; węższy układ na telefonie.
+
 ## 0.2.35
 
 - Odstęp między liczbą a jednostką w ustawieniach (np. „3 min”, „0,59 zł”).

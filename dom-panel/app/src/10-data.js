@@ -1,7 +1,7 @@
 // ------------------------------------------------------------------ indeks domu (struktura; wartości liczone na bieżąco)
 let IDX = null;
 const LIGHTY = /swiat|lamp|oswietl|wlacznik|kinkiet|zyrandol|zarowk|(^|[^a-z])led([^a-z]|$)|lustro|light|tasm|reflektor/;
-const NOT_LIGHT = /a1mini|bambu|printer|drukark|wskaznik|indicator|turbo|detach|network_led|dock|grill|child_lock|blokad|alarm|czujnik|sensor|zalani|enabled|powiadom|wykryw/;
+const NOT_LIGHT = /a1mini|bambu|printer|drukark|wskaznik|indicator|turbo|detach|network_led|dock|grill(?!plats)|child_lock|blokad|alarm|czujnik|sensor|zalani|enabled|powiadom|wykryw/;
 const NOT_COMFORT = /garaz|taras|ogrod|strych|kotlown|zewn|balkon/;
 const NOT_CAM = /a1mini|bambu|printer|drukark/;
 function index() {

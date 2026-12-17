@@ -1,3 +1,8 @@
+## 0.2.45
+- Ten ekran gra muzykę: w Ustawieniach ekranu można włączyć odtwarzanie muzyki z Music Assistant na tym urządzeniu (Sendspin, przez serwer panelu). Ekran pojawia się w Music Assistant jako „Panel - <użytkownik>”; z połączonym głośnikiem Bluetooth dźwięk idzie na niego.
+- Muzyka: wybór „Gra na” (ekrany-głośniki i odtwarzacz z Ustawień), przeniesienie kolejki przy zmianie; „Ostatnio grane” z ponownym odtworzeniem, gdy nic nie gra.
+- Biblioteka Sendspin JS (Apache-2.0) w www/vendor.
+
 ## 0.2.44
 - Muzyka: Twoje playlisty na górze listy, automatyczne playlisty Music Assistant po polsku pod nagłówkiem „Automatyczne”.
 

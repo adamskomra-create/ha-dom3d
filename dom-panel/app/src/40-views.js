@@ -497,6 +497,7 @@ function viewSettings(wide) {
       ${row('Ktoś przy bramie', 'Kamera na pełny ekran, gdy Frigate wykryje osobę lub auto', sw(D.gate, 'dev:gate', 'Alert z bramy'))}
       ${index().bell ? row('Ktoś dzwoni', 'Kamera z bramy na pełny ekran, zdjęcie i opis, gdy ktoś naciśnie dzwonek', sw(D.bellPop, 'dev:bellPop', 'Okno dzwonka')) : ''}
       ${row('Nocą przyciemniony ekran', '22:00-6:30', sw(D.dim, 'dev:dim', 'Nocne przyciemnianie'))}
+      ${row('Ten ekran gra muzykę', spkInfo(), sw(D.spk, 'dev:spk', 'Ten ekran gra muzykę'))}
       ${row('Ciemny wygaszacz', 'Czarne tło i białe cyfry przez całą dobę, w Kineskopie bez jasnej obudowy telewizora', sw(D.savDark, 'dev:savDark', 'Ciemny wygaszacz'))}
       ${D.savDark ? '' : row('Wygaszacz nocą: odwrócone kolory', '22:00-6:30 czarny ekran i białe cyfry', sw(D.savInv, 'dev:savInv', 'Odwrócone kolory nocą'))}
       <div class="set-a"><button class="btn ghost" data-act="saverNow">${ic('moon', 18)}Pokaż wygaszacz teraz</button><button class="btn ghost" data-act="gateTest">${ic('cam', 18)}Sprawdź alert z bramy</button></div>

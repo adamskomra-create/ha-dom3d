@@ -1147,3 +1147,10 @@ html.crt .plug-pw { border-radius: 4px; } html.crt .plug-pw.on { background: var
 .mu-row > svg { flex: 0 0 auto; color: var(--mute); }
 .mu-src { margin-top: 10px; font-size: 13px; }
 @media (max-width: 520px) { .mu-now { flex-direction: column; align-items: flex-start; } }
+/* 0.2.45 wyjście muzyki i ostatnio grane */
+.mu-out { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.mu-out .seg { max-width: 100%; }
+.mu-last { display: flex; align-items: center; gap: 12px; width: 100%; margin: 0 0 10px; padding: 8px 10px; border: 0; border-radius: 12px; background: var(--fill); color: var(--ink); font: inherit; text-align: left; }
+.mu-last .mu-t { flex: 1 1 auto; }
+.mu-last .mu-t b { font-size: 15px; }
+.mu-last > svg { flex: 0 0 auto; color: var(--mute); }

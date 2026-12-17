@@ -307,6 +307,30 @@ function musPlay(a) {
     .then((r) => { if (r.success) toast((radio ? 'Radio: ' : 'Gra: ') + it.name, { icon: 'music' }); });
   buzz(8);
 }
+function musOut(e) {
+  const m = music(); LS.set('musOut', e); buzz(6);
+  // jeśli coś gra, przenieś kolejkę na nowe wyjście
+  if (m && m.e !== e && m.playing) call('music_assistant', 'transfer_queue', { entity_id: e, source_player: m.e, auto_play: true }, true);
+  schedule();
+}
+async function musLastLoad() {
+  if (S.mus.lastBusy || (S.mus.lastAt && Date.now() - S.mus.lastAt < 5 * 60e3)) return;
+  S.mus.lastBusy = true; S.mus.lastAt = Date.now();
+  const r = await callR('music_assistant', 'get_library', { media_type: 'track', order_by: 'last_played_desc', limit: 1 });
+  S.mus.last = r && r.items && r.items[0] ? musItem(r.items[0]) : null; S.mus.lastBusy = false; schedule();
+}
+function musLastPlay() {
+  const m = music(); const it = S.mus.last; if (!m || !it) return;
+  call('music_assistant', 'play_media', { entity_id: m.e, media_id: it.uri, media_type: it.type, enqueue: 'replace' }).then((r) => { if (r.success) toast('Gra: ' + it.name, { icon: 'music' }); });
+}
+function musOutSeg(m, wide) {
+  const outs = musOuts(); if (outs.length < 2) return '';
+  return `<div class="mu-out" data-stop><span class="sub">Gra na</span>${seg(outs.map((e) => [e, musOutName(e) + (sv(e) === 'unavailable' ? ' (wył.)' : '')]), m.e, 'musout:', 'Gdzie gra muzyka')}</div>`;
+}
+function musLastRow(m) {
+  if (m.title) return ''; if (!S.mus.lastAt) setTimeout(musLastLoad, 0); const it = S.mus.last; if (!it) return '';
+  return `<button class="mu-last" data-act="muslast" ${m.okk ? '' : 'disabled'} aria-label="Zagraj ponownie: ${esc(it.name)}">${musArt(it.img, 40)}<span class="mu-t"><span class="sub">Ostatnio grane</span><b>${esc(it.name)}</b><span class="sub">${esc(it.sub)}</span></span>${ic('play', 18)}</button>`;
+}
 function musRadio() {
   const m = music(); if (!m) return; const id = attr(m.e, 'media_content_id');
   if (!id) { toast('Najpierw puść jakiś utwór', { icon: 'music' }); return; }
@@ -343,8 +367,8 @@ function wMusic() {
   const what = m.title || (m.okk ? 'Nic nie gra' : 'Odtwarzacz niedostępny');
   return `<section class="card w-music ${m.playing ? 'on' : ''}" data-act="sheet:music">
     <div class="w-h">${ic('music', 18)}<span>Muzyka</span><span class="tag ${m.playing ? 'acc' : ''}">${esc(MUS_PL[m.s] || m.s)}</span></div>
-    <div class="mu-b">${musArt(m.pic, 64)}<div class="mu-t"><b>${esc(what)}</b><span class="sub">${esc(m.title ? m.artist : m.name)}</span></div></div>
-    ${musCtl(m, false)}
+    <div class="mu-b">${musArt(m.pic, 64)}<div class="mu-t"><b>${esc(what)}</b><span class="sub">${esc(m.title ? m.artist : 'na: ' + musOutName(m.e))}</span></div></div>
+    ${musLastRow(m)}${musCtl(m, false)}${musOutSeg(m)}
   </section>`;
 }
 function shMusic() {
@@ -360,11 +384,12 @@ function shMusic() {
   const rows = (list || []).map((it, i) => `${it.auto && !(list[i - 1] || {}).auto ? '<div class="sub-h">Automatyczne</div>' : ''}<button class="mu-row" data-act="musplay:${tab}|${i}" ${m.okk ? '' : 'disabled'}>${musArt(it.img, 44)}<span class="mu-t"><b>${esc(it.name)}</b><span class="sub">${esc(it.type === 'artist' ? 'wykonawca · zagra radio' : it.sub || ({ playlist: 'playlista', album: 'album', radio: 'stacja', track: 'utwór' }[it.type] || ''))}</span></span>${ic(it.type === 'artist' || it.type === 'radio' ? 'radio' : 'play', 18)}</button>`).join('');
   const body = `<div class="mu-now">${musArt(m.pic, 132)}<div class="mu-t"><b>${esc(m.title || (m.okk ? 'Nic nie gra' : 'Odtwarzacz niedostępny'))}</b><span class="sub">${esc([m.artist, m.album].filter(Boolean).join(' · ') || m.name)}</span>
       ${musCtl(m, true)}${musVolRow(m)}</div></div>
-    ${m.okk ? '' : `<p class="note warnc">${esc(m.name)} jest teraz niedostępny - włącz urządzenie, wtedy muzyka na nim zagra.</p>`}
+    ${musOutSeg(m, true)}${musLastRow(m)}
+    ${m.okk ? '' : `<p class="note warnc">${esc(musOutName(m.e))} jest teraz niedostępny - ${/^Panel - /.test(m.name) ? 'na tym ekranie włącz w Ustawieniach „Ten ekran gra muzykę”' : 'włącz urządzenie, wtedy muzyka na nim zagra'}.</p>`}
     <div class="mu-tabs">${seg([['pl', 'Playlisty'], ['search', 'Szukaj'], ['recent', 'Ostatnio'], ['radio', 'Radio']], tab, 'mustab:', 'Muzyka')}</div>
     ${tab === 'search' ? `<div class="mu-q"><input id="mus-q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Utwór, wykonawca, album" aria-label="Szukaj muzyki" value="${esc(S.mus.q)}"><button class="btn" data-act="musq">${ic('search', 18)}Szukaj</button></div>` : ''}
     ${S.mus.busy[tab] ? '<p class="empty">Ładuję…</p>' : list && list.length ? `<div class="mu-list">${rows}</div>` : (tab !== 'search' && list === undefined ? '<p class="empty">Ładuję…</p>' : `<p class="muted">${esc(empty0)}</p>`)}
-    <p class="muted mu-src">Gra na: ${esc(m.name)} · źródło: Music Assistant</p>`;
+    <p class="muted mu-src">Gra na: ${esc(musOutName(m.e))} · źródło: Music Assistant</p>`;
   return { title: 'Muzyka', sub: esc(m.title ? m.title + (m.artist ? ' · ' + m.artist : '') : MUS_PL[m.s] || m.s), icon: 'music', iconOn: m.playing, body, cls: 'sh-wide sh-music' };
 }
 document.addEventListener('input', (e) => { if (e.target && e.target.id === 'mus-q') S.mus.q = e.target.value; });

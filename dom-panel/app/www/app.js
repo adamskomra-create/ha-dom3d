@@ -42,6 +42,7 @@ const S = {
     savInv: LS.get('savInv', '1') === '1',
     savDark: LS.get('savDark', '1') === '1',
     bellPop: LS.get('bellPop', '1') === '1',
+    spk: LS.get('spk', '0') === '1',
   },
   cal: [], calAt: 0, hist: {}, histAt: {}, events: [], eventsAt: 0, shots: [], shotsAt: 0,
   drag: null, held: 0, pending: {}, msgId: 1, saver: false, lastInput: Date.now(), opt: {}, det: {},
@@ -309,7 +310,7 @@ function onMsg(m) {
   switch (m.type) {
     case '_open': S.connected = true; schedule(); break;
     case '_close': S.connected = false; keepSession(); schedule(); break;
-    case 'hello': S.me = m.me || S.me; S.hello = true; S.slug = m.slug || S.slug; setTimeout(() => HAK.apply(), 50); S.ha = !!m.ha; S.version = m.version; if (!S.me.admin && adminOnly(S.view)) S.view = 'home'; schedule(); break;
+    case 'hello': S.me = m.me || S.me; S.hello = true; S.slug = m.slug || S.slug; setTimeout(() => HAK.apply(), 50); S.ha = !!m.ha; S.version = m.version; if (!S.me.admin && adminOnly(S.view)) S.view = 'home'; setTimeout(spkStart, 800); schedule(); break;
     case 'settings': S.settings = m.settings || { map: {} }; if (!S.settings.map) S.settings.map = {}; invalidate(); break;
     case 'states': S.states = {}; (m.states || []).forEach((s) => { S.states[s.entity_id] = s; }); S.ha = true; S.loaded = true; invalidate(); loadCalendar(); loadForecast(); onStatesLoaded(); break;
     case 'state': {
@@ -686,8 +687,16 @@ function plugEnergy(t) {
 const whTxt = (kwh) => (!Number.isFinite(kwh) ? '–' : kwh < 1 ? f1(kwh * 1000, 0) + ' Wh' : f1(kwh, kwh < 10 ? 2 : 1) + ' kWh');
 const zlTxt = (c) => (!Number.isFinite(c) ? '' : c <= 0 ? '0 gr' : c < 0.005 ? 'poniżej 1 gr' : c < 1 ? Math.round(c * 100) + ' gr' : f1(c, 2) + ' zł');
 // odtwarzacz Music Assistant (Apple Music i inne źródła)
+// gdzie gra muzyka: ekrany-głośniki („Panel - …”) i odtwarzacz z Ustawień; wybór pamięta każdy ekran osobno
+function musOuts() {
+  const X = index(); const role = X.roles.music_player;
+  const pan = Object.keys(S.states).filter((e) => e.startsWith('media_player.') && X.plat(e) === 'music_assistant' && /^Panel - /.test(fname(e))).sort();
+  return pan.concat(role && !pan.includes(role) ? [role] : []);
+}
+function musOutName(e) { return fname(e).replace(/^Panel - /, ''); }
 function music() {
-  const e = index().roles.music_player; if (!e) return null;
+  const outs = musOuts(); const pick = LS.get('musOut', ''); const role = index().roles.music_player;
+  const e = outs.includes(pick) ? pick : (S.dev.spk && outs.find((x) => fname(x) === spkName())) || role || outs[0]; if (!e) return null;
   const s = sv(e); const vol = attr(e, 'volume_level');
   return { e, name: fname(e), s, okk: ok(e), playing: s === 'playing', paused: s === 'paused', title: attr(e, 'media_title') || '', artist: attr(e, 'media_artist') || '', album: attr(e, 'media_album_name') || '',
     pic: attr(e, 'entity_picture') || '', vol: Number.isFinite(vol) ? vol : NaN, muted: !!attr(e, 'is_volume_muted'), shuffle: !!attr(e, 'shuffle') };
@@ -1561,6 +1570,7 @@ function viewSettings(wide) {
       ${row('Ktoś przy bramie', 'Kamera na pełny ekran, gdy Frigate wykryje osobę lub auto', sw(D.gate, 'dev:gate', 'Alert z bramy'))}
       ${index().bell ? row('Ktoś dzwoni', 'Kamera z bramy na pełny ekran, zdjęcie i opis, gdy ktoś naciśnie dzwonek', sw(D.bellPop, 'dev:bellPop', 'Okno dzwonka')) : ''}
       ${row('Nocą przyciemniony ekran', '22:00-6:30', sw(D.dim, 'dev:dim', 'Nocne przyciemnianie'))}
+      ${row('Ten ekran gra muzykę', spkInfo(), sw(D.spk, 'dev:spk', 'Ten ekran gra muzykę'))}
       ${row('Ciemny wygaszacz', 'Czarne tło i białe cyfry przez całą dobę, w Kineskopie bez jasnej obudowy telewizora', sw(D.savDark, 'dev:savDark', 'Ciemny wygaszacz'))}
       ${D.savDark ? '' : row('Wygaszacz nocą: odwrócone kolory', '22:00-6:30 czarny ekran i białe cyfry', sw(D.savInv, 'dev:savInv', 'Odwrócone kolory nocą'))}
       <div class="set-a"><button class="btn ghost" data-act="saverNow">${ic('moon', 18)}Pokaż wygaszacz teraz</button><button class="btn ghost" data-act="gateTest">${ic('cam', 18)}Sprawdź alert z bramy</button></div>
@@ -1886,6 +1896,30 @@ function musPlay(a) {
     .then((r) => { if (r.success) toast((radio ? 'Radio: ' : 'Gra: ') + it.name, { icon: 'music' }); });
   buzz(8);
 }
+function musOut(e) {
+  const m = music(); LS.set('musOut', e); buzz(6);
+  // jeśli coś gra, przenieś kolejkę na nowe wyjście
+  if (m && m.e !== e && m.playing) call('music_assistant', 'transfer_queue', { entity_id: e, source_player: m.e, auto_play: true }, true);
+  schedule();
+}
+async function musLastLoad() {
+  if (S.mus.lastBusy || (S.mus.lastAt && Date.now() - S.mus.lastAt < 5 * 60e3)) return;
+  S.mus.lastBusy = true; S.mus.lastAt = Date.now();
+  const r = await callR('music_assistant', 'get_library', { media_type: 'track', order_by: 'last_played_desc', limit: 1 });
+  S.mus.last = r && r.items && r.items[0] ? musItem(r.items[0]) : null; S.mus.lastBusy = false; schedule();
+}
+function musLastPlay() {
+  const m = music(); const it = S.mus.last; if (!m || !it) return;
+  call('music_assistant', 'play_media', { entity_id: m.e, media_id: it.uri, media_type: it.type, enqueue: 'replace' }).then((r) => { if (r.success) toast('Gra: ' + it.name, { icon: 'music' }); });
+}
+function musOutSeg(m, wide) {
+  const outs = musOuts(); if (outs.length < 2) return '';
+  return `<div class="mu-out" data-stop><span class="sub">Gra na</span>${seg(outs.map((e) => [e, musOutName(e) + (sv(e) === 'unavailable' ? ' (wył.)' : '')]), m.e, 'musout:', 'Gdzie gra muzyka')}</div>`;
+}
+function musLastRow(m) {
+  if (m.title) return ''; if (!S.mus.lastAt) setTimeout(musLastLoad, 0); const it = S.mus.last; if (!it) return '';
+  return `<button class="mu-last" data-act="muslast" ${m.okk ? '' : 'disabled'} aria-label="Zagraj ponownie: ${esc(it.name)}">${musArt(it.img, 40)}<span class="mu-t"><span class="sub">Ostatnio grane</span><b>${esc(it.name)}</b><span class="sub">${esc(it.sub)}</span></span>${ic('play', 18)}</button>`;
+}
 function musRadio() {
   const m = music(); if (!m) return; const id = attr(m.e, 'media_content_id');
   if (!id) { toast('Najpierw puść jakiś utwór', { icon: 'music' }); return; }
@@ -1922,8 +1956,8 @@ function wMusic() {
   const what = m.title || (m.okk ? 'Nic nie gra' : 'Odtwarzacz niedostępny');
   return `<section class="card w-music ${m.playing ? 'on' : ''}" data-act="sheet:music">
     <div class="w-h">${ic('music', 18)}<span>Muzyka</span><span class="tag ${m.playing ? 'acc' : ''}">${esc(MUS_PL[m.s] || m.s)}</span></div>
-    <div class="mu-b">${musArt(m.pic, 64)}<div class="mu-t"><b>${esc(what)}</b><span class="sub">${esc(m.title ? m.artist : m.name)}</span></div></div>
-    ${musCtl(m, false)}
+    <div class="mu-b">${musArt(m.pic, 64)}<div class="mu-t"><b>${esc(what)}</b><span class="sub">${esc(m.title ? m.artist : 'na: ' + musOutName(m.e))}</span></div></div>
+    ${musLastRow(m)}${musCtl(m, false)}${musOutSeg(m)}
   </section>`;
 }
 function shMusic() {
@@ -1939,15 +1973,49 @@ function shMusic() {
   const rows = (list || []).map((it, i) => `${it.auto && !(list[i - 1] || {}).auto ? '<div class="sub-h">Automatyczne</div>' : ''}<button class="mu-row" data-act="musplay:${tab}|${i}" ${m.okk ? '' : 'disabled'}>${musArt(it.img, 44)}<span class="mu-t"><b>${esc(it.name)}</b><span class="sub">${esc(it.type === 'artist' ? 'wykonawca · zagra radio' : it.sub || ({ playlist: 'playlista', album: 'album', radio: 'stacja', track: 'utwór' }[it.type] || ''))}</span></span>${ic(it.type === 'artist' || it.type === 'radio' ? 'radio' : 'play', 18)}</button>`).join('');
   const body = `<div class="mu-now">${musArt(m.pic, 132)}<div class="mu-t"><b>${esc(m.title || (m.okk ? 'Nic nie gra' : 'Odtwarzacz niedostępny'))}</b><span class="sub">${esc([m.artist, m.album].filter(Boolean).join(' · ') || m.name)}</span>
       ${musCtl(m, true)}${musVolRow(m)}</div></div>
-    ${m.okk ? '' : `<p class="note warnc">${esc(m.name)} jest teraz niedostępny - włącz urządzenie, wtedy muzyka na nim zagra.</p>`}
+    ${musOutSeg(m, true)}${musLastRow(m)}
+    ${m.okk ? '' : `<p class="note warnc">${esc(musOutName(m.e))} jest teraz niedostępny - ${/^Panel - /.test(m.name) ? 'na tym ekranie włącz w Ustawieniach „Ten ekran gra muzykę”' : 'włącz urządzenie, wtedy muzyka na nim zagra'}.</p>`}
     <div class="mu-tabs">${seg([['pl', 'Playlisty'], ['search', 'Szukaj'], ['recent', 'Ostatnio'], ['radio', 'Radio']], tab, 'mustab:', 'Muzyka')}</div>
     ${tab === 'search' ? `<div class="mu-q"><input id="mus-q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Utwór, wykonawca, album" aria-label="Szukaj muzyki" value="${esc(S.mus.q)}"><button class="btn" data-act="musq">${ic('search', 18)}Szukaj</button></div>` : ''}
     ${S.mus.busy[tab] ? '<p class="empty">Ładuję…</p>' : list && list.length ? `<div class="mu-list">${rows}</div>` : (tab !== 'search' && list === undefined ? '<p class="empty">Ładuję…</p>' : `<p class="muted">${esc(empty0)}</p>`)}
-    <p class="muted mu-src">Gra na: ${esc(m.name)} · źródło: Music Assistant</p>`;
+    <p class="muted mu-src">Gra na: ${esc(musOutName(m.e))} · źródło: Music Assistant</p>`;
   return { title: 'Muzyka', sub: esc(m.title ? m.title + (m.artist ? ' · ' + m.artist : '') : MUS_PL[m.s] || m.s), icon: 'music', iconOn: m.playing, body, cls: 'sh-wide sh-music' };
 }
 document.addEventListener('input', (e) => { if (e.target && e.target.id === 'mus-q') S.mus.q = e.target.value; });
 document.addEventListener('keydown', (e) => { if (e.target && e.target.id === 'mus-q' && e.key === 'Enter') { e.preventDefault(); musSearch(); } });
+
+// ==== src/46-spk.js
+// ------------------------------------------------------------------ ten ekran jako głośnik Music Assistant (Sendspin)
+// Panel na tablecie łączy się z Music Assistant jako odtwarzacz „Panel - <użytkownik>”. Dźwięk idzie z głośnika
+// tabletu, a gdy tablet ma połączony głośnik Bluetooth - na niego (robi to sam Android).
+const SPK = { p: null, st: null, err: '', busy: false };
+function spkName() { return 'Panel - ' + ((S.me && S.me.name) || 'ekran'); }
+function spkUrl() { const u = new URL('api/sendspin', location.href); u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'; return u.href; }
+async function spkStart(fromTap) {
+  if (SPK.p || SPK.busy || !S.dev.spk || window.DOM_DEMO) return;
+  SPK.busy = true; SPK.err = '';
+  try {
+    const mod = await import(new URL('vendor/sendspin.js', location.href).href);
+    SPK.p = new mod.SendspinPlayer({
+      url: spkUrl(), clientName: spkName(), productName: 'Dom', manufacturer: 'Dom panel', softwareVersion: S.version || '0',
+      correctionMode: 'quality-local',
+      onStateChange: (st) => { SPK.st = st; schedule(); },
+      reconnect: { baseDelayMs: 2000, maxDelayMs: 30000 },
+    });
+    if (fromTap) { try { await SPK.p.unlock(); } catch (e) { /* odblokuje następne dotknięcie */ } }
+    await SPK.p.connect();
+  } catch (e) { SPK.err = String((e && e.message) || e); SPK.p = null; }
+  SPK.busy = false; schedule();
+}
+function spkStop() { const p = SPK.p; SPK.p = null; SPK.st = null; if (p) { try { p.disconnect('user_request'); p.destroy(); } catch (e) { /* */ } } schedule(); }
+// przeglądarka gra dźwięk dopiero po dotknięciu ekranu - każde dotknięcie odblokowuje (tanie, bez skutków ubocznych)
+addEventListener('pointerdown', () => { if (SPK.p) { try { SPK.p.unlock(); } catch (e) { /* */ } } }, { capture: true, passive: true });
+function spkInfo() {
+  if (!S.dev.spk) return 'Music Assistant zobaczy ten ekran jako głośnik i zagra na nim muzykę. Z połączonym głośnikiem Bluetooth dźwięk pójdzie na niego.';
+  if (SPK.err) return 'Nie połączono: ' + SPK.err;
+  const g = SPK.st && SPK.st.groupState; const playing = SPK.st && SPK.st.isPlaying;
+  return '„' + spkName() + '” · ' + (SPK.p ? (playing ? 'gra' : g ? 'połączono z Music Assistant' : 'łączę…') : 'łączę…') + ' · dotknij ekranu raz, żeby przeglądarka pozwoliła grać';
+}
 
 // ==== src/50-sheets.js
 // ------------------------------------------------------------------ arkusze (od dołu na telefonie, okno na tablecie)
@@ -2219,12 +2287,14 @@ const ACT = {
   musq: () => musSearch(),
   musradio: () => musRadio(),
   musvol: (v) => musVol(+v),
+  musout: (e) => musOut(e),
+  muslast: () => musLastPlay(),
   stab: (t) => { S.schoolTab = t; LS.set('schoolTab', t); schedule(); },
   sday: (d) => { S.schoolDay = d; schedule(); },
   msgt: (id) => { S.msgOpen = S.msgOpen || {}; S.msgOpen[id] = !S.msgOpen[id]; schedule(); },
   autoToggle: (e) => { const on = sv(e) === 'on'; const prev = optimistic(e, on ? 'off' : 'on'); schedule(); call('automation', on ? 'turn_off' : 'turn_on', { entity_id: e }).then((r) => { if (!r.success && prev) { S.states[e] = prev; schedule(); } else toast((on ? 'Wyłączono: ' : 'Włączono: ') + fname(e)); }); },
   theme: (t) => { S.dev.theme = t; LS.set('theme', t); schedule(); },
-  dev: (k) => { S.dev[k] = !S.dev[k]; LS.set(k, S.dev[k] ? '1' : '0'); if (k === 'kiosk') { ['saver', 'gate', 'dim'].forEach((x) => { S.dev[x] = S.dev.kiosk; LS.set(x, S.dev.kiosk ? '1' : '0'); }); } schedule(); },
+  dev: (k) => { S.dev[k] = !S.dev[k]; LS.set(k, S.dev[k] ? '1' : '0'); if (k === 'spk') { if (S.dev.spk) spkStart(true); else spkStop(); } if (k === 'kiosk') { ['saver', 'gate', 'dim'].forEach((x) => { S.dev[x] = S.dev.kiosk; LS.set(x, S.dev.kiosk ? '1' : '0'); }); } schedule(); },
   saverMin: (m) => { S.dev.saverMin = +m; LS.set('saverMin', m); schedule(); },
   saverNow: () => setTimeout(() => Saver.show(), 300),
   gateTest: () => { const c = gateCam(); if (c) Viewer.open(c, { alert: 'Test alertu' }); },

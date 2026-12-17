@@ -37,7 +37,7 @@ except Exception:  # noqa
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.2.44"
+VERSION = "0.2.45"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -275,7 +275,7 @@ async def put_settings(request):
     if not isinstance(data, dict):
         raise web.HTTPBadRequest(text="Oczekiwany obiekt")
     cur = load_settings()
-    cur.update({k: v for k, v in data.items() if k in ("map", "admins", "scenes", "night", "frigate_instance")})
+    cur.update({k: v for k, v in data.items() if k in ("map", "admins", "scenes", "night", "frigate_instance", "sendspin_url")})
     cur["saved"] = time.strftime("%Y-%m-%dT%H:%M:%S")
     save_settings(cur)
     await BRIDGE.broadcast({"type": "settings", "settings": cur})
@@ -674,6 +674,48 @@ async def ma_image(request):
     return web.Response(body=body, content_type=ct.split(";")[0], headers={"Cache-Control": "max-age=86400"})
 
 
+# ------------------------------------------------------------------ Sendspin: ten ekran jako głośnik Music Assistant
+# Strona panelu jest na https (ingress), a Sendspin w MA słucha na ws://...:8927 - przeglądarka nie połączy się
+# z http z https, więc łączymy się przez serwer panelu. Dodatek MA ma sieć hosta, z dodatku widać go pod 172.30.32.1.
+SENDSPIN_DEFAULT = "ws://172.30.32.1:8927/sendspin"
+
+
+async def sendspin_proxy(request):
+    target = load_settings().get("sendspin_url") or SENDSPIN_DEFAULT
+    ws = web.WebSocketResponse(max_msg_size=0)
+    await ws.prepare(request)
+    try:
+        async with ClientSession() as s:
+            async with s.ws_connect(target, max_msg_size=0, timeout=10) as up:
+                async def to_ma():
+                    async for msg in ws:
+                        if msg.type == WSMsgType.TEXT:
+                            await up.send_str(msg.data)
+                        elif msg.type == WSMsgType.BINARY:
+                            await up.send_bytes(msg.data)
+                        else:
+                            break
+                    await up.close()
+
+                async def to_panel():
+                    async for msg in up:
+                        if msg.type == WSMsgType.TEXT:
+                            await ws.send_str(msg.data)
+                        elif msg.type == WSMsgType.BINARY:
+                            await ws.send_bytes(msg.data)
+                        else:
+                            break
+                    await ws.close()
+
+                await asyncio.gather(to_ma(), to_panel(), return_exceptions=True)
+    except Exception as e:  # noqa
+        LOG.warning("Sendspin (%s): %s", target, e)
+    finally:
+        if not ws.closed:
+            await ws.close()
+    return ws
+
+
 async def ws_handler(request):
     who = viewer(request)
     ws = web.WebSocketResponse(heartbeat=30, max_msg_size=0)
@@ -888,6 +930,7 @@ def make_app():
     app.router.add_get("/api/forecast", forecast)
     app.router.add_get("/api/history", history)
     app.router.add_get("/api/maimg", ma_image)
+    app.router.add_get("/api/sendspin", sendspin_proxy)
     app.router.add_get("/api/ws", ws_handler)
     app.router.add_static("/", WWW, show_index=False)
     app.on_startup.append(on_start)

@@ -255,8 +255,16 @@ function plugEnergy(t) {
 const whTxt = (kwh) => (!Number.isFinite(kwh) ? '–' : kwh < 1 ? f1(kwh * 1000, 0) + ' Wh' : f1(kwh, kwh < 10 ? 2 : 1) + ' kWh');
 const zlTxt = (c) => (!Number.isFinite(c) ? '' : c <= 0 ? '0 gr' : c < 0.005 ? 'poniżej 1 gr' : c < 1 ? Math.round(c * 100) + ' gr' : f1(c, 2) + ' zł');
 // odtwarzacz Music Assistant (Apple Music i inne źródła)
+// gdzie gra muzyka: ekrany-głośniki („Panel - …”) i odtwarzacz z Ustawień; wybór pamięta każdy ekran osobno
+function musOuts() {
+  const X = index(); const role = X.roles.music_player;
+  const pan = Object.keys(S.states).filter((e) => e.startsWith('media_player.') && X.plat(e) === 'music_assistant' && /^Panel - /.test(fname(e))).sort();
+  return pan.concat(role && !pan.includes(role) ? [role] : []);
+}
+function musOutName(e) { return fname(e).replace(/^Panel - /, ''); }
 function music() {
-  const e = index().roles.music_player; if (!e) return null;
+  const outs = musOuts(); const pick = LS.get('musOut', ''); const role = index().roles.music_player;
+  const e = outs.includes(pick) ? pick : (S.dev.spk && outs.find((x) => fname(x) === spkName())) || role || outs[0]; if (!e) return null;
   const s = sv(e); const vol = attr(e, 'volume_level');
   return { e, name: fname(e), s, okk: ok(e), playing: s === 'playing', paused: s === 'paused', title: attr(e, 'media_title') || '', artist: attr(e, 'media_artist') || '', album: attr(e, 'media_album_name') || '',
     pic: attr(e, 'entity_picture') || '', vol: Number.isFinite(vol) ? vol : NaN, muted: !!attr(e, 'is_volume_muted'), shuffle: !!attr(e, 'shuffle') };

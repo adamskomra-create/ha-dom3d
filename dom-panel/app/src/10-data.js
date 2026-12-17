@@ -293,10 +293,14 @@ function school() {
     const exams = (a.exams || []).filter((x) => x.days_left !== undefined && x.days_left <= 7 && x.kind !== 'informacja');
     const changes = (a.changes || []).filter((c) => c.date >= today);
     const pts = a.points && st(a.points) ? num(a.points) : NaN;
-    return { eid: k.eid, name: k.name, where: a.where || '', state: sv(k.eid), day, isToday: !done, lessons, cur, nextL, exams, changes, grades: (a.grades || []).slice(0, 6), gradesNew: a.grades_new || 0, toFix: a.to_fix || [], hw: a.homework_count || 0, homework: a.homework || [], pack: a.pack || [], pts, absent: !!(done ? a.absent_next : a.absent_today) };
+    const examsAll = (a.exams || []).filter((x) => x.days_left === undefined || x.days_left >= 0).slice().sort((x, y) => (x.days_left ?? 99) - (y.days_left ?? 99));
+    return { eid: k.eid, name: k.name, where: a.where || '', state: sv(k.eid), day, isToday: !done, lessons, cur, nextL, exams, examsAll, week: a.week || [], changes, grades: (a.grades || []).slice(0, 6), gradesNew: a.grades_new || 0, toFix: a.to_fix || [], hw: a.homework_count || 0, homework: a.homework || [], pack: a.pack || [], pts, absent: !!(done ? a.absent_next : a.absent_today) };
   });
   const unread = X.schoolMsg ? num(X.schoolMsg) : NaN;
-  return { kids, unread };
+  // wiadomości z dziennika: czujnik rodziny z listą messages
+  const fam = Object.keys(S.states).find((e) => e.startsWith('sensor.') && Array.isArray(attr(e, 'messages')) && Array.isArray(attr(e, 'children'))) || null;
+  const messages = fam ? attr(fam, 'messages') || [] : [];
+  return { kids, unread, messages };
 }
 function cleanLessons(list) {
   // ta sama godzina: zostaje lekcja, która się odbędzie (zastępstwo przed odwołaną), duplikaty znikają

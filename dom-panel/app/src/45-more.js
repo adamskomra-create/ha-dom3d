@@ -221,9 +221,9 @@ function treeArt(on, s = 30) {
     <path class="ta-star" d="M16.00 1.30L16.79 3.31L18.95 3.44L17.28 4.82L17.82 6.91L16.00 5.75L14.18 6.91L14.72 4.82L13.05 3.44L15.21 3.31Z"/>
   </svg>`;
 }
-function qbTree(sz) {
+function siTree() {
   const t = timedPlugs()[0]; if (!t) return '';
-  return `<button class="qb qb-tree ${t.on ? 'lit' : ''}" data-act="tgl:${esc(t.e)}" aria-pressed="${t.on}" aria-label="${t.on ? 'Zgaś' : 'Zapal'}: ${esc(t.name)}" ${t.okk ? '' : 'disabled'}><span class="qi">${treeArt(t.on, sz)}</span><span>${esc(t.name)}</span></button>`;
+  return `<button class="si-tree ${t.on ? 'lit' : ''}" data-act="tgl:${esc(t.e)}" aria-pressed="${t.on}" aria-label="${t.on ? 'Zgaś' : 'Zapal'}: ${esc(t.name)}" title="${esc(t.name)}: ${t.on ? 'świeci' : 'zgaszona'}" ${t.okk ? '' : 'disabled'}>${treeArt(t.on, 64)}</button>`;
 }
 function plugNext(t) {
   const sched = t.sched && sv(t.sched) === 'on';
@@ -235,7 +235,7 @@ function wPlugs() {
     const p = t.pw && ok(t.pw) ? num(t.pw) : NaN; const pe = plugEnergy(t);
     return `<section class="card w-plug ${t.on ? 'on' : ''}" data-act="sheet:plug:${esc(t.e)}">
       <div class="w-h">${ic('tree', 18)}<span>${esc(t.name)}</span><span class="tag ${t.on ? 'acc' : ''}">${!t.okk ? 'brak połączenia' : t.on ? 'świeci' : 'zgaszona'}</span></div>
-      <div class="plug-b"><button class="plug-pw ${t.on ? 'on' : ''}" data-act="tgl:${esc(t.e)}" aria-pressed="${t.on}" aria-label="${t.on ? 'Zgaś' : 'Zapal'}: ${esc(t.name)}" ${t.okk ? '' : 'disabled'}>${treeArt(t.on, 38)}</button>
+      <div class="plug-b"><button class="plug-pw ${t.on ? 'on' : ''}" data-act="tgl:${esc(t.e)}" aria-pressed="${t.on}" aria-label="${t.on ? 'Zgaś' : 'Zapal'}: ${esc(t.name)}" ${t.okk ? '' : 'disabled'}>${ic('power', 26)}</button>
         <div><b>${t.on ? (Number.isFinite(p) ? f1(p, 1) + ' W' : 'Świeci') : 'Zgaszona'}</b><span class="sub">${esc(plugNext(t))}</span>${pe ? `<span class="sub plug-use">${ic('bolt', 13)}<span class="nw">Dziś ${whTxt(pe.today.kwh)}</span>${pe.priced ? ` <span class="nw">· ${zlTxt(pe.today.cost)}</span>` : ''}</span>` : ''}</div></div>
     </section>`;
   }).join('');
@@ -258,7 +258,7 @@ function plugUse(t, p) {
 function shPlug(e) {
   const t = timedPlugs().find((x) => x.e === e) || timedPlugs()[0]; if (!t) return null;
   const p = t.pw && ok(t.pw) ? num(t.pw) : NaN; const sched = t.sched && sv(t.sched) === 'on';
-  const body = `<div class="plug-big"><button class="plug-pw big ${t.on ? 'on' : ''}" data-act="tgl:${esc(t.e)}" aria-pressed="${t.on}" aria-label="${t.on ? 'Zgaś' : 'Zapal'}: ${esc(t.name)}" ${t.okk ? '' : 'disabled'}>${treeArt(t.on, 58)}</button>
+  const body = `<div class="plug-big"><button class="plug-pw big ${t.on ? 'on' : ''}" data-act="tgl:${esc(t.e)}" aria-pressed="${t.on}" aria-label="${t.on ? 'Zgaś' : 'Zapal'}: ${esc(t.name)}" ${t.okk ? '' : 'disabled'}>${ic('power', 40)}</button>
       <div><b>${!t.okk ? 'Brak połączenia' : t.on ? 'Świeci' : 'Zgaszona'}</b><span class="sub">${Number.isFinite(p) && t.on ? f1(p, 1) + ' W · ' : ''}${esc(plugNext(t))}</span></div></div>
     ${t.sched ? hSw(t.sched, 'Włączaj i wyłączaj automatycznie', 'Codziennie o tych samych godzinach') : ''}
     ${sched && t.tOn ? tmStep(t.tOn, 'Zaświeć o') : ''}${sched && t.tOff ? tmStep(t.tOff, 'Zgaś o') : ''}

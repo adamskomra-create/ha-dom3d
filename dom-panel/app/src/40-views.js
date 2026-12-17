@@ -27,7 +27,7 @@ function sideInfo() {
     const where = home ? 'w domu' : s === 'not_home' ? 'poza domem' : (fname('zone.' + s) !== 'zone.' + s ? fname('zone.' + s) : s.replace(/_/g, ' '));
     return `<div class="pp ${home ? 'home' : 'away'}"><span class="pp-av">${pic && !API.demo ? `<img alt="" src="${esc(pic)}">` : esc(n.slice(0, 1).toUpperCase())}</span><span class="pp-t"><b>${esc(n)}</b><i>${esc(where)}</i></span></div>`;
   });
-  const who = ppl.length ? `<section class="si si-who" aria-label="Domownicy"><h3>Domownicy <span>${X.persons.filter((p) => sv(p) === 'home').length} z ${X.persons.length} w domu</span></h3><div class="si-ppl">${ppl.join('')}</div></section>` : '';
+  const who = ppl.length ? `<section class="si si-who" aria-label="Domownicy"><h3>Domownicy <span>${X.persons.filter((p) => sv(p) === 'home').length} z ${X.persons.length} w domu</span></h3><div class="si-who-b"><div class="si-ppl">${ppl.join('')}</div>${siTree()}</div></section>` : '';
   const evs = (S.cal || []).filter((e) => e.start && new Date(e.end || e.start) > now).slice(0, 4);
   const cal = `<section class="si si-cal" aria-label="Kalendarz"><h3>Najbliżej</h3>${evs.length ? `<div class="si-evs">${evs.map((e) => {
       const d = new Date(e.start); const lbl = dayLbl(d);
@@ -49,7 +49,6 @@ function sideHero() {
     ${quickRow(`      <button class="qb ${on ? 'on' : ''}" data-act="allOff" ${on ? '' : 'disabled'}><span class="qi">${ic('bulb', 24)}</span><span>${on ? 'Wyłącz ' + on : 'Światła wył.'}</span></button>
       ${g ? `<button class="qb ${g.open ? 'warn' : ''}" data-act="gate"><span class="qi">${ic('garage', 24)}</span><span>Brama</span></button>` : ''}
       ${index().bell ? `<button class="qb ${doorbellFresh() ? 'warn' : ''}" data-act="sheet:bell"><span class="qi">${ic('bell', 24)}</span><span>Dzwonek</span></button>` : ''}
-      ${qbTree(34)}
       ${sc.slice(0, 2).map(([k, label, icon]) => `<button class="qb" data-act="sheet:${k}"><span class="qi">${ic(icon, 24)}</span><span>${esc(label)}</span></button>`).join('')}`)}
   </aside>`;
 }
@@ -97,7 +96,7 @@ function viewHtml(wide) {
 function viewHome(wide) {
   const X = index(); const cams = X.cameras;
   const iss = issues();
-  const head = wide ? `<header class="vh"><div><h1>${greet()}${S.me.name ? `<span class="t2">, ${esc(S.me.name.split(' ')[0])}</span>` : ''}</h1></div></header>${statusChips()}`
+  const head = wide ? `<header class="vh"><div><h1>${greet()}</h1></div></header>${statusChips()}`
     : `<header class="lt"><div><span class="eyebrow">${esc(dateLine())} · ${hhmm(new Date())}</span><h1>Dom</h1></div><button class="lt-btn" data-act="go:settings" aria-label="Ustawienia">${ic('gear', 22)}</button></header>
        ${iss.length ? `<button class="banner ${iss[0].lv}" ${iss[0].act ? `data-act="${esc(iss[0].act)}"` : ''}>${ic(iss[0].icon, 18)}<span>${esc(iss[0].t)}</span>${ic('right', 16)}</button>` : ''}
        ${statusChips()}
@@ -121,7 +120,6 @@ function quickBtns() {
   return `<button class="qb ${on ? 'on' : ''}" data-act="allOff" ${on ? '' : 'disabled'}><span class="qi">${ic('bulb', 22)}</span><span>${on ? 'Wyłącz ' + on : 'Wyłączone'}</span></button>
     ${g ? `<button class="qb ${g.open ? 'warn' : ''}" data-act="gate"><span class="qi">${ic('garage', 22)}</span><span>Brama</span></button>` : ''}
     ${index().bell ? `<button class="qb ${doorbellFresh() ? 'warn' : ''}" data-act="sheet:bell"><span class="qi">${ic('bell', 22)}</span><span>Dzwonek</span></button>` : ''}
-    ${qbTree(32)}
     ${scenes().slice(0, 2).map(([k, label, icon]) => `<button class="qb" data-act="sheet:${k}"><span class="qi">${ic(icon, 22)}</span><span>${esc(label)}</span></button>`).join('')}`;
 }
 function wClimate() {
@@ -351,33 +349,74 @@ function viewEnergy(wide) {
 }
 
 // ------------------------------------------------------------------ Szkoła
+function lessonRows(k, d, lessons, isToday) {
+  const now = new Date();
+  if (!lessons.length) return d && d.count ? `<p class="muted">${d.count} ${plural(d.count, 'lekcja', 'lekcje', 'lekcji')}, ${esc(d.start)}-${esc(d.end)}</p>` : '<p class="muted">Brak lekcji.</p>';
+  return lessons.map((l) => {
+    const isCur = isToday && k.cur && !l.cancelled && k.cur.end === l.end && (k.cur.subject === l.subject || k.cur.subject === 'zastępstwo' || l.sub);
+    const past = isToday && l.end && d && new Date(d.date + 'T' + l.end) < now;
+    const tag = l.cancelled ? '<span class="tag">odwołana</span>' : isCur ? '<span class="tag acc">teraz</span>' : l.sub ? '<span class="tag warn">zastępstwo</span>' : '';
+    return `<div class="lesson ${isCur ? 'cur' : ''} ${past ? 'past' : ''} ${l.cancelled ? 'cancel' : ''}"><span class="lt-t">${esc(l.start || '')}<small>${esc(l.end || '')}</small></span><span class="lt-s"><b>${esc(l.subject)}</b>${l.room ? `<small>${/^\d/.test(l.room) ? 'sala ' : ''}${esc(l.room)}</small>` : ''}</span>${tag}</div>`;
+  }).join('');
+}
+const hwDue = (x) => { const w = String(x.when || x.label || ''); return x.days_left === 0 ? 'na dziś' : x.days_left === 1 ? 'na jutro' : /^za /.test(w) ? esc(w) : w ? 'na ' + esc(w) : ''; };
+const dueText = (x) => esc(x.when || (x.days_left === 0 ? 'dziś' : x.days_left === 1 ? 'jutro' : Number.isFinite(x.days_left) ? 'za ' + x.days_left + ' dni' : (x.label || '')));
+function kidHead(k) {
+  return `<div class="kid-hd"><span class="av lg">${esc(k.name.slice(0, 1))}</span><div><h3>${esc(k.name)}</h3><span class="sub">${esc(k.where || '')}</span></div>
+    <div class="kid-tags">${k.state && !/^\d+$/.test(k.state) ? `<span class="tag ${/zast|odwo/.test(norm(k.state)) ? 'warn' : ''}">${esc(k.state)}</span>` : ''}${Number.isFinite(k.pts) ? `<span class="tag ${k.pts < 0 ? 'warn' : 'acc'}">${k.pts > 0 ? '+' : ''}${f1(k.pts, 0)} pkt</span>` : ''}</div></div>`;
+}
 function viewSchool(wide) {
   const sc = school();
   if (!sc.kids.length) return `<div class="view">${viewHead('Szkoła')}${empty('Brak danych z dziennika (mobiDziennik).', 'school')}</div>`;
-  const now = new Date();
-  const kid = (k) => {
-    const d = k.day;
-    const ls = k.lessons.length ? k.lessons.map((l) => {
-      const isCur = k.cur && !l.cancelled && k.cur.end === l.end && (k.cur.subject === l.subject || k.cur.subject === 'zastępstwo' || l.sub);
-      const past = k.isToday && l.end && new Date(d.date + 'T' + l.end) < now;
-      const tag = l.cancelled ? '<span class="tag">odwołana</span>' : isCur ? '<span class="tag acc">teraz</span>' : l.sub ? '<span class="tag warn">zastępstwo</span>' : '';
-      return `<div class="lesson ${isCur ? 'cur' : ''} ${past ? 'past' : ''} ${l.cancelled ? 'cancel' : ''}"><span class="lt-t">${esc(l.start || '')}<small>${esc(l.end || '')}</small></span><span class="lt-s"><b>${esc(l.subject)}</b>${l.room ? `<small>${/^\d/.test(l.room) ? 'sala ' : ''}${esc(l.room)}</small>` : ''}</span>${tag}</div>`;
-    }).join('') : (d && d.count ? `<p class="muted">${d.count} ${plural(d.count, 'lekcja', 'lekcje', 'lekcji')}, ${esc(d.start)}-${esc(d.end)}</p>` : '<p class="muted">Brak lekcji.</p>');
-    const hw = k.homework.slice(0, 4);
-    return `<section class="card kidc">
-      <div class="kid-hd"><span class="av lg">${esc(k.name.slice(0, 1))}</span><div><h3>${esc(k.name)}</h3><span class="sub">${esc(k.where || '')}</span></div>
-        <div class="kid-tags">${k.state && !/^\d+$/.test(k.state) ? `<span class="tag ${/zast|odwo/.test(norm(k.state)) ? 'warn' : ''}">${esc(k.state)}</span>` : ''}${Number.isFinite(k.pts) ? `<span class="tag ${k.pts < 0 ? 'warn' : 'acc'}">${k.pts > 0 ? '+' : ''}${f1(k.pts, 0)} pkt</span>` : ''}</div></div>
-      <div class="sub-h">${k.isToday ? 'Dziś' : esc((d && d.label) || 'Następny dzień')}${d && d.count ? ` · ${esc(d.start)}-${esc(d.end)}` : ''}</div>
-      <div class="lessons">${ls}</div>
-      ${k.pack.length ? `<div class="sub-h">Do plecaka ${k.isToday ? 'na jutro' : ''}</div><div class="pack">${k.pack.map((x) => `<span class="pk">${ic('check', 14)}${esc(x)}</span>`).join('')}</div>` : ''}
-      ${k.exams.length ? `<div class="sub-h">Sprawdziany i kartkówki</div>${k.exams.map((x) => `<div class="exam ${x.days_left <= 1 ? 'soon' : ''}"><b>${esc(x.title || x.kind)}</b><span class="sub">${esc(x.when || (x.days_left === 0 ? 'dziś' : x.days_left === 1 ? 'jutro' : 'za ' + x.days_left + ' dni'))}${x.details ? ' · ' + esc(x.details) : ''}</span></div>`).join('')}` : ''}
-      ${hw.length ? `<div class="sub-h">Zadania domowe</div>${hw.map((x) => `<div class="exam ${x.days_left <= 1 ? 'soon' : ''}"><b>${esc(x.subject || x.kind || 'zadanie')}</b><span class="sub">${esc(x.when || x.label || '')}${x.title ? ' · ' + esc(String(x.title).slice(0, 140)) : ''}</span></div>`).join('')}` : (k.hw ? `<div class="sub-h">Zadania domowe</div><p class="muted">${k.hw} do zrobienia</p>` : '')}
-      ${k.toFix.length ? `<div class="sub-h">Do poprawy</div><div class="grades">${k.toFix.map((g) => `<span class="grade fix"><b>${esc(g.grade || '')}</b>${esc(g.subject || '')}${g.description ? ' · ' + esc(g.description) : ''}</span>`).join('')}</div>` : ''}
-      ${k.grades.length ? `<div class="sub-h">Ostatnie oceny${k.gradesNew ? ` · ${k.gradesNew} ${plural(k.gradesNew, 'nowa', 'nowe', 'nowych')}` : ''}</div><div class="grades">${k.grades.map((g) => `<span class="grade" title="${esc(g.description || '')}"><b>${esc(g.grade || g.value || '')}</b>${esc(g.subject || '')}</span>`).join('')}</div>` : ''}
-    </section>`;
-  };
+  const tab = ['plan', 'hw', 'exams', 'msg'].includes(S.schoolTab) ? S.schoolTab : 'plan';
+  const hwN = sc.kids.reduce((n, k) => n + k.homework.filter((x) => !x.done).length, 0);
+  const exN = sc.kids.reduce((n, k) => n + k.examsAll.length, 0);
+  const msgU = sc.messages.filter((m) => m.unread).length;
+  const tabs = seg([['plan', 'Lekcje'], ['hw', 'Zadania' + (hwN ? ' · ' + hwN : '')], ['exams', 'Sprawdziany' + (exN ? ' · ' + exN : '')], ['msg', 'Wiadomości' + (msgU ? ' · ' + msgU + ' now' + (msgU === 1 ? 'a' : 'e') : '')]], tab, 'stab:', 'Szkoła');
+  let body = '';
+  if (tab === 'plan') {
+    const today = new Date(); const tIso = today.getFullYear() + '-' + pad(today.getMonth() + 1) + '-' + pad(today.getDate());
+    const days = (sc.kids.find((k) => k.week.length) || { week: [] }).week.map((d) => d.date).filter(Boolean);
+    const sel = days.includes(S.schoolDay) ? S.schoolDay : 'auto';
+    const dayLbl = (iso) => { const d = new Date(iso + 'T12:00'); return (iso === tIso ? 'dziś' : DAYS3[d.getDay()]) + ' ' + d.getDate(); };
+    const dayBar = days.length ? seg([['auto', 'Najbliższe'], ...days.map((x) => [x, dayLbl(x)])], sel, 'sday:', 'Dzień') : '';
+    body = dayBar + `<div class="kid-grid">${sc.kids.map((k) => {
+      let d = k.day; let ls = k.lessons; let isToday = k.isToday; let title = k.isToday ? 'Dziś' : (d && d.label) || 'Następny dzień';
+      if (sel !== 'auto') { d = k.week.find((w) => w.date === sel) || null; ls = cleanLessons((d && d.lessons) || []); isToday = sel === tIso; title = isToday ? 'Dziś' : (d && d.label) || dayLbl(sel); }
+      const ch = k.changes.filter((c) => sel === 'auto' || c.date === sel);
+      return `<section class="card kidc">${kidHead(k)}
+        <div class="sub-h">${esc(title)}${d && d.count ? ` · ${esc(d.start)}-${esc(d.end)}` : ''}</div>
+        <div class="lessons">${lessonRows(k, d, ls, isToday)}</div>
+        ${ch.length ? `<div class="sub-h">Zmiany w planie</div>${ch.slice(0, 6).map((c) => `<div class="exam"><b>${esc(c.subject || 'lekcja')}</b><span class="sub">${esc(c.label || c.date || '')}${c.start ? ' · ' + esc(c.start) : ''}${c.kind ? ' · ' + esc(c.kind) : ''}</span></div>`).join('')}` : ''}
+        ${sel === 'auto' && k.pack.length ? `<div class="sub-h">Do plecaka ${k.isToday ? 'na jutro' : ''}</div><div class="pack">${k.pack.map((x) => `<span class="pk">${ic('check', 14)}${esc(x)}</span>`).join('')}</div>` : ''}
+        ${k.toFix.length ? `<div class="sub-h">Do poprawy</div><div class="grades">${k.toFix.map((g) => `<span class="grade fix"><b>${esc(g.grade || '')}</b>${esc(g.subject || '')}${g.description ? ' · ' + esc(g.description) : ''}</span>`).join('')}</div>` : ''}
+        ${k.grades.length ? `<div class="sub-h">Ostatnie oceny${k.gradesNew ? ` · ${k.gradesNew} ${plural(k.gradesNew, 'nowa', 'nowe', 'nowych')}` : ''}</div><div class="grades">${k.grades.map((g) => `<span class="grade" title="${esc(g.description || '')}"><b>${esc(g.grade || g.value || '')}</b>${esc(g.subject || '')}</span>`).join('')}</div>` : ''}
+      </section>`;
+    }).join('')}</div>`;
+  } else if (tab === 'hw') {
+    body = `<div class="kid-grid">${sc.kids.map((k) => {
+      const list = k.homework.slice().sort((x, y) => (x.done ? 1 : 0) - (y.done ? 1 : 0) || (x.days_left ?? 99) - (y.days_left ?? 99));
+      return `<section class="card kidc">${kidHead(k)}<div class="sub-h">Zadania domowe</div>
+        ${list.length ? list.map((x) => `<div class="exam ${x.done ? 'done' : x.days_left <= 1 ? 'soon' : ''}"><b>${x.done ? ic('check', 14) : ''}${esc(x.subject || x.kind || 'zadanie')}</b><span class="sub">${x.done ? 'zrobione' : hwDue(x)}${x.title ? ' · ' + esc(String(x.title).slice(0, 200)) : ''}</span>${x.details ? `<span class="ex-d">${esc(String(x.details).slice(0, 400))}</span>` : ''}</div>`).join('') : '<p class="muted">Brak zadań domowych.</p>'}
+      </section>`;
+    }).join('')}</div>`;
+  } else if (tab === 'exams') {
+    body = `<div class="kid-grid">${sc.kids.map((k) => `<section class="card kidc">${kidHead(k)}<div class="sub-h">Sprawdziany i kartkówki</div>
+        ${k.examsAll.length ? k.examsAll.map((x) => `<div class="exam ${x.days_left <= 1 ? 'soon' : ''}"><b>${esc(x.title || x.kind || 'sprawdzian')}</b><span class="sub">${dueText(x)}${x.kind && x.title ? ' · ' + esc(x.kind) : ''}${x.learned ? ' · nauczone' : ''}</span>${x.details ? `<span class="ex-d">${esc(String(x.details).slice(0, 300))}</span>` : ''}</div>`).join('') : '<p class="muted">Brak zapowiedzianych sprawdzianów.</p>'}
+      </section>`).join('')}</div>`;
+  } else {
+    const open = S.msgOpen || {};
+    body = sc.messages.length ? `<section class="card msgs">${sc.messages.slice(0, 30).map((m) => {
+      const id = String(m.id || m.subject || ''); const o = !!open[id];
+      const kids = (Array.isArray(m.kids) ? m.kids : m.kids ? [m.kids] : []).join(', ');
+      return `<div class="msg ${m.unread ? 'unread' : ''} ${o ? 'open' : ''}">
+        <button class="msg-h" data-act="msgt:${esc(id)}" aria-expanded="${o}">${m.unread ? '<i class="msg-dot" aria-label="nowa"></i>' : ''}<span class="msg-s"><b>${esc(m.subject || '(bez tematu)')}</b><span class="sub">${esc(m.sender || '')}${m.when ? ' · ' + esc(m.when) : ''}${kids ? ' · ' + esc(kids) : ''}</span></span>${m.urgent ? '<span class="tag warn">pilne</span>' : ''}${m.attachments ? ic('clip', 16) : ''}${ic(o ? 'up' : 'down', 16)}</button>
+        ${o ? `<div class="msg-b">${m.summary ? `<p class="msg-sum">${esc(m.summary)}</p>` : ''}${m.deadline ? `<p class="warnc">Termin: ${esc(m.deadline)}</p>` : ''}<div class="msg-t">${esc(String(m.body || '').slice(0, 4000))}</div>${m.url ? `<a class="link" href="${esc(m.url)}" target="_blank" rel="noopener">Otwórz w mobiDzienniku ${ic('right', 14)}</a>` : ''}</div>` : ''}
+      </div>`;
+    }).join('')}</section>` : empty('Brak wiadomości z dziennika.', 'school');
+  }
   return `<div class="view school">${viewHead('Szkoła|dziś', 'mobiDziennik', sc.unread > 0 ? `<span class="tag info">${ic('bell', 14)}${sc.unread} ${plural(sc.unread, 'nowa wiadomość', 'nowe wiadomości', 'nowych wiadomości')}</span>` : '')}
-    <div class="kid-grid">${sc.kids.map(kid).join('')}</div></div>`;
+    <div class="sch-tabs">${tabs}</div>${body}</div>`;
 }
 
 // ------------------------------------------------------------------ System (admin)

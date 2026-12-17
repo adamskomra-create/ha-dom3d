@@ -15,8 +15,8 @@ function statusChips() {
   if (w && (w.running || w.done)) out.push(chip('wash', w.running ? 'Pralka' + (w.left !== null ? ' · ' + dur(w.left) : '') : 'Pranie gotowe', 'washer', w.done ? 'ok' : ''));
   const sc = X.kids.length ? school() : null;
   const ex = sc ? sc.kids.reduce((n, k) => n + k.exams.filter((x) => x.days_left <= 1).length, 0) : 0;
-  if (ex) out.push(chip('school', ex + ' ' + plural(ex, 'sprawdzian', 'sprawdziany', 'sprawdzianów') + ' wkrótce', 'go:school'));
-  if (sc && sc.unread > 0) out.push(chip('bell', sc.unread + ' ' + plural(sc.unread, 'wiadomość', 'wiadomości', 'wiadomości') + ' ze szkoły', 'go:school'));
+  if (ex) out.push(chip('school', ex + ' ' + plural(ex, 'sprawdzian', 'sprawdziany', 'sprawdzianów') + ' wkrótce', 'school:exams'));
+  if (sc && sc.unread > 0) out.push(chip('bell', sc.unread + ' ' + plural(sc.unread, 'wiadomość', 'wiadomości', 'wiadomości') + ' ze szkoły', 'school:msg'));
   return `<div class="chips" role="list">${out.join('')}</div>`;
 }
 function camEvLabel(c) {

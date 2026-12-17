@@ -19,7 +19,7 @@ const KIOSK_DEFAULT = qs.get('kiosk') === '1' || (TOUCH && BIG);
 const S = {
   states: {}, reg: { areas: [], floors: [], entities: [], devices: [] }, settings: { map: {} },
   me: { admin: false, name: '' }, hello: false, ha: false, connected: false, loaded: false,
-  view: qs.get('view') || LS.get('view', 'home'), lightFloor: LS.get('lfloor', 'all'), sheet: null,
+  view: qs.get('view') || LS.get('view', 'home'), lightFloor: LS.get('lfloor', 'all'), schoolTab: LS.get('schoolTab', 'plan'), schoolDay: 'auto', sheet: null,
   dev: {
     theme: LS.get('theme', 'auto'),
     style: PIN.style || LS.get('style', 'classic'),
@@ -135,6 +135,7 @@ const I = {
   door: '<path d="M6 21V4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21"/><path d="M3.5 21h17"/><circle cx="14.5" cy="12.5" r=".9"/>',
   game: '<path d="M7 8.5h10a4.5 4.5 0 0 1 4.3 5.8l-1 3.3a2.2 2.2 0 0 1-3.8.8L14.8 16H9.2l-1.7 2.4a2.2 2.2 0 0 1-3.8-.8l-1-3.3A4.5 4.5 0 0 1 7 8.5Z"/><path d="M7.5 11.5v3M6 13h3M15.5 12.2v.1M17.5 13.8v.1"/>',
   mute: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>',
+  clip: '<path d="m20 11.5-8.3 8.3a5 5 0 0 1-7-7L13 4.5a3.3 3.3 0 0 1 4.7 4.7l-8.3 8.3a1.7 1.7 0 0 1-2.4-2.4l7.6-7.6"/>',
   tree: '<path d="M12 3 6.5 10h3L5 15.5h4.2L5.5 20h13l-3.7-4.5H19L14.5 10h3z"/><path d="M12 20v1.5"/>',
   bell: '<path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 2h-15L6 16.5Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>', alert: '<path d="M12 3.5 2.5 20h19L12 3.5Z"/><path d="M12 10v4.5"/><path d="M12 17.3v.2"/>',

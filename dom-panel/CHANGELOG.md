@@ -1,3 +1,9 @@
+## 0.2.42
+- Szkoła: cztery części - Lekcje (plan na najbliższy dzień albo wybrany dzień tygodnia, zmiany w planie, oceny), Zadania (wszystkie zadania domowe, zrobione na końcu), Sprawdziany (wszystkie zapowiedziane), Wiadomości (wiadomości z dziennika, rozwijane, nowe oznaczone kropką).
+- Chipy „sprawdzian wkrótce” i „wiadomość ze szkoły” otwierają od razu właściwą część.
+- Choinka: tylko w panelu bocznym obok domowników (duża, dotknięcie zapala lub gasi); szybkie przyciski i karta gniazdka bez zmian.
+- Powitanie bez imienia.
+
 ## 0.2.41
 - Choinka: przycisk z choinką w szybkich przyciskach pulpitu - jedno dotknięcie zapala lub gasi. Zapalona ma migające kolorowe lampki i świecącą gwiazdę, zgaszona - lampki bez światła. Ta sama choinka na karcie i w arkuszu gniazdka.
 - Szybkie przyciski: przy więcej niż 5 na wąskim ekranie układają się w dwa rzędy po 3.

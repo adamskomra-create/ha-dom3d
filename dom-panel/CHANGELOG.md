@@ -1,3 +1,6 @@
+## 0.2.52
+- Ekran-głośnik: gdy przeglądarka trzyma dźwięk zablokowany (nikt nie dotknął ekranu od załadowania), karta Muzyka pokazuje przycisk „Dotknij, żeby włączyć dźwięk”.
+
 ## 0.2.51
 - Ekran-głośnik: diagnostyka dla administratora (api/spkdiag) - połączenie, odtwarzanie, format, czy przeglądarka odblokowała dźwięk po dotknięciu.
 

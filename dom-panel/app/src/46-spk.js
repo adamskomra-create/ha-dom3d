@@ -50,3 +50,6 @@ function spkInfo() {
   const g = SPK.st && SPK.st.groupState; const playing = SPK.st && SPK.st.isPlaying;
   return '„' + spkName() + '” · ' + (SPK.p ? (playing ? 'gra' : g ? 'połączono z Music Assistant' : 'łączę…') : 'łączę…') + ' · dotknij ekranu raz, żeby przeglądarka pozwoliła grać';
 }
+// przeglądarka gra dopiero po pierwszym dotknięciu od załadowania strony - przypomnienie na tym ekranie
+function spkLocked(m) { return !!(m && SPK.p && spkOn() && fname(m.e) === spkName() && !(navigator.userActivation && navigator.userActivation.hasBeenActive) && !SPK.unlockOk); }
+function spkUnlockRow(m) { return spkLocked(m) ? `<button class="mu-unlock" data-act="spkunlock">${ic('speaker', 18)}Dotknij, żeby włączyć dźwięk na tym ekranie</button>` : ''; }

@@ -1154,3 +1154,4 @@ html.crt .plug-pw { border-radius: 4px; } html.crt .plug-pw.on { background: var
 .mu-last .mu-t { flex: 1 1 auto; }
 .mu-last .mu-t b { font-size: 15px; }
 .mu-last > svg { flex: 0 0 auto; color: var(--mute); }
+.mu-unlock { display: flex; align-items: center; gap: 8px; width: 100%; margin: 0 0 10px; padding: 12px 14px; border: 0; border-radius: 12px; background: var(--warn); color: #fff; font: inherit; font-weight: 600; text-align: left; }

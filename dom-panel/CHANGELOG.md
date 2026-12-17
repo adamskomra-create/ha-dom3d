@@ -1,3 +1,6 @@
+## 0.2.40
+- Dzwonek: zamiast „wymień baterię” panel pisze, od kiedy nie ma kontaktu z przyciskiem, i podpowiada, żeby go nacisnąć. O słabej baterii mówi tylko wtedy, gdy HA zna jej poziom.
+
 ## 0.2.39
 - Pulpit: karta „Światła” pokazuje wszystkie światła ze wszystkich pięter, zapalone i zgaszone, w kolejności piętro → pokój → nazwa. Przy więcej niż 12 światłach pierwszeństwo mają zapalone i niedawno zgaszone, a link pokazuje, ile jeszcze jest.
 

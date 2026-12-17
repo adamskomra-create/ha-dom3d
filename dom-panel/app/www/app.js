@@ -741,7 +741,11 @@ function issues() {
   const op = openings(); if (op.length) out.push({ lv: 'warn', icon: 'door', t: 'Otwarte: ' + op.map((o) => o.name).join(', '), act: 'sheet:open' });
   const p = num(X.roles.hp_pressure); if (Number.isFinite(p) && p > 0 && p < 1) out.push({ lv: 'bad', icon: 'alert', t: 'Niskie ciśnienie: ' + f1(p) + ' bar', act: 'go:climate' });
   const bell = X.bell;
-  if (bell && bell.ev && sv(bell.ev) === 'unavailable') out.push({ lv: 'bad', icon: 'bell', t: 'Dzwonek przy bramie nie działa' + (bell.batt ? ' - wymień baterię' : ''), act: S.me.admin ? 'go:system' : '' });
+  // „unavailable” przycisku na baterie = HA nie miał z nim kontaktu od kilku godzin (słaby zasięg albo bateria)
+  if (bell && bell.ev && sv(bell.ev) === 'unavailable') {
+    const bv = bell.batt ? num(bell.batt) : NaN; const d = doorbell(); const seen = d && (d.press || d.last);
+    out.push({ lv: 'bad', icon: 'bell', t: 'Dzwonek przy bramie: brak kontaktu' + (seen ? ' od ' + whenText(seen) : '') + (Number.isFinite(bv) && bv < 20 ? ' - słaba bateria' : ' - naciśnij go, żeby sprawdzić'), act: S.me.admin ? 'go:system' : '' });
+  }
   else if (bell && bell.batt && num(bell.batt) < 25) out.push({ lv: 'warn', icon: 'bell', t: 'Dzwonek: bateria ' + f1(num(bell.batt), 0) + '%', act: S.me.admin ? 'go:system' : '' });
   if (h.dead && S.me.admin) out.push({ lv: 'info', icon: 'therm', t: h.dead + ' ' + plural(h.dead, 'czujnik temperatury nie odpowiada', 'czujniki temperatury nie odpowiadają', 'czujników temperatury nie odpowiada'), act: 'go:system' });
   return out;

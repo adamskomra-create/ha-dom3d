@@ -1175,24 +1175,27 @@ function wWasher() {
     ${washBtns(w, hc, false)}
   </section>`;
 }
-// włączone światła + zgaszone w ostatnich 2 h: kafelek nie znika po zgaszeniu, można od razu zapalić z powrotem
-const LIGHT_KEEP = 2 * 3600e3;
+// pulpit: wszystkie światła ze wszystkich pięter (zapalone i zgaszone), stała kolejność: piętro, pokój, nazwa.
+// Przy dużej liczbie świateł pierwszeństwo mają zapalone i zgaszone w ostatnich 2 h.
+const LIGHT_KEEP = 2 * 3600e3; const HOME_LIGHTS_MAX = 12;
 function homeLights() {
   const X = index(); const now = Date.now();
+  const roomOf = {}; X.rooms.forEach((r) => r.lights.forEach((e) => { roomOf[e] = r; }));
+  const fIdx = (r) => { const i = r ? X.floors.findIndex((f) => f.id === r.floor) : -1; return i < 0 ? 99 : i; };
   const offAt = (e) => { const s = st(e); return s && s.last_changed ? new Date(s.last_changed).getTime() : 0; };
-  const on = lightsOn();
-  const recent = X.lights.filter((e) => sv(e) === 'off' && now - offAt(e) < LIGHT_KEEP).sort((a, b) => offAt(b) - offAt(a));
-  const areaName = (e) => { const a = X.areaOf(e); return a && X.areas[a] ? X.areas[a].name : ''; };
-  const pick = on.concat(recent).slice(0, 8);
-  pick.sort((a, b) => (areaName(a) + ' ' + fname(a)).localeCompare(areaName(b) + ' ' + fname(b), 'pl'));
-  return { on, pick, areaName };
+  const all = X.lights.filter((e) => roomOf[e] || ok(e));
+  const rank = (e) => (sv(e) === 'on' ? 0 : now - offAt(e) < LIGHT_KEEP ? 1 : ok(e) ? 2 : 3);
+  let pick = all;
+  if (all.length > HOME_LIGHTS_MAX) pick = all.slice().sort((a, b) => rank(a) - rank(b) || offAt(b) - offAt(a)).slice(0, HOME_LIGHTS_MAX);
+  const key = (e) => { const r = roomOf[e]; return [fIdx(r), r ? r.name : '', fname(e)]; };
+  pick = pick.slice().sort((a, b) => { const A = key(a); const B = key(b); return A[0] - B[0] || A[1].localeCompare(B[1], 'pl') || A[2].localeCompare(B[2], 'pl'); });
+  return { on: lightsOn(), pick, more: all.length - pick.length, areaName: (e) => (roomOf[e] ? roomOf[e].name : '') };
 }
 function wLightsOn() {
-  const { on, pick, areaName } = homeLights();
+  const { on, pick, more, areaName } = homeLights();
   return `<section class="card w-lights span2">
-    <div class="w-h">${ic('bulb', 18)}<span>Światła${on.length ? ' · ' + on.length + ' ' + plural(on.length, 'włączone', 'włączone', 'włączonych') : ''}</span><button class="link" data-act="go:lights">Wszystkie ${ic('right', 14)}</button></div>
-    ${pick.length ? `<div class="tiles mini">${pick.map((e) => lightTile(e, areaName(e), true)).join('')}</div>` : ''}
-    ${on.length ? '' : `<p class="muted">Wszystkie światła są wyłączone.</p>`}
+    <div class="w-h">${ic('bulb', 18)}<span>Światła · ${on.length ? on.length + ' ' + plural(on.length, 'włączone', 'włączone', 'włączonych') : 'wszystkie zgaszone'}</span><button class="link" data-act="go:lights">${more > 0 ? 'Jeszcze ' + more : 'Wszystkie'} ${ic('right', 14)}</button></div>
+    ${pick.length ? `<div class="tiles mini">${pick.map((e) => lightTile(e, areaName(e), true)).join('')}</div>` : '<p class="muted">Brak świateł w panelu.</p>'}
   </section>`;
 }
 function wMedia() {

@@ -1,3 +1,7 @@
+## 0.2.49
+- Muzyka: nowy ekran-głośnik od razu pojawia się w „Gra na” (wcześniej panel nie znał nowej encji do odświeżenia).
+- Serwer: po zmianach w rejestrze encji HA panel dostaje świeży rejestr.
+
 ## 0.2.48
 - Ten ekran gra muzykę: w spk_users można podać nazwę głośnika (np. "tablet2:Tablet").
 

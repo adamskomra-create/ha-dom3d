@@ -37,7 +37,7 @@ except Exception:  # noqa
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.2.48"
+VERSION = "0.2.49"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -100,6 +100,7 @@ class HABridge:
         self.pending = {}
         self.next_id = 10
         self.connected = False
+        self._reg_task = None
 
     async def run(self):
         if not TOKEN:
@@ -147,6 +148,8 @@ class HABridge:
                 self.states = {s["entity_id"]: s for s in m.get("result", [])}
                 break
         await ws.send_json({"id": 2, "type": "subscribe_events", "event_type": "state_changed"})
+        # nowe encje (np. ekran-głośnik w Music Assistant) - panel dostaje świeży rejestr
+        await ws.send_json({"id": 3, "type": "subscribe_events", "event_type": "entity_registry_updated"})
 
     async def load_registry(self):
         out = {}
@@ -171,6 +174,10 @@ class HABridge:
             LOG.warning("Nie mogę odczytać listy użytkowników: %s", res.get("error"))
 
     async def _on_msg(self, m):
+        if m.get("type") == "event" and m["event"].get("event_type") == "entity_registry_updated":
+            if not self._reg_task or self._reg_task.done():
+                self._reg_task = asyncio.create_task(self._reload_registry_soon())
+            return
         if m.get("type") == "event":
             d = m["event"]["data"]
             eid, new = d.get("entity_id"), d.get("new_state")
@@ -183,6 +190,14 @@ class HABridge:
             fut = self.pending.pop(m["id"])
             if not fut.done():
                 fut.set_result(m)
+
+    async def _reload_registry_soon(self):
+        await asyncio.sleep(3)  # zmiany przychodzą seriami
+        try:
+            await self.load_registry()
+            await self.broadcast({"type": "registry", **self.registry})
+        except Exception as e:  # noqa
+            LOG.warning("rejestr: %s", e)
 
     async def call(self, msg, timeout=20):
         if not self.ws:

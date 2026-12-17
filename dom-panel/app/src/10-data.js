@@ -260,7 +260,7 @@ function musOuts() {
   const X = index(); const role = X.roles.music_player;
   // ekrany-głośniki: włączone teraz, ten ekran albo konta z Ustawień HA (spk_users) - także gdy chwilowo wyłączone
   const keep = spkUsers().map((x) => norm('Panel - ' + x.name));
-  const pan = Object.keys(S.states).filter((e) => e.startsWith('media_player.') && X.plat(e) === 'music_assistant' && /^Panel - /.test(fname(e))
+  const pan = Object.keys(S.states).filter((e) => e.startsWith('media_player.') && /^Panel - /.test(fname(e)) && (!X.plat(e) || X.plat(e) === 'music_assistant')
     && (sv(e) !== 'unavailable' || keep.includes(norm(fname(e))) || (spkOn() && fname(e) === spkName()))).sort();
   return pan.concat(role && !pan.includes(role) ? [role] : []);
 }

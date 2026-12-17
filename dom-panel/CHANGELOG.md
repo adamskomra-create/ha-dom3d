@@ -1,3 +1,6 @@
+## 0.2.50
+- Muzyka: „Odtwarzaj” przy pustej kolejce puszcza ostatnio grany utwór (wcześniej Music Assistant nic nie robił).
+
 ## 0.2.49
 - Muzyka: nowy ekran-głośnik od razu pojawia się w „Gra na” (wcześniej panel nie znał nowej encji do odświeżenia).
 - Serwer: po zmianach w rejestrze encji HA panel dostaje świeży rejestr.

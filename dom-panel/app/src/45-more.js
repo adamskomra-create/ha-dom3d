@@ -342,7 +342,11 @@ function musVol(d) {
 }
 function musCmd(cmd) {
   const m = music(); if (!m) return; buzz(6);
-  if (cmd === 'play') { optimistic(m.e, m.playing ? 'paused' : 'playing'); schedule(); call('media_player', 'media_play_pause', { entity_id: m.e }); }
+  if (cmd === 'play') {
+    // pusta kolejka: zamiast „wznów” (nic by nie zagrało) puść ostatnio grany utwór
+    if (!m.playing && !m.paused && !m.title) { if (S.mus.last) musLastPlay(); else { openSheet('music'); toast('Wybierz playlistę albo utwór', { icon: 'music' }); } return; }
+    optimistic(m.e, m.playing ? 'paused' : 'playing'); schedule(); call('media_player', 'media_play_pause', { entity_id: m.e });
+  }
   else if (cmd === 'next') call('media_player', 'media_next_track', { entity_id: m.e });
   else if (cmd === 'prev') call('media_player', 'media_previous_track', { entity_id: m.e });
   else if (cmd === 'shuffle') { optimistic(m.e, m.s, { shuffle: !m.shuffle }); schedule(); call('media_player', 'shuffle_set', { entity_id: m.e, shuffle: !m.shuffle }); }

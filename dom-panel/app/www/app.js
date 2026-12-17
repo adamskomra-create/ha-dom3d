@@ -42,7 +42,7 @@ const S = {
     savInv: LS.get('savInv', '1') === '1',
     savDark: LS.get('savDark', '1') === '1',
     bellPop: LS.get('bellPop', '1') === '1',
-    spk: LS.get('spk', '0') === '1',
+    spk: LS.get('spk', ''),
   },
   cal: [], calAt: 0, hist: {}, histAt: {}, events: [], eventsAt: 0, shots: [], shotsAt: 0,
   drag: null, held: 0, pending: {}, msgId: 1, saver: false, lastInput: Date.now(), opt: {}, det: {},
@@ -311,7 +311,7 @@ function onMsg(m) {
     case '_open': S.connected = true; schedule(); break;
     case '_close': S.connected = false; keepSession(); schedule(); break;
     case 'hello': S.me = m.me || S.me; S.hello = true; S.slug = m.slug || S.slug; setTimeout(() => HAK.apply(), 50); S.ha = !!m.ha; S.version = m.version; if (!S.me.admin && adminOnly(S.view)) S.view = 'home'; setTimeout(spkStart, 800); schedule(); break;
-    case 'settings': S.settings = m.settings || { map: {} }; if (!S.settings.map) S.settings.map = {}; invalidate(); break;
+    case 'settings': S.settings = m.settings || { map: {} }; if (!S.settings.map) S.settings.map = {}; invalidate(); if (S.hello) setTimeout(spkStart, 300); break;
     case 'states': S.states = {}; (m.states || []).forEach((s) => { S.states[s.entity_id] = s; }); S.ha = true; S.loaded = true; invalidate(); loadCalendar(); loadForecast(); onStatesLoaded(); break;
     case 'state': {
       const prev = S.states[m.entity_id];
@@ -696,7 +696,7 @@ function musOuts() {
 function musOutName(e) { return fname(e).replace(/^Panel - /, ''); }
 function music() {
   const outs = musOuts(); const pick = LS.get('musOut', ''); const role = index().roles.music_player;
-  const e = outs.includes(pick) ? pick : (S.dev.spk && outs.find((x) => fname(x) === spkName())) || role || outs[0]; if (!e) return null;
+  const e = outs.includes(pick) ? pick : (spkOn() && outs.find((x) => fname(x) === spkName())) || role || outs[0]; if (!e) return null;
   const s = sv(e); const vol = attr(e, 'volume_level');
   return { e, name: fname(e), s, okk: ok(e), playing: s === 'playing', paused: s === 'paused', title: attr(e, 'media_title') || '', artist: attr(e, 'media_artist') || '', album: attr(e, 'media_album_name') || '',
     pic: attr(e, 'entity_picture') || '', vol: Number.isFinite(vol) ? vol : NaN, muted: !!attr(e, 'is_volume_muted'), shuffle: !!attr(e, 'shuffle') };
@@ -1570,7 +1570,7 @@ function viewSettings(wide) {
       ${row('Ktoś przy bramie', 'Kamera na pełny ekran, gdy Frigate wykryje osobę lub auto', sw(D.gate, 'dev:gate', 'Alert z bramy'))}
       ${index().bell ? row('Ktoś dzwoni', 'Kamera z bramy na pełny ekran, zdjęcie i opis, gdy ktoś naciśnie dzwonek', sw(D.bellPop, 'dev:bellPop', 'Okno dzwonka')) : ''}
       ${row('Nocą przyciemniony ekran', '22:00-6:30', sw(D.dim, 'dev:dim', 'Nocne przyciemnianie'))}
-      ${row('Ten ekran gra muzykę', spkInfo(), sw(D.spk, 'dev:spk', 'Ten ekran gra muzykę'))}
+      ${row('Ten ekran gra muzykę', spkInfo(), sw(spkOn(), 'dev:spk', 'Ten ekran gra muzykę'))}
       ${row('Ciemny wygaszacz', 'Czarne tło i białe cyfry przez całą dobę, w Kineskopie bez jasnej obudowy telewizora', sw(D.savDark, 'dev:savDark', 'Ciemny wygaszacz'))}
       ${D.savDark ? '' : row('Wygaszacz nocą: odwrócone kolory', '22:00-6:30 czarny ekran i białe cyfry', sw(D.savInv, 'dev:savInv', 'Odwrócone kolory nocą'))}
       <div class="set-a"><button class="btn ghost" data-act="saverNow">${ic('moon', 18)}Pokaż wygaszacz teraz</button><button class="btn ghost" data-act="gateTest">${ic('cam', 18)}Sprawdź alert z bramy</button></div>
@@ -1989,10 +1989,16 @@ document.addEventListener('keydown', (e) => { if (e.target && e.target.id === 'm
 // Panel na tablecie łączy się z Music Assistant jako odtwarzacz „Panel - <użytkownik>”. Dźwięk idzie z głośnika
 // tabletu, a gdy tablet ma połączony głośnik Bluetooth - na niego (robi to sam Android).
 const SPK = { p: null, st: null, err: '', busy: false };
+// włączone na tym ekranie (przełącznik w Ustawieniach) albo z HA dla konta (settings.spk_users), jeśli tu nikt nie zmieniał
+function spkOn() {
+  const v = S.dev.spk; if (v === '1') return true; if (v === '0') return false;
+  const users = ((S.settings && S.settings.spk_users) || []).map((x) => norm(x));
+  return !!(S.me && S.me.name && users.includes(norm(S.me.name)));
+}
 function spkName() { return 'Panel - ' + ((S.me && S.me.name) || 'ekran'); }
 function spkUrl() { const u = new URL('api/sendspin', location.href); u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'; return u.href; }
 async function spkStart(fromTap) {
-  if (SPK.p || SPK.busy || !S.dev.spk || window.DOM_DEMO) return;
+  if (SPK.p || SPK.busy || !spkOn() || window.DOM_DEMO) return;
   SPK.busy = true; SPK.err = '';
   try {
     const mod = await import(new URL('vendor/sendspin.js', location.href).href);
@@ -2011,7 +2017,7 @@ function spkStop() { const p = SPK.p; SPK.p = null; SPK.st = null; if (p) { try 
 // przeglądarka gra dźwięk dopiero po dotknięciu ekranu - każde dotknięcie odblokowuje (tanie, bez skutków ubocznych)
 addEventListener('pointerdown', () => { if (SPK.p) { try { SPK.p.unlock(); } catch (e) { /* */ } } }, { capture: true, passive: true });
 function spkInfo() {
-  if (!S.dev.spk) return 'Music Assistant zobaczy ten ekran jako głośnik i zagra na nim muzykę. Z połączonym głośnikiem Bluetooth dźwięk pójdzie na niego.';
+  if (!spkOn()) return 'Music Assistant zobaczy ten ekran jako głośnik i zagra na nim muzykę. Z połączonym głośnikiem Bluetooth dźwięk pójdzie na niego.';
   if (SPK.err) return 'Nie połączono: ' + SPK.err;
   const g = SPK.st && SPK.st.groupState; const playing = SPK.st && SPK.st.isPlaying;
   return '„' + spkName() + '” · ' + (SPK.p ? (playing ? 'gra' : g ? 'połączono z Music Assistant' : 'łączę…') : 'łączę…') + ' · dotknij ekranu raz, żeby przeglądarka pozwoliła grać';
@@ -2294,7 +2300,7 @@ const ACT = {
   msgt: (id) => { S.msgOpen = S.msgOpen || {}; S.msgOpen[id] = !S.msgOpen[id]; schedule(); },
   autoToggle: (e) => { const on = sv(e) === 'on'; const prev = optimistic(e, on ? 'off' : 'on'); schedule(); call('automation', on ? 'turn_off' : 'turn_on', { entity_id: e }).then((r) => { if (!r.success && prev) { S.states[e] = prev; schedule(); } else toast((on ? 'Wyłączono: ' : 'Włączono: ') + fname(e)); }); },
   theme: (t) => { S.dev.theme = t; LS.set('theme', t); schedule(); },
-  dev: (k) => { S.dev[k] = !S.dev[k]; LS.set(k, S.dev[k] ? '1' : '0'); if (k === 'spk') { if (S.dev.spk) spkStart(true); else spkStop(); } if (k === 'kiosk') { ['saver', 'gate', 'dim'].forEach((x) => { S.dev[x] = S.dev.kiosk; LS.set(x, S.dev.kiosk ? '1' : '0'); }); } schedule(); },
+  dev: (k) => { if (k === 'spk') { S.dev.spk = spkOn() ? '0' : '1'; LS.set('spk', S.dev.spk); if (S.dev.spk === '1') spkStart(true); else spkStop(); schedule(); return; } S.dev[k] = !S.dev[k]; LS.set(k, S.dev[k] ? '1' : '0'); if (k === 'kiosk') { ['saver', 'gate', 'dim'].forEach((x) => { S.dev[x] = S.dev.kiosk; LS.set(x, S.dev.kiosk ? '1' : '0'); }); } schedule(); },
   saverMin: (m) => { S.dev.saverMin = +m; LS.set('saverMin', m); schedule(); },
   saverNow: () => setTimeout(() => Saver.show(), 300),
   gateTest: () => { const c = gateCam(); if (c) Viewer.open(c, { alert: 'Test alertu' }); },

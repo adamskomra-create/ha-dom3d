@@ -264,7 +264,7 @@ function musOuts() {
 function musOutName(e) { return fname(e).replace(/^Panel - /, ''); }
 function music() {
   const outs = musOuts(); const pick = LS.get('musOut', ''); const role = index().roles.music_player;
-  const e = outs.includes(pick) ? pick : (S.dev.spk && outs.find((x) => fname(x) === spkName())) || role || outs[0]; if (!e) return null;
+  const e = outs.includes(pick) ? pick : (spkOn() && outs.find((x) => fname(x) === spkName())) || role || outs[0]; if (!e) return null;
   const s = sv(e); const vol = attr(e, 'volume_level');
   return { e, name: fname(e), s, okk: ok(e), playing: s === 'playing', paused: s === 'paused', title: attr(e, 'media_title') || '', artist: attr(e, 'media_artist') || '', album: attr(e, 'media_album_name') || '',
     pic: attr(e, 'entity_picture') || '', vol: Number.isFinite(vol) ? vol : NaN, muted: !!attr(e, 'is_volume_muted'), shuffle: !!attr(e, 'shuffle') };

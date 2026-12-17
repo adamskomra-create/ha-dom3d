@@ -1,3 +1,6 @@
+## 0.2.46
+- Ten ekran gra muzykę: można to włączyć z HA dla całego konta (ustawienie spk_users), bez dotykania ekranu; przełącznik na ekranie nadal ma pierwszeństwo.
+
 ## 0.2.45
 - Ten ekran gra muzykę: w Ustawieniach ekranu można włączyć odtwarzanie muzyki z Music Assistant na tym urządzeniu (Sendspin, przez serwer panelu). Ekran pojawia się w Music Assistant jako „Panel - <użytkownik>”; z połączonym głośnikiem Bluetooth dźwięk idzie na niego.
 - Muzyka: wybór „Gra na” (ekrany-głośniki i odtwarzacz z Ustawień), przeniesienie kolejki przy zmianie; „Ostatnio grane” z ponownym odtworzeniem, gdy nic nie gra.

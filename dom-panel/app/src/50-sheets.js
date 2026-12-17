@@ -274,7 +274,7 @@ const ACT = {
   msgt: (id) => { S.msgOpen = S.msgOpen || {}; S.msgOpen[id] = !S.msgOpen[id]; schedule(); },
   autoToggle: (e) => { const on = sv(e) === 'on'; const prev = optimistic(e, on ? 'off' : 'on'); schedule(); call('automation', on ? 'turn_off' : 'turn_on', { entity_id: e }).then((r) => { if (!r.success && prev) { S.states[e] = prev; schedule(); } else toast((on ? 'Wyłączono: ' : 'Włączono: ') + fname(e)); }); },
   theme: (t) => { S.dev.theme = t; LS.set('theme', t); schedule(); },
-  dev: (k) => { S.dev[k] = !S.dev[k]; LS.set(k, S.dev[k] ? '1' : '0'); if (k === 'spk') { if (S.dev.spk) spkStart(true); else spkStop(); } if (k === 'kiosk') { ['saver', 'gate', 'dim'].forEach((x) => { S.dev[x] = S.dev.kiosk; LS.set(x, S.dev.kiosk ? '1' : '0'); }); } schedule(); },
+  dev: (k) => { if (k === 'spk') { S.dev.spk = spkOn() ? '0' : '1'; LS.set('spk', S.dev.spk); if (S.dev.spk === '1') spkStart(true); else spkStop(); schedule(); return; } S.dev[k] = !S.dev[k]; LS.set(k, S.dev[k] ? '1' : '0'); if (k === 'kiosk') { ['saver', 'gate', 'dim'].forEach((x) => { S.dev[x] = S.dev.kiosk; LS.set(x, S.dev.kiosk ? '1' : '0'); }); } schedule(); },
   saverMin: (m) => { S.dev.saverMin = +m; LS.set('saverMin', m); schedule(); },
   saverNow: () => setTimeout(() => Saver.show(), 300),
   gateTest: () => { const c = gateCam(); if (c) Viewer.open(c, { alert: 'Test alertu' }); },

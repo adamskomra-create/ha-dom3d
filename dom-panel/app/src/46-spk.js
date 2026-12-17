@@ -2,10 +2,16 @@
 // Panel na tablecie łączy się z Music Assistant jako odtwarzacz „Panel - <użytkownik>”. Dźwięk idzie z głośnika
 // tabletu, a gdy tablet ma połączony głośnik Bluetooth - na niego (robi to sam Android).
 const SPK = { p: null, st: null, err: '', busy: false };
+// włączone na tym ekranie (przełącznik w Ustawieniach) albo z HA dla konta (settings.spk_users), jeśli tu nikt nie zmieniał
+function spkOn() {
+  const v = S.dev.spk; if (v === '1') return true; if (v === '0') return false;
+  const users = ((S.settings && S.settings.spk_users) || []).map((x) => norm(x));
+  return !!(S.me && S.me.name && users.includes(norm(S.me.name)));
+}
 function spkName() { return 'Panel - ' + ((S.me && S.me.name) || 'ekran'); }
 function spkUrl() { const u = new URL('api/sendspin', location.href); u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'; return u.href; }
 async function spkStart(fromTap) {
-  if (SPK.p || SPK.busy || !S.dev.spk || window.DOM_DEMO) return;
+  if (SPK.p || SPK.busy || !spkOn() || window.DOM_DEMO) return;
   SPK.busy = true; SPK.err = '';
   try {
     const mod = await import(new URL('vendor/sendspin.js', location.href).href);
@@ -24,7 +30,7 @@ function spkStop() { const p = SPK.p; SPK.p = null; SPK.st = null; if (p) { try 
 // przeglądarka gra dźwięk dopiero po dotknięciu ekranu - każde dotknięcie odblokowuje (tanie, bez skutków ubocznych)
 addEventListener('pointerdown', () => { if (SPK.p) { try { SPK.p.unlock(); } catch (e) { /* */ } } }, { capture: true, passive: true });
 function spkInfo() {
-  if (!S.dev.spk) return 'Music Assistant zobaczy ten ekran jako głośnik i zagra na nim muzykę. Z połączonym głośnikiem Bluetooth dźwięk pójdzie na niego.';
+  if (!spkOn()) return 'Music Assistant zobaczy ten ekran jako głośnik i zagra na nim muzykę. Z połączonym głośnikiem Bluetooth dźwięk pójdzie na niego.';
   if (SPK.err) return 'Nie połączono: ' + SPK.err;
   const g = SPK.st && SPK.st.groupState; const playing = SPK.st && SPK.st.isPlaying;
   return '„' + spkName() + '” · ' + (SPK.p ? (playing ? 'gra' : g ? 'połączono z Music Assistant' : 'łączę…') : 'łączę…') + ' · dotknij ekranu raz, żeby przeglądarka pozwoliła grać';

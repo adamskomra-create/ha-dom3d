@@ -1175,12 +1175,24 @@ function wWasher() {
     ${washBtns(w, hc, false)}
   </section>`;
 }
-function wLightsOn() {
-  const X = index(); const on = lightsOn();
+// włączone światła + zgaszone w ostatnich 2 h: kafelek nie znika po zgaszeniu, można od razu zapalić z powrotem
+const LIGHT_KEEP = 2 * 3600e3;
+function homeLights() {
+  const X = index(); const now = Date.now();
+  const offAt = (e) => { const s = st(e); return s && s.last_changed ? new Date(s.last_changed).getTime() : 0; };
+  const on = lightsOn();
+  const recent = X.lights.filter((e) => sv(e) === 'off' && now - offAt(e) < LIGHT_KEEP).sort((a, b) => offAt(b) - offAt(a));
   const areaName = (e) => { const a = X.areaOf(e); return a && X.areas[a] ? X.areas[a].name : ''; };
+  const pick = on.concat(recent).slice(0, 8);
+  pick.sort((a, b) => (areaName(a) + ' ' + fname(a)).localeCompare(areaName(b) + ' ' + fname(b), 'pl'));
+  return { on, pick, areaName };
+}
+function wLightsOn() {
+  const { on, pick, areaName } = homeLights();
   return `<section class="card w-lights span2">
-    <div class="w-h">${ic('bulb', 18)}<span>${on.length ? 'Włączone światła' : 'Światła'}</span><button class="link" data-act="go:lights">Wszystkie ${ic('right', 14)}</button></div>
-    ${on.length ? `<div class="tiles mini">${on.slice(0, 8).map((e) => lightTile(e, areaName(e), true)).join('')}</div>` : `<p class="muted">Wszystkie światła są wyłączone.</p>`}
+    <div class="w-h">${ic('bulb', 18)}<span>Światła${on.length ? ' · ' + on.length + ' ' + plural(on.length, 'włączone', 'włączone', 'włączonych') : ''}</span><button class="link" data-act="go:lights">Wszystkie ${ic('right', 14)}</button></div>
+    ${pick.length ? `<div class="tiles mini">${pick.map((e) => lightTile(e, areaName(e), true)).join('')}</div>` : ''}
+    ${on.length ? '' : `<p class="muted">Wszystkie światła są wyłączone.</p>`}
   </section>`;
 }
 function wMedia() {

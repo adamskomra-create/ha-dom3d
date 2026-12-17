@@ -1,3 +1,7 @@
+## 0.2.37
+- Pulpit: karta „Światła” pokazuje też światła zgaszone w ostatnich 2 godzinach - kafelek nie znika po zgaszeniu, stała kolejność wg pomieszczenia.
+- Encje ukryte w HA (np. zasilanie lamp z własnym czujnikiem ruchu) nie pojawiają się w panelu i nie są gaszone przyciskiem „Wyłącz”.
+
 ## 0.2.36
 - Choinka: zużycie prądu z licznika gniazdka - dziś, ostatnie 7 dni, od podłączenia, z kosztem wg G12w; słupki dzienne w Wh.
 - Karta choinki pokazuje dzisiejsze zużycie i koszt; węższy układ na telefonie.

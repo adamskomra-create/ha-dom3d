@@ -1,3 +1,6 @@
+## 0.2.47
+- Muzyka: na liście „Gra na” wyłączone ekrany-głośniki pokazują się tylko, gdy są włączone z HA (spk_users) albo to ten ekran.
+
 ## 0.2.46
 - Ten ekran gra muzykę: można to włączyć z HA dla całego konta (ustawienie spk_users), bez dotykania ekranu; przełącznik na ekranie nadal ma pierwszeństwo.
 

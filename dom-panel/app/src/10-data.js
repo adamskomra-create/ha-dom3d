@@ -49,6 +49,7 @@ function index() {
     hp_compressor: pick('hp_compressor', (e) => e === 'binary_sensor.boiler_hp_compressor' || (e.startsWith('binary_sensor.boiler') && has(e, /compressor|sprezar/))),
     price_cheap: pick('price_cheap', (e) => e.startsWith('input_number.') && has(e, /cena_tania|price_cheap|tania_cena/)),
     price_peak: pick('price_peak', (e) => e.startsWith('input_number.') && has(e, /cena_droga|price_peak|droga_cena/)),
+    music_player: pick('music_player', (e) => e.startsWith('media_player.') && plat(e) === 'music_assistant', (e) => (sv(e) === 'playing' ? 2 : ok(e) ? 1 : 0)),
     scene_away: pick('scene_away', (e) => /^(scene|script)\./.test(e) && has(e, /wychodz|away|leave/)),
     scene_film: pick('scene_film', (e) => /^(scene|script)\./.test(e) && has(e, /film|movie|kino/)),
     scene_night: pick('scene_night', (e) => /^(scene|script)\./.test(e) && has(e, /dobranoc|good_?night|bedtime/)),
@@ -85,7 +86,7 @@ function index() {
   }).filter((r) => r.temps.length || r.lights.length || r.motion.length)
     .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
   const floorOf = (fid) => floors.find((f) => f.id === fid) || null;
-  const media = ids.filter((e) => e.startsWith('media_player.') && !skip(e) && sv(e) !== 'unavailable' && plat(e) !== 'xbox' && !/xbox/.test(e)).slice(0, 3);
+  const media = ids.filter((e) => e.startsWith('media_player.') && !skip(e) && sv(e) !== 'unavailable' && plat(e) !== 'xbox' && plat(e) !== 'music_assistant' && !/xbox/.test(e)).slice(0, 3);
   const cwu = ids.find((e) => e.startsWith('script.') && /cwu|c_w_u|ciepla_woda|dhw/.test(e) && /wymus|boost|podgrz|grzej/.test(e)) || null;
   const pumpFlags = ids.filter((e) => e.startsWith('input_boolean.') && /^input_boolean\.(pompa|cwu|co)_/.test(e));
   // przycisk dzwonka (np. IKEA na Zigbee): encja zdarzenia + bateria tego samego urządzenia
@@ -253,6 +254,15 @@ function plugEnergy(t) {
 }
 const whTxt = (kwh) => (!Number.isFinite(kwh) ? '–' : kwh < 1 ? f1(kwh * 1000, 0) + ' Wh' : f1(kwh, kwh < 10 ? 2 : 1) + ' kWh');
 const zlTxt = (c) => (!Number.isFinite(c) ? '' : c <= 0 ? '0 gr' : c < 0.005 ? 'poniżej 1 gr' : c < 1 ? Math.round(c * 100) + ' gr' : f1(c, 2) + ' zł');
+// odtwarzacz Music Assistant (Apple Music i inne źródła)
+function music() {
+  const e = index().roles.music_player; if (!e) return null;
+  const s = sv(e); const vol = attr(e, 'volume_level');
+  return { e, name: fname(e), s, okk: ok(e), playing: s === 'playing', paused: s === 'paused', title: attr(e, 'media_title') || '', artist: attr(e, 'media_artist') || '', album: attr(e, 'media_album_name') || '',
+    pic: attr(e, 'entity_picture') || '', vol: Number.isFinite(vol) ? vol : NaN, muted: !!attr(e, 'is_volume_muted'), shuffle: !!attr(e, 'shuffle') };
+}
+// okładki z Music Assistant idą przez serwer panelu (http na stronie https byłby zablokowany)
+function maImg(u) { if (!u) return ''; return /^http:\/\//.test(u) ? 'api/maimg?u=' + encodeURIComponent(u) : u; }
 function lightsOn(list) { return (list || index().lights).filter((e) => sv(e) === 'on'); }
 function brightness(e) { if (dom(e) !== 'light') return sv(e) === 'on' ? 100 : 0; const b = attr(e, 'brightness'); if (sv(e) !== 'on') return 0; return Number.isFinite(+b) && b !== null ? Math.max(1, Math.round(b / 2.55)) : 100; }
 function lightCaps(e) {

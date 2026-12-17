@@ -1,3 +1,8 @@
+## 0.2.43
+- Muzyka: karta na pulpicie i arkusz dla odtwarzacza Music Assistant (np. Apple Music) - teraz gra, pauza, poprzedni/następny, losowo, głośność, radio na podstawie utworu; zakładki Playlisty, Szukaj, Ostatnio, Radio. Odtwarzacz wybiera się w Ustawieniach (rola „Muzyka: odtwarzacz”).
+- Serwer panelu: wyniki usług z odpowiedzią (wyszukiwanie, biblioteka) i pośrednik okładek z Music Assistant.
+- Odtwarzacze Music Assistant nie dublują się na karcie mediów.
+
 ## 0.2.42
 - Szkoła: cztery części - Lekcje (plan na najbliższy dzień albo wybrany dzień tygodnia, zmiany w planie, oceny), Zadania (wszystkie zadania domowe, zrobione na końcu), Sprawdziany (wszystkie zapowiedziane), Wiadomości (wiadomości z dziennika, rozwijane, nowe oznaczone kropką).
 - Chipy „sprawdzian wkrótce” i „wiadomość ze szkoły” otwierają od razu właściwą część.

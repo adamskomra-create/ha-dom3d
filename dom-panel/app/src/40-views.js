@@ -108,6 +108,7 @@ function viewHome(wide) {
     <div class="widgets">
       ${wClimate()}${wWasher()}${wVacuum()}${wXbox()}${wPlugs()}
       ${wLightsOn()}
+      ${wMusic()}
       ${wMedia()}
       ${wSchool()}
       ${wEnergy()}${wCalendar()}
@@ -470,7 +471,7 @@ const ROLE_LABELS = [
   ['camera', 'Kamera przy bramie (alert)', 'camera'], ['weather', 'Pogoda', 'weather'], ['power', 'Moc całego domu', 'sensor'], ['hp_power', 'Moc pompy (W/kW na żywo)', 'sensor'], ['hp_energy', 'Pompa: licznik energii (kWh)', 'sensor'],
   ['hp_flow', 'Pompa: zasilanie', 'sensor'], ['hp_return', 'Pompa: powrót', 'sensor'], ['hp_dhw', 'Pompa: ciepła woda', 'sensor'], ['hp_pressure', 'Pompa: ciśnienie', 'sensor'],
   ['hp_error', 'Pompa: kod błędu', 'sensor'], ['hp_compressor', 'Pompa: sprężarka', 'binary_sensor'], ['price_cheap', 'Cena kWh tania', 'input_number'],
-  ['price_peak', 'Cena kWh droga', 'input_number'], ['scene_away', 'Scena: Wychodzę', 'scene|script'], ['scene_night', 'Scena: Dobranoc', 'scene|script'], ['scene_film', 'Scena: Film', 'scene|script'],
+  ['music_player', 'Muzyka: odtwarzacz (Music Assistant)', 'media_player'], ['price_peak', 'Cena kWh droga', 'input_number'], ['scene_away', 'Scena: Wychodzę', 'scene|script'], ['scene_night', 'Scena: Dobranoc', 'scene|script'], ['scene_film', 'Scena: Film', 'scene|script'],
 ];
 function viewSettings(wide) {
   const X = index(); const map = S.settings.map || {}; const D = S.dev;

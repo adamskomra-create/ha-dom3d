@@ -265,3 +265,100 @@ function shPlug(e) {
     ${plugUse(t, p)}`;
   return { title: t.name, sub: !t.okk ? 'brak połączenia' : t.on ? 'świeci' : 'zgaszona', icon: 'tree', iconOn: t.on, body, cls: 'sh-plug' };
 }
+
+// ------------------------------------------------------------------ muzyka (Music Assistant: Apple Music i inne źródła)
+const MUS_PL = { playing: 'gra', paused: 'pauza', idle: 'gotowy', on: 'włączony', off: 'wyłączony', unavailable: 'niedostępny', buffering: 'ładuje' };
+S.mus = { tab: ['pl', 'search', 'recent', 'radio'].includes(LS.get('musTab', 'pl')) ? LS.get('musTab', 'pl') : 'pl', q: '', lists: {}, busy: {}, items: {} };
+function musItem(i) {
+  if (!i || !i.uri) return null;
+  const who = Array.isArray(i.artists) ? i.artists.map((a) => a && a.name).filter(Boolean).join(', ') : (i.owner || '');
+  return { uri: i.uri, type: i.media_type || 'track', name: i.name || '', sub: [who, i.album && i.album.name].filter(Boolean).join(' · '), img: typeof i.image === 'string' ? i.image : (i.image && i.image.path) || '' };
+}
+async function musLoad(kind) {
+  if (S.mus.busy[kind]) return; S.mus.busy[kind] = true; schedule();
+  const lib = (t, order, limit) => callR('music_assistant', 'get_library', { media_type: t, order_by: order, limit });
+  let out = [];
+  try {
+    if (kind === 'pl') { const r = await lib('playlist', 'name', 80); out = ((r && r.items) || []).map(musItem); }
+    else if (kind === 'recent') {
+      const [t, p] = await Promise.all([lib('track', 'last_played_desc', 15), lib('playlist', 'last_played_desc', 6)]);
+      out = ((p && p.items) || []).concat((t && t.items) || []).map(musItem);
+    } else if (kind === 'radio') { const r = await lib('radio', 'name', 60); out = ((r && r.items) || []).map(musItem); }
+    else if (kind === 'search' && S.mus.q.trim()) {
+      const r = await callR('music_assistant', 'search', { name: S.mus.q.trim(), media_type: ['track', 'artist', 'album', 'playlist', 'radio'], limit: 6 });
+      out = r ? ['tracks', 'artists', 'albums', 'playlists', 'radio'].flatMap((k) => (r[k] || []).map(musItem)) : [];
+    }
+  } catch (e) { out = []; }
+  S.mus.lists[kind] = out.filter(Boolean); S.mus.busy[kind] = false; schedule();
+}
+function musSearch() { const el = document.getElementById('mus-q'); if (el) S.mus.q = el.value; S.mus.lists.search = null; musLoad('search'); }
+function musPlay(a) {
+  const m = music(); if (!m) return;
+  const [kind, idx] = a.split('|'); const it = (S.mus.lists[kind] || [])[+idx]; if (!it) return;
+  const radio = it.type === 'artist';
+  call('music_assistant', 'play_media', { entity_id: m.e, media_id: it.uri, media_type: it.type, enqueue: 'replace', ...(radio ? { radio_mode: true } : {}) })
+    .then((r) => { if (r.success) toast((radio ? 'Radio: ' : 'Gra: ') + it.name, { icon: 'music' }); });
+  buzz(8);
+}
+function musRadio() {
+  const m = music(); if (!m) return; const id = attr(m.e, 'media_content_id');
+  if (!id) { toast('Najpierw puść jakiś utwór', { icon: 'music' }); return; }
+  call('music_assistant', 'play_media', { entity_id: m.e, media_id: id, radio_mode: true, enqueue: 'replace' }).then((r) => { if (r.success) toast('Radio na podstawie: ' + (m.title || 'utworu'), { icon: 'radio' }); });
+}
+function musVol(d) {
+  const m = music(); if (!m) return; const v = clamp((Number.isFinite(m.vol) ? m.vol : 0.3) + d / 100, 0, 1);
+  optimistic(m.e, m.s, { volume_level: v }); schedule(); call('media_player', 'volume_set', { entity_id: m.e, volume_level: Math.round(v * 100) / 100 });
+}
+function musCmd(cmd) {
+  const m = music(); if (!m) return; buzz(6);
+  if (cmd === 'play') { optimistic(m.e, m.playing ? 'paused' : 'playing'); schedule(); call('media_player', 'media_play_pause', { entity_id: m.e }); }
+  else if (cmd === 'next') call('media_player', 'media_next_track', { entity_id: m.e });
+  else if (cmd === 'prev') call('media_player', 'media_previous_track', { entity_id: m.e });
+  else if (cmd === 'shuffle') { optimistic(m.e, m.s, { shuffle: !m.shuffle }); schedule(); call('media_player', 'shuffle_set', { entity_id: m.e, shuffle: !m.shuffle }); }
+}
+function musCtl(m, big) {
+  const dis = !m.okk ? 'disabled' : ''; const s = big ? 22 : 20;
+  return `<div class="mu-c" data-stop>${big ? `<button class="mp-b ${m.shuffle ? 'on' : ''}" data-act="mus:shuffle" aria-pressed="${m.shuffle}" aria-label="Losowo" ${dis}>${ic('shuffle', s)}</button>` : ''}
+    <button class="mp-b" data-act="mus:prev" aria-label="Poprzedni utwór" ${dis}>${ic('prev', s)}</button>
+    <button class="mp-b mu-play ${m.playing ? 'on' : ''}" data-act="mus:play" aria-label="${m.playing ? 'Pauza' : 'Odtwarzaj'}" ${dis}>${ic(m.playing ? 'pause' : 'play', s + 4)}</button>
+    <button class="mp-b" data-act="mus:next" aria-label="Następny utwór" ${dis}>${ic('next', s)}</button>
+    ${big ? `<button class="mp-b" data-act="musradio" aria-label="Radio na podstawie tego utworu" ${dis}>${ic('radio', s)}</button>` : ''}</div>`;
+}
+function musVolRow(m) {
+  const v = Number.isFinite(m.vol) ? Math.round(m.vol * 100) : null;
+  return `<div class="mu-vol" data-stop><button class="mp-b" data-act="musvol:-5" aria-label="Ciszej" ${m.okk ? '' : 'disabled'}>${ic('minus', 18)}</button>
+    <div class="mu-bar" role="img" aria-label="Głośność ${v === null ? 'nieznana' : v + '%'}"><i style="width:${v || 0}%"></i></div><span class="mp-v">${v === null ? '–' : v + '%'}</span>
+    <button class="mp-b" data-act="musvol:5" aria-label="Głośniej" ${m.okk ? '' : 'disabled'}>${ic('plus', 18)}</button></div>`;
+}
+function musArt(u, s) { return `<div class="mu-art" style="--s:${s}px">${u ? `<img src="${esc(maImg(u))}" alt="" loading="lazy">` : ic('music', Math.round(s / 2.4))}</div>`; }
+function wMusic() {
+  const m = music(); if (!m) return '';
+  const what = m.title || (m.okk ? 'Nic nie gra' : 'Odtwarzacz niedostępny');
+  return `<section class="card w-music ${m.playing ? 'on' : ''}" data-act="sheet:music">
+    <div class="w-h">${ic('music', 18)}<span>Muzyka</span><span class="tag ${m.playing ? 'acc' : ''}">${esc(MUS_PL[m.s] || m.s)}</span></div>
+    <div class="mu-b">${musArt(m.pic, 64)}<div class="mu-t"><b>${esc(what)}</b><span class="sub">${esc(m.title ? m.artist : m.name)}</span></div></div>
+    ${musCtl(m, false)}
+  </section>`;
+}
+function shMusic() {
+  const m = music(); if (!m) return null;
+  const tab = S.mus.tab; const list = S.mus.lists[tab];
+  if (tab !== 'search' && list === undefined && !S.mus.busy[tab]) setTimeout(() => musLoad(tab), 0);
+  const empty0 = {
+    pl: 'Brak playlist. Po połączeniu Apple Music w Music Assistant pojawią się tu Twoje playlisty.',
+    recent: 'Nic jeszcze nie grało z biblioteki.',
+    radio: 'Brak zapisanych stacji. Puść utwór i dotknij ikony radia, albo wyszukaj wykonawcę - zagra jego radio.',
+    search: S.mus.q ? 'Nic nie znaleziono. Jeśli Apple Music nie jest połączone, wyszukiwanie nic nie zwróci.' : 'Wpisz utwór, wykonawcę albo album.',
+  }[tab];
+  const rows = (list || []).map((it, i) => `<button class="mu-row" data-act="musplay:${tab}|${i}" ${m.okk ? '' : 'disabled'}>${musArt(it.img, 44)}<span class="mu-t"><b>${esc(it.name)}</b><span class="sub">${esc(it.type === 'artist' ? 'wykonawca · zagra radio' : it.sub || ({ playlist: 'playlista', album: 'album', radio: 'stacja', track: 'utwór' }[it.type] || ''))}</span></span>${ic(it.type === 'artist' || it.type === 'radio' ? 'radio' : 'play', 18)}</button>`).join('');
+  const body = `<div class="mu-now">${musArt(m.pic, 132)}<div class="mu-t"><b>${esc(m.title || (m.okk ? 'Nic nie gra' : 'Odtwarzacz niedostępny'))}</b><span class="sub">${esc([m.artist, m.album].filter(Boolean).join(' · ') || m.name)}</span>
+      ${musCtl(m, true)}${musVolRow(m)}</div></div>
+    ${m.okk ? '' : `<p class="note warnc">${esc(m.name)} jest teraz niedostępny - włącz urządzenie, wtedy muzyka na nim zagra.</p>`}
+    <div class="mu-tabs">${seg([['pl', 'Playlisty'], ['search', 'Szukaj'], ['recent', 'Ostatnio'], ['radio', 'Radio']], tab, 'mustab:', 'Muzyka')}</div>
+    ${tab === 'search' ? `<div class="mu-q"><input id="mus-q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Utwór, wykonawca, album" aria-label="Szukaj muzyki" value="${esc(S.mus.q)}"><button class="btn" data-act="musq">${ic('search', 18)}Szukaj</button></div>` : ''}
+    ${S.mus.busy[tab] ? '<p class="empty">Ładuję…</p>' : list && list.length ? `<div class="mu-list">${rows}</div>` : (tab !== 'search' && list === undefined ? '<p class="empty">Ładuję…</p>' : `<p class="muted">${esc(empty0)}</p>`)}
+    <p class="muted mu-src">Gra na: ${esc(m.name)} · źródło: Music Assistant</p>`;
+  return { title: 'Muzyka', sub: esc(m.title ? m.title + (m.artist ? ' · ' + m.artist : '') : MUS_PL[m.s] || m.s), icon: 'music', iconOn: m.playing, body, cls: 'sh-wide sh-music' };
+}
+document.addEventListener('input', (e) => { if (e.target && e.target.id === 'mus-q') S.mus.q = e.target.value; });
+document.addEventListener('keydown', (e) => { if (e.target && e.target.id === 'mus-q' && e.key === 'Enter') { e.preventDefault(); musSearch(); } });

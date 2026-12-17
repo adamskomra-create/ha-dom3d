@@ -17,6 +17,7 @@ function sheetHtml() {
     case 'vac': r = shVac(); break;
     case 'xbox': r = shXbox(); break;
     case 'plug': r = shPlug(s.id); break;
+    case 'music': r = shMusic(); break;
     case 'open': r = shOpen(); break;
     case 'washer': r = shWasher(); break;
     case 'away': case 'night': case 'film': r = shScene(s.type); break;
@@ -260,6 +261,12 @@ const ACT = {
   mode: (o) => { const e = index().roles.heat_mode; if (!e) return; const prev = optimistic(e, o); schedule(); call('input_select', 'select_option', { entity_id: e, option: o }).then((r) => { if (!r.success && prev) { S.states[e] = prev; schedule(); } }); },
   lfloor: (f) => { S.lightFloor = f; LS.set('lfloor', f); schedule(); },
   school: (t) => { S.schoolTab = t; LS.set('schoolTab', t); if (S.sheet) closeSheet(); go('school'); },
+  mus: (cmd) => musCmd(cmd),
+  mustab: (t) => { S.mus.tab = t; LS.set('musTab', t); schedule(); },
+  musplay: (a) => musPlay(a),
+  musq: () => musSearch(),
+  musradio: () => musRadio(),
+  musvol: (v) => musVol(+v),
   stab: (t) => { S.schoolTab = t; LS.set('schoolTab', t); schedule(); },
   sday: (d) => { S.schoolDay = d; schedule(); },
   msgt: (id) => { S.msgOpen = S.msgOpen || {}; S.msgOpen[id] = !S.msgOpen[id]; schedule(); },

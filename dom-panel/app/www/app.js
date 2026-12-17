@@ -141,6 +141,12 @@ const I = {
   game: '<path d="M7 8.5h10a4.5 4.5 0 0 1 4.3 5.8l-1 3.3a2.2 2.2 0 0 1-3.8.8L14.8 16H9.2l-1.7 2.4a2.2 2.2 0 0 1-3.8-.8l-1-3.3A4.5 4.5 0 0 1 7 8.5Z"/><path d="M7.5 11.5v3M6 13h3M15.5 12.2v.1M17.5 13.8v.1"/>',
   mute: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>',
   clip: '<path d="m20 11.5-8.3 8.3a5 5 0 0 1-7-7L13 4.5a3.3 3.3 0 0 1 4.7 4.7l-8.3 8.3a1.7 1.7 0 0 1-2.4-2.4l7.6-7.6"/>',
+  music: '<path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+  next: '<path d="M6 6.5v11l8.5-5.5z"/><path d="M18 6v12"/>',
+  prev: '<path d="M18 6.5v11L9.5 12z"/><path d="M6 6v12"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
+  shuffle: '<path d="M16 4h4v4"/><path d="M4 18h3.5a4 4 0 0 0 3.2-1.6l4.6-6.8A4 4 0 0 1 18.5 8H20"/><path d="M16 20h4v-4"/><path d="M4 6h3.5a4 4 0 0 1 3.2 1.6l.8 1.2"/><path d="m14.3 15.2.9 1.2a4 4 0 0 0 3.3 1.6H20"/>',
+  radio: '<circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4"/><path d="M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/>',
   tree: '<path d="M12 3 6.5 10h3L5 15.5h4.2L5.5 20h13l-3.7-4.5H19L14.5 10h3z"/><path d="M12 20v1.5"/>',
   bell: '<path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 2h-15L6 16.5Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>', alert: '<path d="M12 3.5 2.5 20h19L12 3.5Z"/><path d="M12 10v4.5"/><path d="M12 17.3v.2"/>',
@@ -328,6 +334,14 @@ function call(domain, service, data, quiet) {
     S.pending[id] = (m) => { if (!m.success && !quiet) toast((m.error && m.error.message) || 'Nie udało się'); res(m); };
   });
 }
+function callR(domain, service, data) {
+  return new Promise((res) => {
+    const id = S.msgId++;
+    const sent = API.send({ type: 'call', id, domain, service, data, ret: true });
+    if (!sent) { res(null); return; }
+    S.pending[id] = (m) => res(m.success ? (m.response || {}) : null);
+  });
+}
 async function loadForecast(force) {
   const e = index().roles.weather; if (!e || !API.forecast) return;
   if (!force && Date.now() - (S.fcAt || 0) < 20 * 60 * 1000) return;
@@ -466,6 +480,7 @@ function index() {
     hp_compressor: pick('hp_compressor', (e) => e === 'binary_sensor.boiler_hp_compressor' || (e.startsWith('binary_sensor.boiler') && has(e, /compressor|sprezar/))),
     price_cheap: pick('price_cheap', (e) => e.startsWith('input_number.') && has(e, /cena_tania|price_cheap|tania_cena/)),
     price_peak: pick('price_peak', (e) => e.startsWith('input_number.') && has(e, /cena_droga|price_peak|droga_cena/)),
+    music_player: pick('music_player', (e) => e.startsWith('media_player.') && plat(e) === 'music_assistant', (e) => (sv(e) === 'playing' ? 2 : ok(e) ? 1 : 0)),
     scene_away: pick('scene_away', (e) => /^(scene|script)\./.test(e) && has(e, /wychodz|away|leave/)),
     scene_film: pick('scene_film', (e) => /^(scene|script)\./.test(e) && has(e, /film|movie|kino/)),
     scene_night: pick('scene_night', (e) => /^(scene|script)\./.test(e) && has(e, /dobranoc|good_?night|bedtime/)),
@@ -502,7 +517,7 @@ function index() {
   }).filter((r) => r.temps.length || r.lights.length || r.motion.length)
     .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
   const floorOf = (fid) => floors.find((f) => f.id === fid) || null;
-  const media = ids.filter((e) => e.startsWith('media_player.') && !skip(e) && sv(e) !== 'unavailable' && plat(e) !== 'xbox' && !/xbox/.test(e)).slice(0, 3);
+  const media = ids.filter((e) => e.startsWith('media_player.') && !skip(e) && sv(e) !== 'unavailable' && plat(e) !== 'xbox' && plat(e) !== 'music_assistant' && !/xbox/.test(e)).slice(0, 3);
   const cwu = ids.find((e) => e.startsWith('script.') && /cwu|c_w_u|ciepla_woda|dhw/.test(e) && /wymus|boost|podgrz|grzej/.test(e)) || null;
   const pumpFlags = ids.filter((e) => e.startsWith('input_boolean.') && /^input_boolean\.(pompa|cwu|co)_/.test(e));
   // przycisk dzwonka (np. IKEA na Zigbee): encja zdarzenia + bateria tego samego urządzenia
@@ -670,6 +685,15 @@ function plugEnergy(t) {
 }
 const whTxt = (kwh) => (!Number.isFinite(kwh) ? '–' : kwh < 1 ? f1(kwh * 1000, 0) + ' Wh' : f1(kwh, kwh < 10 ? 2 : 1) + ' kWh');
 const zlTxt = (c) => (!Number.isFinite(c) ? '' : c <= 0 ? '0 gr' : c < 0.005 ? 'poniżej 1 gr' : c < 1 ? Math.round(c * 100) + ' gr' : f1(c, 2) + ' zł');
+// odtwarzacz Music Assistant (Apple Music i inne źródła)
+function music() {
+  const e = index().roles.music_player; if (!e) return null;
+  const s = sv(e); const vol = attr(e, 'volume_level');
+  return { e, name: fname(e), s, okk: ok(e), playing: s === 'playing', paused: s === 'paused', title: attr(e, 'media_title') || '', artist: attr(e, 'media_artist') || '', album: attr(e, 'media_album_name') || '',
+    pic: attr(e, 'entity_picture') || '', vol: Number.isFinite(vol) ? vol : NaN, muted: !!attr(e, 'is_volume_muted'), shuffle: !!attr(e, 'shuffle') };
+}
+// okładki z Music Assistant idą przez serwer panelu (http na stronie https byłby zablokowany)
+function maImg(u) { if (!u) return ''; return /^http:\/\//.test(u) ? 'api/maimg?u=' + encodeURIComponent(u) : u; }
 function lightsOn(list) { return (list || index().lights).filter((e) => sv(e) === 'on'); }
 function brightness(e) { if (dom(e) !== 'light') return sv(e) === 'on' ? 100 : 0; const b = attr(e, 'brightness'); if (sv(e) !== 'on') return 0; return Number.isFinite(+b) && b !== null ? Math.max(1, Math.round(b / 2.55)) : 100; }
 function lightCaps(e) {
@@ -1148,6 +1172,7 @@ function viewHome(wide) {
     <div class="widgets">
       ${wClimate()}${wWasher()}${wVacuum()}${wXbox()}${wPlugs()}
       ${wLightsOn()}
+      ${wMusic()}
       ${wMedia()}
       ${wSchool()}
       ${wEnergy()}${wCalendar()}
@@ -1510,7 +1535,7 @@ const ROLE_LABELS = [
   ['camera', 'Kamera przy bramie (alert)', 'camera'], ['weather', 'Pogoda', 'weather'], ['power', 'Moc całego domu', 'sensor'], ['hp_power', 'Moc pompy (W/kW na żywo)', 'sensor'], ['hp_energy', 'Pompa: licznik energii (kWh)', 'sensor'],
   ['hp_flow', 'Pompa: zasilanie', 'sensor'], ['hp_return', 'Pompa: powrót', 'sensor'], ['hp_dhw', 'Pompa: ciepła woda', 'sensor'], ['hp_pressure', 'Pompa: ciśnienie', 'sensor'],
   ['hp_error', 'Pompa: kod błędu', 'sensor'], ['hp_compressor', 'Pompa: sprężarka', 'binary_sensor'], ['price_cheap', 'Cena kWh tania', 'input_number'],
-  ['price_peak', 'Cena kWh droga', 'input_number'], ['scene_away', 'Scena: Wychodzę', 'scene|script'], ['scene_night', 'Scena: Dobranoc', 'scene|script'], ['scene_film', 'Scena: Film', 'scene|script'],
+  ['music_player', 'Muzyka: odtwarzacz (Music Assistant)', 'media_player'], ['price_peak', 'Cena kWh droga', 'input_number'], ['scene_away', 'Scena: Wychodzę', 'scene|script'], ['scene_night', 'Scena: Dobranoc', 'scene|script'], ['scene_film', 'Scena: Film', 'scene|script'],
 ];
 function viewSettings(wide) {
   const X = index(); const map = S.settings.map || {}; const D = S.dev;
@@ -1820,6 +1845,103 @@ function shPlug(e) {
   return { title: t.name, sub: !t.okk ? 'brak połączenia' : t.on ? 'świeci' : 'zgaszona', icon: 'tree', iconOn: t.on, body, cls: 'sh-plug' };
 }
 
+// ------------------------------------------------------------------ muzyka (Music Assistant: Apple Music i inne źródła)
+const MUS_PL = { playing: 'gra', paused: 'pauza', idle: 'gotowy', on: 'włączony', off: 'wyłączony', unavailable: 'niedostępny', buffering: 'ładuje' };
+S.mus = { tab: ['pl', 'search', 'recent', 'radio'].includes(LS.get('musTab', 'pl')) ? LS.get('musTab', 'pl') : 'pl', q: '', lists: {}, busy: {}, items: {} };
+function musItem(i) {
+  if (!i || !i.uri) return null;
+  const who = Array.isArray(i.artists) ? i.artists.map((a) => a && a.name).filter(Boolean).join(', ') : (i.owner || '');
+  return { uri: i.uri, type: i.media_type || 'track', name: i.name || '', sub: [who, i.album && i.album.name].filter(Boolean).join(' · '), img: typeof i.image === 'string' ? i.image : (i.image && i.image.path) || '' };
+}
+async function musLoad(kind) {
+  if (S.mus.busy[kind]) return; S.mus.busy[kind] = true; schedule();
+  const lib = (t, order, limit) => callR('music_assistant', 'get_library', { media_type: t, order_by: order, limit });
+  let out = [];
+  try {
+    if (kind === 'pl') { const r = await lib('playlist', 'name', 80); out = ((r && r.items) || []).map(musItem); }
+    else if (kind === 'recent') {
+      const [t, p] = await Promise.all([lib('track', 'last_played_desc', 15), lib('playlist', 'last_played_desc', 6)]);
+      out = ((p && p.items) || []).concat((t && t.items) || []).map(musItem);
+    } else if (kind === 'radio') { const r = await lib('radio', 'name', 60); out = ((r && r.items) || []).map(musItem); }
+    else if (kind === 'search' && S.mus.q.trim()) {
+      const r = await callR('music_assistant', 'search', { name: S.mus.q.trim(), media_type: ['track', 'artist', 'album', 'playlist', 'radio'], limit: 6 });
+      out = r ? ['tracks', 'artists', 'albums', 'playlists', 'radio'].flatMap((k) => (r[k] || []).map(musItem)) : [];
+    }
+  } catch (e) { out = []; }
+  S.mus.lists[kind] = out.filter(Boolean); S.mus.busy[kind] = false; schedule();
+}
+function musSearch() { const el = document.getElementById('mus-q'); if (el) S.mus.q = el.value; S.mus.lists.search = null; musLoad('search'); }
+function musPlay(a) {
+  const m = music(); if (!m) return;
+  const [kind, idx] = a.split('|'); const it = (S.mus.lists[kind] || [])[+idx]; if (!it) return;
+  const radio = it.type === 'artist';
+  call('music_assistant', 'play_media', { entity_id: m.e, media_id: it.uri, media_type: it.type, enqueue: 'replace', ...(radio ? { radio_mode: true } : {}) })
+    .then((r) => { if (r.success) toast((radio ? 'Radio: ' : 'Gra: ') + it.name, { icon: 'music' }); });
+  buzz(8);
+}
+function musRadio() {
+  const m = music(); if (!m) return; const id = attr(m.e, 'media_content_id');
+  if (!id) { toast('Najpierw puść jakiś utwór', { icon: 'music' }); return; }
+  call('music_assistant', 'play_media', { entity_id: m.e, media_id: id, radio_mode: true, enqueue: 'replace' }).then((r) => { if (r.success) toast('Radio na podstawie: ' + (m.title || 'utworu'), { icon: 'radio' }); });
+}
+function musVol(d) {
+  const m = music(); if (!m) return; const v = clamp((Number.isFinite(m.vol) ? m.vol : 0.3) + d / 100, 0, 1);
+  optimistic(m.e, m.s, { volume_level: v }); schedule(); call('media_player', 'volume_set', { entity_id: m.e, volume_level: Math.round(v * 100) / 100 });
+}
+function musCmd(cmd) {
+  const m = music(); if (!m) return; buzz(6);
+  if (cmd === 'play') { optimistic(m.e, m.playing ? 'paused' : 'playing'); schedule(); call('media_player', 'media_play_pause', { entity_id: m.e }); }
+  else if (cmd === 'next') call('media_player', 'media_next_track', { entity_id: m.e });
+  else if (cmd === 'prev') call('media_player', 'media_previous_track', { entity_id: m.e });
+  else if (cmd === 'shuffle') { optimistic(m.e, m.s, { shuffle: !m.shuffle }); schedule(); call('media_player', 'shuffle_set', { entity_id: m.e, shuffle: !m.shuffle }); }
+}
+function musCtl(m, big) {
+  const dis = !m.okk ? 'disabled' : ''; const s = big ? 22 : 20;
+  return `<div class="mu-c" data-stop>${big ? `<button class="mp-b ${m.shuffle ? 'on' : ''}" data-act="mus:shuffle" aria-pressed="${m.shuffle}" aria-label="Losowo" ${dis}>${ic('shuffle', s)}</button>` : ''}
+    <button class="mp-b" data-act="mus:prev" aria-label="Poprzedni utwór" ${dis}>${ic('prev', s)}</button>
+    <button class="mp-b mu-play ${m.playing ? 'on' : ''}" data-act="mus:play" aria-label="${m.playing ? 'Pauza' : 'Odtwarzaj'}" ${dis}>${ic(m.playing ? 'pause' : 'play', s + 4)}</button>
+    <button class="mp-b" data-act="mus:next" aria-label="Następny utwór" ${dis}>${ic('next', s)}</button>
+    ${big ? `<button class="mp-b" data-act="musradio" aria-label="Radio na podstawie tego utworu" ${dis}>${ic('radio', s)}</button>` : ''}</div>`;
+}
+function musVolRow(m) {
+  const v = Number.isFinite(m.vol) ? Math.round(m.vol * 100) : null;
+  return `<div class="mu-vol" data-stop><button class="mp-b" data-act="musvol:-5" aria-label="Ciszej" ${m.okk ? '' : 'disabled'}>${ic('minus', 18)}</button>
+    <div class="mu-bar" role="img" aria-label="Głośność ${v === null ? 'nieznana' : v + '%'}"><i style="width:${v || 0}%"></i></div><span class="mp-v">${v === null ? '–' : v + '%'}</span>
+    <button class="mp-b" data-act="musvol:5" aria-label="Głośniej" ${m.okk ? '' : 'disabled'}>${ic('plus', 18)}</button></div>`;
+}
+function musArt(u, s) { return `<div class="mu-art" style="--s:${s}px">${u ? `<img src="${esc(maImg(u))}" alt="" loading="lazy">` : ic('music', Math.round(s / 2.4))}</div>`; }
+function wMusic() {
+  const m = music(); if (!m) return '';
+  const what = m.title || (m.okk ? 'Nic nie gra' : 'Odtwarzacz niedostępny');
+  return `<section class="card w-music ${m.playing ? 'on' : ''}" data-act="sheet:music">
+    <div class="w-h">${ic('music', 18)}<span>Muzyka</span><span class="tag ${m.playing ? 'acc' : ''}">${esc(MUS_PL[m.s] || m.s)}</span></div>
+    <div class="mu-b">${musArt(m.pic, 64)}<div class="mu-t"><b>${esc(what)}</b><span class="sub">${esc(m.title ? m.artist : m.name)}</span></div></div>
+    ${musCtl(m, false)}
+  </section>`;
+}
+function shMusic() {
+  const m = music(); if (!m) return null;
+  const tab = S.mus.tab; const list = S.mus.lists[tab];
+  if (tab !== 'search' && list === undefined && !S.mus.busy[tab]) setTimeout(() => musLoad(tab), 0);
+  const empty0 = {
+    pl: 'Brak playlist. Po połączeniu Apple Music w Music Assistant pojawią się tu Twoje playlisty.',
+    recent: 'Nic jeszcze nie grało z biblioteki.',
+    radio: 'Brak zapisanych stacji. Puść utwór i dotknij ikony radia, albo wyszukaj wykonawcę - zagra jego radio.',
+    search: S.mus.q ? 'Nic nie znaleziono. Jeśli Apple Music nie jest połączone, wyszukiwanie nic nie zwróci.' : 'Wpisz utwór, wykonawcę albo album.',
+  }[tab];
+  const rows = (list || []).map((it, i) => `<button class="mu-row" data-act="musplay:${tab}|${i}" ${m.okk ? '' : 'disabled'}>${musArt(it.img, 44)}<span class="mu-t"><b>${esc(it.name)}</b><span class="sub">${esc(it.type === 'artist' ? 'wykonawca · zagra radio' : it.sub || ({ playlist: 'playlista', album: 'album', radio: 'stacja', track: 'utwór' }[it.type] || ''))}</span></span>${ic(it.type === 'artist' || it.type === 'radio' ? 'radio' : 'play', 18)}</button>`).join('');
+  const body = `<div class="mu-now">${musArt(m.pic, 132)}<div class="mu-t"><b>${esc(m.title || (m.okk ? 'Nic nie gra' : 'Odtwarzacz niedostępny'))}</b><span class="sub">${esc([m.artist, m.album].filter(Boolean).join(' · ') || m.name)}</span>
+      ${musCtl(m, true)}${musVolRow(m)}</div></div>
+    ${m.okk ? '' : `<p class="note warnc">${esc(m.name)} jest teraz niedostępny - włącz urządzenie, wtedy muzyka na nim zagra.</p>`}
+    <div class="mu-tabs">${seg([['pl', 'Playlisty'], ['search', 'Szukaj'], ['recent', 'Ostatnio'], ['radio', 'Radio']], tab, 'mustab:', 'Muzyka')}</div>
+    ${tab === 'search' ? `<div class="mu-q"><input id="mus-q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Utwór, wykonawca, album" aria-label="Szukaj muzyki" value="${esc(S.mus.q)}"><button class="btn" data-act="musq">${ic('search', 18)}Szukaj</button></div>` : ''}
+    ${S.mus.busy[tab] ? '<p class="empty">Ładuję…</p>' : list && list.length ? `<div class="mu-list">${rows}</div>` : (tab !== 'search' && list === undefined ? '<p class="empty">Ładuję…</p>' : `<p class="muted">${esc(empty0)}</p>`)}
+    <p class="muted mu-src">Gra na: ${esc(m.name)} · źródło: Music Assistant</p>`;
+  return { title: 'Muzyka', sub: esc(m.title ? m.title + (m.artist ? ' · ' + m.artist : '') : MUS_PL[m.s] || m.s), icon: 'music', iconOn: m.playing, body, cls: 'sh-wide sh-music' };
+}
+document.addEventListener('input', (e) => { if (e.target && e.target.id === 'mus-q') S.mus.q = e.target.value; });
+document.addEventListener('keydown', (e) => { if (e.target && e.target.id === 'mus-q' && e.key === 'Enter') { e.preventDefault(); musSearch(); } });
+
 // ==== src/50-sheets.js
 // ------------------------------------------------------------------ arkusze (od dołu na telefonie, okno na tablecie)
 function openSheet(type, id) { S.sheet = { type, id: id || '' }; buzz(6); hideToast(); schedule(); }
@@ -1840,6 +1962,7 @@ function sheetHtml() {
     case 'vac': r = shVac(); break;
     case 'xbox': r = shXbox(); break;
     case 'plug': r = shPlug(s.id); break;
+    case 'music': r = shMusic(); break;
     case 'open': r = shOpen(); break;
     case 'washer': r = shWasher(); break;
     case 'away': case 'night': case 'film': r = shScene(s.type); break;
@@ -2083,6 +2206,12 @@ const ACT = {
   mode: (o) => { const e = index().roles.heat_mode; if (!e) return; const prev = optimistic(e, o); schedule(); call('input_select', 'select_option', { entity_id: e, option: o }).then((r) => { if (!r.success && prev) { S.states[e] = prev; schedule(); } }); },
   lfloor: (f) => { S.lightFloor = f; LS.set('lfloor', f); schedule(); },
   school: (t) => { S.schoolTab = t; LS.set('schoolTab', t); if (S.sheet) closeSheet(); go('school'); },
+  mus: (cmd) => musCmd(cmd),
+  mustab: (t) => { S.mus.tab = t; LS.set('musTab', t); schedule(); },
+  musplay: (a) => musPlay(a),
+  musq: () => musSearch(),
+  musradio: () => musRadio(),
+  musvol: (v) => musVol(+v),
   stab: (t) => { S.schoolTab = t; LS.set('schoolTab', t); schedule(); },
   sday: (d) => { S.schoolDay = d; schedule(); },
   msgt: (id) => { S.msgOpen = S.msgOpen || {}; S.msgOpen[id] = !S.msgOpen[id]; schedule(); },

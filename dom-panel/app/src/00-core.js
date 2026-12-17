@@ -136,6 +136,12 @@ const I = {
   game: '<path d="M7 8.5h10a4.5 4.5 0 0 1 4.3 5.8l-1 3.3a2.2 2.2 0 0 1-3.8.8L14.8 16H9.2l-1.7 2.4a2.2 2.2 0 0 1-3.8-.8l-1-3.3A4.5 4.5 0 0 1 7 8.5Z"/><path d="M7.5 11.5v3M6 13h3M15.5 12.2v.1M17.5 13.8v.1"/>',
   mute: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>',
   clip: '<path d="m20 11.5-8.3 8.3a5 5 0 0 1-7-7L13 4.5a3.3 3.3 0 0 1 4.7 4.7l-8.3 8.3a1.7 1.7 0 0 1-2.4-2.4l7.6-7.6"/>',
+  music: '<path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+  next: '<path d="M6 6.5v11l8.5-5.5z"/><path d="M18 6v12"/>',
+  prev: '<path d="M18 6.5v11L9.5 12z"/><path d="M6 6v12"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
+  shuffle: '<path d="M16 4h4v4"/><path d="M4 18h3.5a4 4 0 0 0 3.2-1.6l4.6-6.8A4 4 0 0 1 18.5 8H20"/><path d="M16 20h4v-4"/><path d="M4 6h3.5a4 4 0 0 1 3.2 1.6l.8 1.2"/><path d="m14.3 15.2.9 1.2a4 4 0 0 0 3.3 1.6H20"/>',
+  radio: '<circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4"/><path d="M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/>',
   tree: '<path d="M12 3 6.5 10h3L5 15.5h4.2L5.5 20h13l-3.7-4.5H19L14.5 10h3z"/><path d="M12 20v1.5"/>',
   bell: '<path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 2h-15L6 16.5Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>', alert: '<path d="M12 3.5 2.5 20h19L12 3.5Z"/><path d="M12 10v4.5"/><path d="M12 17.3v.2"/>',
@@ -321,6 +327,14 @@ function call(domain, service, data, quiet) {
     const sent = API.send({ type: 'call', id, domain, service, data });
     if (!sent) { toast('Brak połączenia z domem'); res({ success: false }); return; }
     S.pending[id] = (m) => { if (!m.success && !quiet) toast((m.error && m.error.message) || 'Nie udało się'); res(m); };
+  });
+}
+function callR(domain, service, data) {
+  return new Promise((res) => {
+    const id = S.msgId++;
+    const sent = API.send({ type: 'call', id, domain, service, data, ret: true });
+    if (!sent) { res(null); return; }
+    S.pending[id] = (m) => res(m.success ? (m.response || {}) : null);
   });
 }
 async function loadForecast(force) {

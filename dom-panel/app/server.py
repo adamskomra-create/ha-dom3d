@@ -37,7 +37,7 @@ except Exception:  # noqa
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.2.42"
+VERSION = "0.2.43"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -49,7 +49,8 @@ HA_API = os.environ.get("DOM_HA_API", "http://supervisor/core/api")
 MEDIA = os.environ.get("DOM_MEDIA", os.path.join(DATA, "media") if DEV else "/media/dom-panel")
 THUMBS = os.path.join(DATA, "thumbs")
 
-FAMILY_DOMAINS = {"light", "switch", "cover", "climate", "scene", "script", "button", "input_boolean", "fan", "vacuum", "media_player"}
+FAMILY_DOMAINS = {"light", "switch", "cover", "climate", "scene", "script", "button", "input_boolean", "fan", "vacuum", "media_player",
+                  "music_assistant"}
 WS_ALLOWED = {"config/area_registry/list", "config/floor_registry/list",
               "config/entity_registry/list_for_display", "config/device_registry/list"}
 
@@ -633,6 +634,46 @@ def family_target(domain, data):
     return isinstance(eid, str) and eid.startswith("input_number.") and ("co_cel" in eid or "temperatura_cel" in eid)
 
 
+# ------------------------------------------------------------------ Music Assistant (Apple Music i inne źródła)
+MA_ENTRY_SERVICES = {"search", "get_library"}
+_MA = {"entry": None, "at": 0}
+
+
+async def ma_entry():
+    """config_entry_id Music Assistant (potrzebny do wyszukiwania i biblioteki), pamiętany 10 min."""
+    if _MA["entry"] and time.time() - _MA["at"] < 600:
+        return _MA["entry"]
+    res = await BRIDGE.call({"type": "config_entries/get", "domain": "music_assistant"})
+    entries = [e for e in (res.get("result") or []) if e.get("state") == "loaded"]
+    _MA["entry"] = entries[0]["entry_id"] if entries else None
+    _MA["at"] = time.time()
+    return _MA["entry"]
+
+
+MA_IMG = re.compile(r"^(http://[A-Za-z0-9.\-]+:8095/imageproxy[/?]|https://[A-Za-z0-9\-]+\.mzstatic\.com/)")
+
+
+async def ma_image(request):
+    """Okładki z Music Assistant przychodzą jako http://<ip>:8095/... - strona HA jest na https, więc podajemy je stąd."""
+    u = request.query.get("u", "")
+    if not MA_IMG.match(u):
+        raise web.HTTPBadRequest(text="Niedozwolony adres")
+    try:
+        async with ClientSession(timeout=ClientTimeout(total=15)) as s:
+            async with s.get(u) as r:
+                if r.status != 200:
+                    raise web.HTTPNotFound()
+                ct = r.headers.get("Content-Type", "image/jpeg")
+                if not ct.startswith("image/"):
+                    raise web.HTTPNotFound()
+                body = await r.content.read(4 * 1024 * 1024 + 1)
+                if len(body) > 4 * 1024 * 1024:
+                    raise web.HTTPRequestEntityTooLarge(max_size=4 * 1024 * 1024, actual_size=len(body))
+    except (asyncio.TimeoutError, OSError):
+        raise web.HTTPNotFound()
+    return web.Response(body=body, content_type=ct.split(";")[0], headers={"Cache-Control": "max-age=86400"})
+
+
 async def ws_handler(request):
     who = viewer(request)
     ws = web.WebSocketResponse(heartbeat=30, max_msg_size=0)
@@ -659,10 +700,19 @@ async def ws_handler(request):
                     await ws.send_json({"type": "result", "id": mid, "success": False,
                                         "error": {"message": "Ta akcja jest tylko dla administratora"}})
                     continue
-                res = await BRIDGE.call({"type": "call_service", "domain": domain, "service": service,
-                                         "service_data": m.get("data") or {}})
-                await ws.send_json({"type": "result", "id": mid, "success": res.get("success"),
-                                    "error": res.get("error")})
+                data = dict(m.get("data") or {})
+                msg = {"type": "call_service", "domain": domain, "service": service, "service_data": data}
+                if domain == "music_assistant" and service in MA_ENTRY_SERVICES and not data.get("config_entry_id"):
+                    entry = await ma_entry()
+                    if entry:
+                        data["config_entry_id"] = entry
+                if m.get("ret"):
+                    msg["return_response"] = True
+                res = await BRIDGE.call(msg, timeout=30 if m.get("ret") else 20)
+                out = {"type": "result", "id": mid, "success": res.get("success"), "error": res.get("error")}
+                if m.get("ret"):
+                    out["response"] = (res.get("result") or {}).get("response")
+                await ws.send_json(out)
             elif m.get("type") == "registry":
                 await BRIDGE.load_registry()
                 await ws.send_json({"type": "registry", **BRIDGE.registry})
@@ -837,6 +887,7 @@ def make_app():
     app.router.add_get("/api/calendar", calendar)
     app.router.add_get("/api/forecast", forecast)
     app.router.add_get("/api/history", history)
+    app.router.add_get("/api/maimg", ma_image)
     app.router.add_get("/api/ws", ws_handler)
     app.router.add_static("/", WWW, show_index=False)
     app.on_startup.append(on_start)

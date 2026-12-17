@@ -140,6 +140,7 @@ const I = {
   door: '<path d="M6 21V4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21"/><path d="M3.5 21h17"/><circle cx="14.5" cy="12.5" r=".9"/>',
   game: '<path d="M7 8.5h10a4.5 4.5 0 0 1 4.3 5.8l-1 3.3a2.2 2.2 0 0 1-3.8.8L14.8 16H9.2l-1.7 2.4a2.2 2.2 0 0 1-3.8-.8l-1-3.3A4.5 4.5 0 0 1 7 8.5Z"/><path d="M7.5 11.5v3M6 13h3M15.5 12.2v.1M17.5 13.8v.1"/>',
   mute: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>',
+  tree: '<path d="M12 3 6.5 10h3L5 15.5h4.2L5.5 20h13l-3.7-4.5H19L14.5 10h3z"/><path d="M12 20v1.5"/>',
   bell: '<path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 2h-15L6 16.5Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>', alert: '<path d="M12 3.5 2.5 20h19L12 3.5Z"/><path d="M12 10v4.5"/><path d="M12 17.3v.2"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><path d="M12 7.8v.2"/>',
@@ -602,7 +603,23 @@ function garage() {
   const open = s === 'open' || s === 'opening';
   const moving = s === 'opening' || s === 'closing';
   const label = { open: 'Otwarta', opening: 'Otwiera się', closing: 'Zamyka się', closed: 'Zamknięta' }[s] || 'Brak danych';
-  return { eid: e, s, open, moving, label, last: st(e) && st(e).last_changed, okk: ok(e) };
+  const X = index(); const ids = Object.keys(S.states);
+  const inGar = (x) => (X.areaOf && /gara/.test(norm(X.areaOf(x) || ''))) || /gara/.test(norm(x + ' ' + fname(x)));
+  const occ = ids.find((x) => x.startsWith('binary_sensor.') && ['occupancy', 'motion', 'presence'].includes(dc(x)) && inGar(x) && !X.skip(x)) || null;
+  const present = occ && ok(occ) ? sv(occ) === 'on' : null;
+  return { eid: e, s, open, moving, label, last: st(e) && st(e).last_changed, okk: ok(e), occ, present, occSince: occ && st(occ) ? st(occ).last_changed : null,
+    auto: S.states['input_boolean.garaz_auto_zamykanie'] ? 'input_boolean.garaz_auto_zamykanie' : null, mins: S.states['input_number.garaz_czas_bez_ruchu'] ? 'input_number.garaz_czas_bez_ruchu' : null };
+}
+// gniazdka z harmonogramem (np. choinka): switch + input_boolean.<nazwa>_harmonogram + input_datetime.<nazwa>_wlacz / _wylacz
+function timedPlugs() {
+  const ids = Object.keys(S.states); const X = index();
+  return ids.filter((e) => e.startsWith('switch.') && /choink/.test(norm(e + ' ' + fname(e))) && !X.skip(e)).map((e) => {
+    const base = (norm(fname(e)).match(/choink\w*/) || ['choinka'])[0].replace(/i$/, 'a');
+    const h = (d, k) => (S.states[d + '.' + base + '_' + k] ? d + '.' + base + '_' + k : null);
+    const dev = X.er[e] && X.er[e].di;
+    const pw = ids.find((x) => x.startsWith('sensor.') && dc(x) === 'power' && X.er[x] && dev && X.er[x].di === dev) || null;
+    return { e, name: fname(e).replace(/^salon\s+/i, ''), on: sv(e) === 'on', okk: ok(e), pw, sched: h('input_boolean', 'harmonogram'), tOn: h('input_datetime', 'wlacz'), tOff: h('input_datetime', 'wylacz') };
+  });
 }
 function weather() {
   const e = index().roles.weather; if (!e) return null;
@@ -857,6 +874,8 @@ function statusChips() {
   out.push(chip('therm', Number.isFinite(h.t) ? f1(h.t) + '° w domu' : 'Temperatura', 'go:climate'));
   out.push(chip('bulb', on ? on + ' ' + plural(on, 'światło', 'światła', 'świateł') : 'Światła wył.', 'go:lights', on ? 'warm' : ''));
   if (g) out.push(chip('garage', 'Brama ' + g.label.toLowerCase(), 'gate', g.open ? 'warn' : ''));
+  if (g && g.present) out.push(chip('person', 'Ktoś w garażu', 'gate', ''));
+  timedPlugs().filter((t) => t.on).forEach((t) => out.push(chip('tree', t.name + ' świeci', 'sheet:plug:' + t.e, 'acc')));
   const op = openings(); if (op.length) out.push(chip('door', op.length === 1 ? op[0].name + ' - otwarte' : 'Otwarte: ' + op.map((o) => o.name).join(', '), 'sheet:open', 'warn'));
   const db = doorbell(); if (db && (db.ringing || (db.last && Date.now() - db.last < 12 * 3600000))) out.push(chip('bell', db.ringing ? 'Ktoś dzwoni' : 'Dzwonek ' + rel(db.last), 'sheet:bell', db.ringing || doorbellFresh() ? 'warn' : ''));
   if (w && (w.running || w.done)) out.push(chip('wash', w.running ? 'Pralka' + (w.left !== null ? ' · ' + dur(w.left) : '') : 'Pranie gotowe', 'washer', w.done ? 'ok' : ''));
@@ -1107,7 +1126,7 @@ function viewHome(wide) {
   return `<div class="view home">${head}
     ${camsHtml}
     <div class="widgets">
-      ${wClimate()}${wWasher()}${wVacuum()}${wXbox()}
+      ${wClimate()}${wWasher()}${wVacuum()}${wXbox()}${wPlugs()}
       ${wLightsOn()}
       ${wMedia()}
       ${wSchool()}
@@ -1667,6 +1686,35 @@ function shXbox() {
   return { title: 'Xbox', sub: esc(x.game || (x.on ? 'włączona' : 'wyłączona')), icon: 'game', iconOn: x.on, body, cls: 'sh-wide sh-xbox' };
 }
 
+// ------------------------------------------------------------------ gniazdko z harmonogramem (choinka)
+function plugNext(t) {
+  const sched = t.sched && sv(t.sched) === 'on';
+  if (!sched || !t.tOn || !t.tOff) return 'harmonogram wyłączony';
+  return t.on ? 'zgaśnie o ' + tm(t.tOff) : 'zaświeci o ' + tm(t.tOn);
+}
+function wPlugs() {
+  return timedPlugs().map((t) => {
+    const p = t.pw && ok(t.pw) ? num(t.pw) : NaN;
+    return `<section class="card w-plug ${t.on ? 'on' : ''}" data-act="sheet:plug:${esc(t.e)}">
+      <div class="w-h">${ic('tree', 18)}<span>${esc(t.name)}</span><span class="tag ${t.on ? 'acc' : ''}">${!t.okk ? 'brak połączenia' : t.on ? 'świeci' : 'zgaszona'}</span></div>
+      <div class="plug-b"><button class="plug-pw ${t.on ? 'on' : ''}" data-act="tgl:${esc(t.e)}" aria-pressed="${t.on}" aria-label="${t.on ? 'Zgaś' : 'Zapal'}: ${esc(t.name)}" ${t.okk ? '' : 'disabled'}>${ic('power', 26)}</button>
+        <div><b>${t.on ? (Number.isFinite(p) ? f1(p, 1) + ' W' : 'Świeci') : 'Zgaszona'}</b><span class="sub">${esc(plugNext(t))}</span></div></div>
+    </section>`;
+  }).join('');
+}
+function tmStep(e, label) {
+  return hRow(label, '', `<div class="stepper sm" data-stop><button data-act="tm:${esc(e)}:-30" aria-label="${esc(label)}: 30 minut wcześniej">${ic('minus', 18)}</button><div><b>${tm(e)}</b></div><button data-act="tm:${esc(e)}:30" aria-label="${esc(label)}: 30 minut później">${ic('plus', 18)}</button></div>`);
+}
+function shPlug(e) {
+  const t = timedPlugs().find((x) => x.e === e) || timedPlugs()[0]; if (!t) return null;
+  const p = t.pw && ok(t.pw) ? num(t.pw) : NaN; const sched = t.sched && sv(t.sched) === 'on';
+  const body = `<div class="plug-big"><button class="plug-pw big ${t.on ? 'on' : ''}" data-act="tgl:${esc(t.e)}" aria-pressed="${t.on}" ${t.okk ? '' : 'disabled'}>${ic('power', 40)}</button>
+      <div><b>${!t.okk ? 'Brak połączenia' : t.on ? 'Świeci' : 'Zgaszona'}</b><span class="sub">${Number.isFinite(p) && t.on ? f1(p, 1) + ' W · ' : ''}${esc(plugNext(t))}</span></div></div>
+    ${t.sched ? hSw(t.sched, 'Włączaj i wyłączaj automatycznie', 'Codziennie o tych samych godzinach') : ''}
+    ${sched && t.tOn ? tmStep(t.tOn, 'Zaświeć o') : ''}${sched && t.tOff ? tmStep(t.tOff, 'Zgaś o') : ''}`;
+  return { title: t.name, sub: !t.okk ? 'brak połączenia' : t.on ? 'świeci' : 'zgaszona', icon: 'tree', iconOn: t.on, body, cls: 'sh-plug' };
+}
+
 // ==== src/50-sheets.js
 // ------------------------------------------------------------------ arkusze (od dołu na telefonie, okno na tablecie)
 function openSheet(type, id) { S.sheet = { type, id: id || '' }; buzz(6); hideToast(); schedule(); }
@@ -1686,6 +1734,7 @@ function sheetHtml() {
     case 'bell': r = shBell(s.id); break;
     case 'vac': r = shVac(); break;
     case 'xbox': r = shXbox(); break;
+    case 'plug': r = shPlug(s.id); break;
     case 'open': r = shOpen(); break;
     case 'washer': r = shWasher(); break;
     case 'away': case 'night': case 'film': r = shScene(s.type); break;
@@ -1742,7 +1791,10 @@ function shGate() {
   const body = `${cam ? camTile(cam, true) : ''}
     <div class="gate-st"><span class="gdot ${g.open ? 'warn' : 'ok'}"></span><div><b>${esc(g.label)}</b><span class="sub">${g.last ? 'zmiana ' + esc(rel(g.last)) : ''}</span></div>
     ${g.moving ? `<button class="btn ghost" data-act="coverStop:${esc(g.eid)}">Zatrzymaj</button>` : ''}</div>
-    ${g.okk ? slideCtl(g) : '<p class="muted">Sterowanie bramą jest teraz niedostępne.</p>'}`;
+    ${g.okk ? slideCtl(g) : '<p class="muted">Sterowanie bramą jest teraz niedostępne.</p>'}
+    ${g.occ ? `<div class="kv gar-kv"><div><span>W garażu</span><b class="${g.present ? 'acc' : ''}">${g.present === null ? 'czujnik nie odpowiada' : g.present ? 'ktoś jest' : 'nikogo'}</b></div>${g.occSince ? `<div><span>${g.present ? 'Od' : 'Pusto od'}</span><b>${esc(rel(g.occSince))}</b></div>` : ''}</div>` : ''}
+    ${g.auto ? hSw(g.auto, 'Zamykaj automatycznie', g.mins ? 'Gdy brama jest otwarta, a w garażu nikogo nie ma przez ' + f1(num(g.mins), 0) + ' min - zamyka i daje znać na telefon i głośnik' : '') : ''}
+    ${g.mins && g.auto && sv(g.auto) === 'on' ? hStep(g.mins, 'Zamknij po', 'Minuty bez nikogo w garażu', 0) : ''}`;
   return { title: 'Brama garażowa', sub: esc(g.label), icon: 'garage', iconOn: g.open, body, cls: 'sh-gate' };
 }
 // dzwonek: ostatnie zdjęcie z opisem AI, historia, kamera na żywo, próbny dzwonek
@@ -1894,6 +1946,13 @@ const ACT = {
   press: (e) => { call('button', 'press', { entity_id: e }); buzz(8); toast('Wysłane do urządzenia', { icon: 'check' }); },
   run: (e) => { call('script', 'turn_on', { entity_id: e }); buzz(8); toast('Uruchamiam', { icon: 'play' }); },
   vac: (cmd) => { const e = vacuumMain(); if (!e) return; call('vacuum', cmd, { entity_id: e }); buzz(8); toast({ start: 'Odkurzacz rusza', pause: 'Odkurzacz: pauza', return_to_base: 'Odkurzacz wraca do bazy', locate: 'Odkurzacz daje sygnał' }[cmd] || 'Wysłane', { icon: 'robot' }); },
+  tm: (a) => {
+    const i = a.lastIndexOf(':'); const e = a.slice(0, i); const d = +a.slice(i + 1); if (!S.states[e]) return;
+    const [hh, mm] = String(sv(e)).split(':').map((x) => parseInt(x, 10) || 0);
+    const t = (((hh * 60 + mm + d) % 1440) + 1440) % 1440; const v = String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0') + ':00';
+    optimistic(e, v); schedule(); buzz(5);
+    S.numT = S.numT || {}; clearTimeout(S.numT[e]); S.numT[e] = setTimeout(() => call('input_datetime', 'set_datetime', { entity_id: e, time: v }), 700);
+  },
   mp: (svc) => {
     const x = xbox(); if (!x) return; buzz(6);
     if (svc === 'mute') { call('media_player', 'volume_mute', { entity_id: x.mp, is_volume_muted: !x.muted }); optimistic(x.mp, sv(x.mp), { is_volume_muted: !x.muted }); schedule(); return; }
@@ -2417,7 +2476,7 @@ const Saver = {
     const ck = g && g.okk ? (!g.open || g.s === 'closing' ? 'open' : 'close') : '';
     this.el.classList.toggle('has-ctl', !!ck);
     if (ctl && ck !== this.ctlKey && !S.drag) { this.ctlKey = ck; ctl.innerHTML = ck ? slideCtl(g).replace(/Przesuń, aby (otworzyć|zamknąć)/, (m, v) => 'Przesuń, aby ' + v + ' garaż') : ''; }
-    const gar = g ? `<div class="sv-gar ${gOpen ? 'open' : g.okk ? 'shut' : 'unk'}" role="status">${ic('garage', 26)}<span>${!g.okk ? 'Garaż: brak danych' : gOpen ? ({ opening: 'Garaż się otwiera', closing: 'Garaż się zamyka' }[g.s] || 'Garaż otwarty' + (g.last ? ' · ' + esc(rel(g.last)) : '')) : 'Garaż zamknięty'}</span></div>` : '';
+    const gar = g ? `<div class="sv-gar ${gOpen ? 'open' : g.okk ? 'shut' : 'unk'}" role="status">${ic('garage', 26)}<span>${!g.okk ? 'Garaż: brak danych' : gOpen ? ({ opening: 'Garaż się otwiera', closing: 'Garaż się zamyka' }[g.s] || 'Garaż otwarty' + (g.last ? ' · ' + esc(rel(g.last)) : '') + (g.present === true ? ' · ktoś w środku' : g.present === false ? ' · nikogo w środku' : '')) : 'Garaż zamknięty' + (g.present ? ' · ktoś w środku' : '')}</span></div>` : '';
     this.el.querySelector('.sv-in').innerHTML = `<div class="sv-time">${hhmm(d)}</div><div class="sv-date">${esc(dateLine(d))}</div>
       <div class="sv-w">${Number.isFinite(out) ? `<span>${ic(w && /sun|clear/.test(w.key || '') ? (isNight() ? 'moon' : 'sun') : 'cloud', 26)}${f1(out, 0)}°${w ? ' ' + esc(w.cond) : ''}</span>` : ''}${Number.isFinite(h.t) ? `<span>${ic('home', 24)}${f1(h.t)}° w domu</span>` : ''}</div>
       ${gar}

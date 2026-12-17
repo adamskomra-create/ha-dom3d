@@ -53,7 +53,7 @@ const Saver = {
     const ck = g && g.okk ? (!g.open || g.s === 'closing' ? 'open' : 'close') : '';
     this.el.classList.toggle('has-ctl', !!ck);
     if (ctl && ck !== this.ctlKey && !S.drag) { this.ctlKey = ck; ctl.innerHTML = ck ? slideCtl(g).replace(/Przesuń, aby (otworzyć|zamknąć)/, (m, v) => 'Przesuń, aby ' + v + ' garaż') : ''; }
-    const gar = g ? `<div class="sv-gar ${gOpen ? 'open' : g.okk ? 'shut' : 'unk'}" role="status">${ic('garage', 26)}<span>${!g.okk ? 'Garaż: brak danych' : gOpen ? ({ opening: 'Garaż się otwiera', closing: 'Garaż się zamyka' }[g.s] || 'Garaż otwarty' + (g.last ? ' · ' + esc(rel(g.last)) : '')) : 'Garaż zamknięty'}</span></div>` : '';
+    const gar = g ? `<div class="sv-gar ${gOpen ? 'open' : g.okk ? 'shut' : 'unk'}" role="status">${ic('garage', 26)}<span>${!g.okk ? 'Garaż: brak danych' : gOpen ? ({ opening: 'Garaż się otwiera', closing: 'Garaż się zamyka' }[g.s] || 'Garaż otwarty' + (g.last ? ' · ' + esc(rel(g.last)) : '') + (g.present === true ? ' · ktoś w środku' : g.present === false ? ' · nikogo w środku' : '')) : 'Garaż zamknięty' + (g.present ? ' · ktoś w środku' : '')}</span></div>` : '';
     this.el.querySelector('.sv-in').innerHTML = `<div class="sv-time">${hhmm(d)}</div><div class="sv-date">${esc(dateLine(d))}</div>
       <div class="sv-w">${Number.isFinite(out) ? `<span>${ic(w && /sun|clear/.test(w.key || '') ? (isNight() ? 'moon' : 'sun') : 'cloud', 26)}${f1(out, 0)}°${w ? ' ' + esc(w.cond) : ''}</span>` : ''}${Number.isFinite(h.t) ? `<span>${ic('home', 24)}${f1(h.t)}° w domu</span>` : ''}</div>
       ${gar}

@@ -209,3 +209,32 @@ function shXbox() {
     ${xbBtns(x, true)}`;
   return { title: 'Xbox', sub: esc(x.game || (x.on ? 'włączona' : 'wyłączona')), icon: 'game', iconOn: x.on, body, cls: 'sh-wide sh-xbox' };
 }
+
+// ------------------------------------------------------------------ gniazdko z harmonogramem (choinka)
+function plugNext(t) {
+  const sched = t.sched && sv(t.sched) === 'on';
+  if (!sched || !t.tOn || !t.tOff) return 'harmonogram wyłączony';
+  return t.on ? 'zgaśnie o ' + tm(t.tOff) : 'zaświeci o ' + tm(t.tOn);
+}
+function wPlugs() {
+  return timedPlugs().map((t) => {
+    const p = t.pw && ok(t.pw) ? num(t.pw) : NaN;
+    return `<section class="card w-plug ${t.on ? 'on' : ''}" data-act="sheet:plug:${esc(t.e)}">
+      <div class="w-h">${ic('tree', 18)}<span>${esc(t.name)}</span><span class="tag ${t.on ? 'acc' : ''}">${!t.okk ? 'brak połączenia' : t.on ? 'świeci' : 'zgaszona'}</span></div>
+      <div class="plug-b"><button class="plug-pw ${t.on ? 'on' : ''}" data-act="tgl:${esc(t.e)}" aria-pressed="${t.on}" aria-label="${t.on ? 'Zgaś' : 'Zapal'}: ${esc(t.name)}" ${t.okk ? '' : 'disabled'}>${ic('power', 26)}</button>
+        <div><b>${t.on ? (Number.isFinite(p) ? f1(p, 1) + ' W' : 'Świeci') : 'Zgaszona'}</b><span class="sub">${esc(plugNext(t))}</span></div></div>
+    </section>`;
+  }).join('');
+}
+function tmStep(e, label) {
+  return hRow(label, '', `<div class="stepper sm" data-stop><button data-act="tm:${esc(e)}:-30" aria-label="${esc(label)}: 30 minut wcześniej">${ic('minus', 18)}</button><div><b>${tm(e)}</b></div><button data-act="tm:${esc(e)}:30" aria-label="${esc(label)}: 30 minut później">${ic('plus', 18)}</button></div>`);
+}
+function shPlug(e) {
+  const t = timedPlugs().find((x) => x.e === e) || timedPlugs()[0]; if (!t) return null;
+  const p = t.pw && ok(t.pw) ? num(t.pw) : NaN; const sched = t.sched && sv(t.sched) === 'on';
+  const body = `<div class="plug-big"><button class="plug-pw big ${t.on ? 'on' : ''}" data-act="tgl:${esc(t.e)}" aria-pressed="${t.on}" ${t.okk ? '' : 'disabled'}>${ic('power', 40)}</button>
+      <div><b>${!t.okk ? 'Brak połączenia' : t.on ? 'Świeci' : 'Zgaszona'}</b><span class="sub">${Number.isFinite(p) && t.on ? f1(p, 1) + ' W · ' : ''}${esc(plugNext(t))}</span></div></div>
+    ${t.sched ? hSw(t.sched, 'Włączaj i wyłączaj automatycznie', 'Codziennie o tych samych godzinach') : ''}
+    ${sched && t.tOn ? tmStep(t.tOn, 'Zaświeć o') : ''}${sched && t.tOff ? tmStep(t.tOff, 'Zgaś o') : ''}`;
+  return { title: t.name, sub: !t.okk ? 'brak połączenia' : t.on ? 'świeci' : 'zgaszona', icon: 'tree', iconOn: t.on, body, cls: 'sh-plug' };
+}

@@ -1,3 +1,8 @@
+## 0.2.34
+
+- Choinka (gniazdko Matter): karta na stronie głównej z dużym przyciskiem zapal/zgaś, mocą i informacją „zgaśnie o / zaświeci o”; w arkuszu harmonogram (włączaj i wyłączaj automatycznie) i godziny ±30 min. Działa z każdego ekranu. Wymaga `input_boolean.choinka_harmonogram`, `input_datetime.choinka_wlacz` / `_wylacz` i automatyzacji `choinka_harmonogram`.
+- Garaż: obecność z czujnika w garażu („w garażu ktoś jest / nikogo”, od kiedy) w arkuszu bramy, na wygaszaczu i jako znacznik „Ktoś w garażu”; przełącznik „Zamykaj automatycznie” i czas bez nikogo w garażu (1-30 min) - `input_boolean.garaz_auto_zamykanie`, `input_number.garaz_czas_bez_ruchu`.
+
 ## 0.2.33
 
 - Karta Xbox na stronie głównej: okładka i nazwa gry, co się dzieje w grze, kto gra; przyciski pauza/graj, głośność, wyciszenie, wyłącz (albo „Włącz”, gdy konsola śpi). Arkusz z grafiką gry, gamerscore i wolnym miejscem na dysku konsoli.

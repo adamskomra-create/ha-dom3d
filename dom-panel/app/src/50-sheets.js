@@ -16,6 +16,7 @@ function sheetHtml() {
     case 'bell': r = shBell(s.id); break;
     case 'vac': r = shVac(); break;
     case 'xbox': r = shXbox(); break;
+    case 'plug': r = shPlug(s.id); break;
     case 'open': r = shOpen(); break;
     case 'washer': r = shWasher(); break;
     case 'away': case 'night': case 'film': r = shScene(s.type); break;
@@ -72,7 +73,10 @@ function shGate() {
   const body = `${cam ? camTile(cam, true) : ''}
     <div class="gate-st"><span class="gdot ${g.open ? 'warn' : 'ok'}"></span><div><b>${esc(g.label)}</b><span class="sub">${g.last ? 'zmiana ' + esc(rel(g.last)) : ''}</span></div>
     ${g.moving ? `<button class="btn ghost" data-act="coverStop:${esc(g.eid)}">Zatrzymaj</button>` : ''}</div>
-    ${g.okk ? slideCtl(g) : '<p class="muted">Sterowanie bramą jest teraz niedostępne.</p>'}`;
+    ${g.okk ? slideCtl(g) : '<p class="muted">Sterowanie bramą jest teraz niedostępne.</p>'}
+    ${g.occ ? `<div class="kv gar-kv"><div><span>W garażu</span><b class="${g.present ? 'acc' : ''}">${g.present === null ? 'czujnik nie odpowiada' : g.present ? 'ktoś jest' : 'nikogo'}</b></div>${g.occSince ? `<div><span>${g.present ? 'Od' : 'Pusto od'}</span><b>${esc(rel(g.occSince))}</b></div>` : ''}</div>` : ''}
+    ${g.auto ? hSw(g.auto, 'Zamykaj automatycznie', g.mins ? 'Gdy brama jest otwarta, a w garażu nikogo nie ma przez ' + f1(num(g.mins), 0) + ' min - zamyka i daje znać na telefon i głośnik' : '') : ''}
+    ${g.mins && g.auto && sv(g.auto) === 'on' ? hStep(g.mins, 'Zamknij po', 'Minuty bez nikogo w garażu', 0) : ''}`;
   return { title: 'Brama garażowa', sub: esc(g.label), icon: 'garage', iconOn: g.open, body, cls: 'sh-gate' };
 }
 // dzwonek: ostatnie zdjęcie z opisem AI, historia, kamera na żywo, próbny dzwonek
@@ -224,6 +228,13 @@ const ACT = {
   press: (e) => { call('button', 'press', { entity_id: e }); buzz(8); toast('Wysłane do urządzenia', { icon: 'check' }); },
   run: (e) => { call('script', 'turn_on', { entity_id: e }); buzz(8); toast('Uruchamiam', { icon: 'play' }); },
   vac: (cmd) => { const e = vacuumMain(); if (!e) return; call('vacuum', cmd, { entity_id: e }); buzz(8); toast({ start: 'Odkurzacz rusza', pause: 'Odkurzacz: pauza', return_to_base: 'Odkurzacz wraca do bazy', locate: 'Odkurzacz daje sygnał' }[cmd] || 'Wysłane', { icon: 'robot' }); },
+  tm: (a) => {
+    const i = a.lastIndexOf(':'); const e = a.slice(0, i); const d = +a.slice(i + 1); if (!S.states[e]) return;
+    const [hh, mm] = String(sv(e)).split(':').map((x) => parseInt(x, 10) || 0);
+    const t = (((hh * 60 + mm + d) % 1440) + 1440) % 1440; const v = String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0') + ':00';
+    optimistic(e, v); schedule(); buzz(5);
+    S.numT = S.numT || {}; clearTimeout(S.numT[e]); S.numT[e] = setTimeout(() => call('input_datetime', 'set_datetime', { entity_id: e, time: v }), 700);
+  },
   mp: (svc) => {
     const x = xbox(); if (!x) return; buzz(6);
     if (svc === 'mute') { call('media_player', 'volume_mute', { entity_id: x.mp, is_volume_muted: !x.muted }); optimistic(x.mp, sv(x.mp), { is_volume_muted: !x.muted }); schedule(); return; }

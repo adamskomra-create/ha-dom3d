@@ -37,7 +37,7 @@ except Exception:  # noqa
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.2.33"
+VERSION = "0.2.34"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -618,6 +618,10 @@ def family_target(domain, data):
     eid = data.get("entity_id")
     if domain == "select":
         return isinstance(eid, str) and bool(re.match(r"^select\.(pralka_|.*pralka.*program|saros_|.*odkurzacz)", eid))
+    if domain == "input_datetime":  # godziny harmonogramu choinki
+        return isinstance(eid, str) and eid.startswith("input_datetime.choinka_")
+    if domain == "input_number" and eid == "input_number.garaz_czas_bez_ruchu":
+        return True
     if domain != "input_number":
         return False
     eid = data.get("entity_id")

@@ -187,7 +187,23 @@ function garage() {
   const open = s === 'open' || s === 'opening';
   const moving = s === 'opening' || s === 'closing';
   const label = { open: 'Otwarta', opening: 'Otwiera się', closing: 'Zamyka się', closed: 'Zamknięta' }[s] || 'Brak danych';
-  return { eid: e, s, open, moving, label, last: st(e) && st(e).last_changed, okk: ok(e) };
+  const X = index(); const ids = Object.keys(S.states);
+  const inGar = (x) => (X.areaOf && /gara/.test(norm(X.areaOf(x) || ''))) || /gara/.test(norm(x + ' ' + fname(x)));
+  const occ = ids.find((x) => x.startsWith('binary_sensor.') && ['occupancy', 'motion', 'presence'].includes(dc(x)) && inGar(x) && !X.skip(x)) || null;
+  const present = occ && ok(occ) ? sv(occ) === 'on' : null;
+  return { eid: e, s, open, moving, label, last: st(e) && st(e).last_changed, okk: ok(e), occ, present, occSince: occ && st(occ) ? st(occ).last_changed : null,
+    auto: S.states['input_boolean.garaz_auto_zamykanie'] ? 'input_boolean.garaz_auto_zamykanie' : null, mins: S.states['input_number.garaz_czas_bez_ruchu'] ? 'input_number.garaz_czas_bez_ruchu' : null };
+}
+// gniazdka z harmonogramem (np. choinka): switch + input_boolean.<nazwa>_harmonogram + input_datetime.<nazwa>_wlacz / _wylacz
+function timedPlugs() {
+  const ids = Object.keys(S.states); const X = index();
+  return ids.filter((e) => e.startsWith('switch.') && /choink/.test(norm(e + ' ' + fname(e))) && !X.skip(e)).map((e) => {
+    const base = (norm(fname(e)).match(/choink\w*/) || ['choinka'])[0].replace(/i$/, 'a');
+    const h = (d, k) => (S.states[d + '.' + base + '_' + k] ? d + '.' + base + '_' + k : null);
+    const dev = X.er[e] && X.er[e].di;
+    const pw = ids.find((x) => x.startsWith('sensor.') && dc(x) === 'power' && X.er[x] && dev && X.er[x].di === dev) || null;
+    return { e, name: fname(e).replace(/^salon\s+/i, ''), on: sv(e) === 'on', okk: ok(e), pw, sched: h('input_boolean', 'harmonogram'), tOn: h('input_datetime', 'wlacz'), tOff: h('input_datetime', 'wylacz') };
+  });
 }
 function weather() {
   const e = index().roles.weather; if (!e) return null;

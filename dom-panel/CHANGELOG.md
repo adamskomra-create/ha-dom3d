@@ -1,3 +1,6 @@
+## 0.2.51
+- Ekran-głośnik: diagnostyka dla administratora (api/spkdiag) - połączenie, odtwarzanie, format, czy przeglądarka odblokowała dźwięk po dotknięciu.
+
 ## 0.2.50
 - Muzyka: „Odtwarzaj” przy pustej kolejce puszcza ostatnio grany utwór (wcześniej Music Assistant nic nie robił).
 

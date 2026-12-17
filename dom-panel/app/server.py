@@ -37,7 +37,7 @@ except Exception:  # noqa
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.2.50"
+VERSION = "0.2.51"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -695,6 +695,15 @@ async def ma_image(request):
 SENDSPIN_DEFAULT = "ws://172.30.32.1:8927/sendspin"
 
 
+SPK_DIAG = {}
+
+
+async def spk_diag(request):
+    if not viewer(request)["admin"]:
+        raise web.HTTPForbidden(text="Tylko administrator")
+    return web.json_response(SPK_DIAG)
+
+
 async def sendspin_proxy(request):
     target = load_settings().get("sendspin_url") or SENDSPIN_DEFAULT
     ws = web.WebSocketResponse(max_msg_size=0)
@@ -770,6 +779,8 @@ async def ws_handler(request):
                 if m.get("ret"):
                     out["response"] = (res.get("result") or {}).get("response")
                 await ws.send_json(out)
+            elif m.get("type") == "spk" and isinstance(m.get("st"), dict):
+                SPK_DIAG[who.get("name") or "?"] = {**m["st"], "at": time.strftime("%H:%M:%S")}
             elif m.get("type") == "registry":
                 await BRIDGE.load_registry()
                 await ws.send_json({"type": "registry", **BRIDGE.registry})
@@ -946,6 +957,7 @@ def make_app():
     app.router.add_get("/api/history", history)
     app.router.add_get("/api/maimg", ma_image)
     app.router.add_get("/api/sendspin", sendspin_proxy)
+    app.router.add_get("/api/spkdiag", spk_diag)
     app.router.add_get("/api/ws", ws_handler)
     app.router.add_static("/", WWW, show_index=False)
     app.on_startup.append(on_start)

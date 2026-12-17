@@ -1995,7 +1995,7 @@ document.addEventListener('keydown', (e) => { if (e.target && e.target.id === 'm
 // ------------------------------------------------------------------ ten ekran jako głośnik Music Assistant (Sendspin)
 // Panel na tablecie łączy się z Music Assistant jako odtwarzacz „Panel - <użytkownik>”. Dźwięk idzie z głośnika
 // tabletu, a gdy tablet ma połączony głośnik Bluetooth - na niego (robi to sam Android).
-const SPK = { p: null, st: null, err: '', busy: false };
+const SPK = { p: null, st: null, err: '', busy: false, unlockOk: 0, unlockErr: '', taps: 0 };
 // włączone na tym ekranie (przełącznik w Ustawieniach) albo z HA dla konta (settings.spk_users), jeśli tu nikt nie zmieniał
 // spk_users: ["konto"] albo ["konto:Nazwa głośnika"], np. "tablet2:Tablet"
 function spkUsers() { return ((S.settings && S.settings.spk_users) || []).map((x) => { const [u, n] = String(x).split(':'); return { u: norm(u.trim()), name: (n || u).trim() }; }); }
@@ -2024,7 +2024,20 @@ async function spkStart(fromTap) {
 }
 function spkStop() { const p = SPK.p; SPK.p = null; SPK.st = null; if (p) { try { p.disconnect('user_request'); p.destroy(); } catch (e) { /* */ } } schedule(); }
 // przeglądarka gra dźwięk dopiero po dotknięciu ekranu - każde dotknięcie odblokowuje (tanie, bez skutków ubocznych)
-addEventListener('pointerdown', () => { if (SPK.p) { try { SPK.p.unlock(); } catch (e) { /* */ } } }, { capture: true, passive: true });
+addEventListener('pointerdown', () => {
+  SPK.taps++;
+  if (SPK.p) { try { SPK.p.unlock().then(() => { SPK.unlockOk = Date.now(); SPK.unlockErr = ''; }, (e) => { SPK.unlockErr = String((e && e.message) || e); }); } catch (e) { SPK.unlockErr = String(e); } }
+}, { capture: true, passive: true });
+// diagnostyka dla administratora: stan odtwarzacza tego ekranu co 5 s na serwer panelu
+setInterval(() => {
+  if (!SPK.p && !SPK.err) return;
+  const p = SPK.p; let fmt = null; let sync = null; let tp = null;
+  try { fmt = p && p.currentFormat; sync = p && p.timeSyncInfo; tp = p && p.trackProgress; } catch (e) { /* */ }
+  API.send({ type: 'spk', st: { name: spkName(), connected: !!(p && p.isConnected), playing: !!(p && p.isPlaying), volume: p ? p.volume : null, muted: p ? p.muted : null,
+    format: fmt ? (fmt.codec || '') + '/' + (fmt.sample_rate || fmt.sampleRate || '') : null, synced: sync ? sync.synced : null, pos: tp ? tp.positionMs : null,
+    taps: SPK.taps, unlockOk: SPK.unlockOk, unlockErr: SPK.unlockErr, err: SPK.err, activated: !!(navigator.userActivation && navigator.userActivation.hasBeenActive),
+    visible: document.visibilityState, ua: navigator.userAgent.slice(0, 120) } });
+}, 5000);
 function spkInfo() {
   if (!spkOn()) return 'Music Assistant zobaczy ten ekran jako głośnik i zagra na nim muzykę. Z połączonym głośnikiem Bluetooth dźwięk pójdzie na niego.';
   if (SPK.err) return 'Nie połączono: ' + SPK.err;

@@ -1,3 +1,6 @@
+## 0.2.44
+- Muzyka: Twoje playlisty na górze listy, automatyczne playlisty Music Assistant po polsku pod nagłówkiem „Automatyczne”.
+
 ## 0.2.43
 - Muzyka: karta na pulpicie i arkusz dla odtwarzacza Music Assistant (np. Apple Music) - teraz gra, pauza, poprzedni/następny, losowo, głośność, radio na podstawie utworu; zakładki Playlisty, Szukaj, Ostatnio, Radio. Odtwarzacz wybiera się w Ustawieniach (rola „Muzyka: odtwarzacz”).
 - Serwer panelu: wyniki usług z odpowiedzią (wyszukiwanie, biblioteka) i pośrednik okładek z Music Assistant.

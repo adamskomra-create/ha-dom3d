@@ -1848,6 +1848,8 @@ function shPlug(e) {
 // ------------------------------------------------------------------ muzyka (Music Assistant: Apple Music i inne źródła)
 const MUS_PL = { playing: 'gra', paused: 'pauza', idle: 'gotowy', on: 'włączony', off: 'wyłączony', unavailable: 'niedostępny', buffering: 'ładuje' };
 S.mus = { tab: ['pl', 'search', 'recent', 'radio'].includes(LS.get('musTab', 'pl')) ? LS.get('musTab', 'pl') : 'pl', q: '', lists: {}, busy: {}, items: {} };
+const MUS_AUTO = [[/^500 random/i, '500 losowych utworów'], [/^all favorited/i, 'Wszystkie ulubione'], [/^infinite mix \(fav/i, 'Mix bez końca: ulubione'], [/^infinite mix \(lib/i, 'Mix bez końca: biblioteka'],
+  [/^random album/i, 'Losowy album'], [/^random artist/i, 'Losowy wykonawca'], [/^recently added/i, 'Ostatnio dodane'], [/^recently played/i, 'Ostatnio grane']];
 function musItem(i) {
   if (!i || !i.uri) return null;
   const who = Array.isArray(i.artists) ? i.artists.map((a) => a && a.name).filter(Boolean).join(', ') : (i.owner || '');
@@ -1858,7 +1860,12 @@ async function musLoad(kind) {
   const lib = (t, order, limit) => callR('music_assistant', 'get_library', { media_type: t, order_by: order, limit });
   let out = [];
   try {
-    if (kind === 'pl') { const r = await lib('playlist', 'name', 80); out = ((r && r.items) || []).map(musItem); }
+    if (kind === 'pl') {
+      const r = await lib('playlist', 'name', 80); out = ((r && r.items) || []).map(musItem).filter(Boolean);
+      // automatyczne playlisty Music Assistant: po polsku i na końcu, Twoje playlisty na górze
+      out.forEach((it) => { const pl = MUS_AUTO.find(([re]) => re.test(it.name)); if (pl) { it.name = pl[1]; it.auto = true; } });
+      out.sort((a, b) => (a.auto ? 1 : 0) - (b.auto ? 1 : 0));
+    }
     else if (kind === 'recent') {
       const [t, p] = await Promise.all([lib('track', 'last_played_desc', 15), lib('playlist', 'last_played_desc', 6)]);
       out = ((p && p.items) || []).concat((t && t.items) || []).map(musItem);
@@ -1929,7 +1936,7 @@ function shMusic() {
     radio: 'Brak zapisanych stacji. Puść utwór i dotknij ikony radia, albo wyszukaj wykonawcę - zagra jego radio.',
     search: S.mus.q ? 'Nic nie znaleziono. Jeśli Apple Music nie jest połączone, wyszukiwanie nic nie zwróci.' : 'Wpisz utwór, wykonawcę albo album.',
   }[tab];
-  const rows = (list || []).map((it, i) => `<button class="mu-row" data-act="musplay:${tab}|${i}" ${m.okk ? '' : 'disabled'}>${musArt(it.img, 44)}<span class="mu-t"><b>${esc(it.name)}</b><span class="sub">${esc(it.type === 'artist' ? 'wykonawca · zagra radio' : it.sub || ({ playlist: 'playlista', album: 'album', radio: 'stacja', track: 'utwór' }[it.type] || ''))}</span></span>${ic(it.type === 'artist' || it.type === 'radio' ? 'radio' : 'play', 18)}</button>`).join('');
+  const rows = (list || []).map((it, i) => `${it.auto && !(list[i - 1] || {}).auto ? '<div class="sub-h">Automatyczne</div>' : ''}<button class="mu-row" data-act="musplay:${tab}|${i}" ${m.okk ? '' : 'disabled'}>${musArt(it.img, 44)}<span class="mu-t"><b>${esc(it.name)}</b><span class="sub">${esc(it.type === 'artist' ? 'wykonawca · zagra radio' : it.sub || ({ playlist: 'playlista', album: 'album', radio: 'stacja', track: 'utwór' }[it.type] || ''))}</span></span>${ic(it.type === 'artist' || it.type === 'radio' ? 'radio' : 'play', 18)}</button>`).join('');
   const body = `<div class="mu-now">${musArt(m.pic, 132)}<div class="mu-t"><b>${esc(m.title || (m.okk ? 'Nic nie gra' : 'Odtwarzacz niedostępny'))}</b><span class="sub">${esc([m.artist, m.album].filter(Boolean).join(' · ') || m.name)}</span>
       ${musCtl(m, true)}${musVolRow(m)}</div></div>
     ${m.okk ? '' : `<p class="note warnc">${esc(m.name)} jest teraz niedostępny - włącz urządzenie, wtedy muzyka na nim zagra.</p>`}

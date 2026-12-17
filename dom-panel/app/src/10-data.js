@@ -259,7 +259,7 @@ const zlTxt = (c) => (!Number.isFinite(c) ? '' : c <= 0 ? '0 gr' : c < 0.005 ? '
 function musOuts() {
   const X = index(); const role = X.roles.music_player;
   // ekrany-głośniki: włączone teraz, ten ekran albo konta z Ustawień HA (spk_users) - także gdy chwilowo wyłączone
-  const keep = ((S.settings && S.settings.spk_users) || []).map((u) => norm('Panel - ' + u));
+  const keep = spkUsers().map((x) => norm('Panel - ' + x.name));
   const pan = Object.keys(S.states).filter((e) => e.startsWith('media_player.') && X.plat(e) === 'music_assistant' && /^Panel - /.test(fname(e))
     && (sv(e) !== 'unavailable' || keep.includes(norm(fname(e))) || (spkOn() && fname(e) === spkName()))).sort();
   return pan.concat(role && !pan.includes(role) ? [role] : []);

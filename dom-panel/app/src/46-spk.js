@@ -3,12 +3,14 @@
 // tabletu, a gdy tablet ma połączony głośnik Bluetooth - na niego (robi to sam Android).
 const SPK = { p: null, st: null, err: '', busy: false };
 // włączone na tym ekranie (przełącznik w Ustawieniach) albo z HA dla konta (settings.spk_users), jeśli tu nikt nie zmieniał
+// spk_users: ["konto"] albo ["konto:Nazwa głośnika"], np. "tablet2:Tablet"
+function spkUsers() { return ((S.settings && S.settings.spk_users) || []).map((x) => { const [u, n] = String(x).split(':'); return { u: norm(u.trim()), name: (n || u).trim() }; }); }
+function spkCfg() { const me = norm((S.me && S.me.name) || ''); return me ? spkUsers().find((x) => x.u === me) || null : null; }
 function spkOn() {
   const v = S.dev.spk; if (v === '1') return true; if (v === '0') return false;
-  const users = ((S.settings && S.settings.spk_users) || []).map((x) => norm(x));
-  return !!(S.me && S.me.name && users.includes(norm(S.me.name)));
+  return !!spkCfg();
 }
-function spkName() { return 'Panel - ' + ((S.me && S.me.name) || 'ekran'); }
+function spkName() { const c = spkCfg(); return 'Panel - ' + ((c && c.name) || (S.me && S.me.name) || 'ekran'); }
 function spkUrl() { const u = new URL('api/sendspin', location.href); u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'; return u.href; }
 async function spkStart(fromTap) {
   if (SPK.p || SPK.busy || !spkOn() || window.DOM_DEMO) return;

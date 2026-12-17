@@ -1,3 +1,6 @@
+## 0.2.48
+- Ten ekran gra muzykę: w spk_users można podać nazwę głośnika (np. "tablet2:Tablet").
+
 ## 0.2.47
 - Muzyka: na liście „Gra na” wyłączone ekrany-głośniki pokazują się tylko, gdy są włączone z HA (spk_users) albo to ten ekran.
 

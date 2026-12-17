@@ -691,7 +691,7 @@ const zlTxt = (c) => (!Number.isFinite(c) ? '' : c <= 0 ? '0 gr' : c < 0.005 ? '
 function musOuts() {
   const X = index(); const role = X.roles.music_player;
   // ekrany-głośniki: włączone teraz, ten ekran albo konta z Ustawień HA (spk_users) - także gdy chwilowo wyłączone
-  const keep = ((S.settings && S.settings.spk_users) || []).map((u) => norm('Panel - ' + u));
+  const keep = spkUsers().map((x) => norm('Panel - ' + x.name));
   const pan = Object.keys(S.states).filter((e) => e.startsWith('media_player.') && X.plat(e) === 'music_assistant' && /^Panel - /.test(fname(e))
     && (sv(e) !== 'unavailable' || keep.includes(norm(fname(e))) || (spkOn() && fname(e) === spkName()))).sort();
   return pan.concat(role && !pan.includes(role) ? [role] : []);
@@ -1993,12 +1993,14 @@ document.addEventListener('keydown', (e) => { if (e.target && e.target.id === 'm
 // tabletu, a gdy tablet ma połączony głośnik Bluetooth - na niego (robi to sam Android).
 const SPK = { p: null, st: null, err: '', busy: false };
 // włączone na tym ekranie (przełącznik w Ustawieniach) albo z HA dla konta (settings.spk_users), jeśli tu nikt nie zmieniał
+// spk_users: ["konto"] albo ["konto:Nazwa głośnika"], np. "tablet2:Tablet"
+function spkUsers() { return ((S.settings && S.settings.spk_users) || []).map((x) => { const [u, n] = String(x).split(':'); return { u: norm(u.trim()), name: (n || u).trim() }; }); }
+function spkCfg() { const me = norm((S.me && S.me.name) || ''); return me ? spkUsers().find((x) => x.u === me) || null : null; }
 function spkOn() {
   const v = S.dev.spk; if (v === '1') return true; if (v === '0') return false;
-  const users = ((S.settings && S.settings.spk_users) || []).map((x) => norm(x));
-  return !!(S.me && S.me.name && users.includes(norm(S.me.name)));
+  return !!spkCfg();
 }
-function spkName() { return 'Panel - ' + ((S.me && S.me.name) || 'ekran'); }
+function spkName() { const c = spkCfg(); return 'Panel - ' + ((c && c.name) || (S.me && S.me.name) || 'ekran'); }
 function spkUrl() { const u = new URL('api/sendspin', location.href); u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'; return u.href; }
 async function spkStart(fromTap) {
   if (SPK.p || SPK.busy || !spkOn() || window.DOM_DEMO) return;

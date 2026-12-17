@@ -46,12 +46,11 @@ function sideHero() {
       ${status}
     </div>
     ${S.dev.side === 'house' ? hero(false) : sideInfo()}
-    <div class="quick">
-      <button class="qb ${on ? 'on' : ''}" data-act="allOff" ${on ? '' : 'disabled'}><span class="qi">${ic('bulb', 24)}</span><span>${on ? 'Wyłącz ' + on : 'Światła wył.'}</span></button>
+    ${quickRow(`      <button class="qb ${on ? 'on' : ''}" data-act="allOff" ${on ? '' : 'disabled'}><span class="qi">${ic('bulb', 24)}</span><span>${on ? 'Wyłącz ' + on : 'Światła wył.'}</span></button>
       ${g ? `<button class="qb ${g.open ? 'warn' : ''}" data-act="gate"><span class="qi">${ic('garage', 24)}</span><span>Brama</span></button>` : ''}
       ${index().bell ? `<button class="qb ${doorbellFresh() ? 'warn' : ''}" data-act="sheet:bell"><span class="qi">${ic('bell', 24)}</span><span>Dzwonek</span></button>` : ''}
-      ${sc.slice(0, 2).map(([k, label, icon]) => `<button class="qb" data-act="sheet:${k}"><span class="qi">${ic(icon, 24)}</span><span>${esc(label)}</span></button>`).join('')}
-    </div>
+      ${qbTree(34)}
+      ${sc.slice(0, 2).map(([k, label, icon]) => `<button class="qb" data-act="sheet:${k}"><span class="qi">${ic(icon, 24)}</span><span>${esc(label)}</span></button>`).join('')}`)}
   </aside>`;
 }
 function dock() {
@@ -103,7 +102,7 @@ function viewHome(wide) {
        ${iss.length ? `<button class="banner ${iss[0].lv}" ${iss[0].act ? `data-act="${esc(iss[0].act)}"` : ''}>${ic(iss[0].icon, 18)}<span>${esc(iss[0].t)}</span>${ic('right', 16)}</button>` : ''}
        ${statusChips()}
        <section class="card hero-card"><div class="hc-t"><div><b class="hc-big">${f1(houseTemp().t)}°</b><span>w domu · ${f1(outside(), 0)}° na zewnątrz</span></div></div>${hero(true)}
-       <div class="quick">${quickBtns()}</div></section>`;
+       ${quickRow(quickBtns())}</section>`;
   const camsHtml = cams.length ? `<section class="w-cams ${cams.length === 1 ? 'one' : ''}">${cams.slice(0, wide ? 2 : 3).map((c, i) => camTile(c, !wide && i === 0)).join('')}</section>` : '';
   return `<div class="view home">${head}
     ${camsHtml}
@@ -115,11 +114,14 @@ function viewHome(wide) {
       ${wEnergy()}${wCalendar()}
     </div></div>`;
 }
+// więcej niż 5 przycisków: na wąskim ekranie dwa rzędy po 3
+function quickRow(html) { const n = (html.match(/class="qb[ "]/g) || []).length; return `<div class="quick${n > 5 ? ' many' : ''}">${html}</div>`; }
 function quickBtns() {
   const on = lightsOn().length; const g = garage();
   return `<button class="qb ${on ? 'on' : ''}" data-act="allOff" ${on ? '' : 'disabled'}><span class="qi">${ic('bulb', 22)}</span><span>${on ? 'Wyłącz ' + on : 'Wyłączone'}</span></button>
     ${g ? `<button class="qb ${g.open ? 'warn' : ''}" data-act="gate"><span class="qi">${ic('garage', 22)}</span><span>Brama</span></button>` : ''}
     ${index().bell ? `<button class="qb ${doorbellFresh() ? 'warn' : ''}" data-act="sheet:bell"><span class="qi">${ic('bell', 22)}</span><span>Dzwonek</span></button>` : ''}
+    ${qbTree(32)}
     ${scenes().slice(0, 2).map(([k, label, icon]) => `<button class="qb" data-act="sheet:${k}"><span class="qi">${ic(icon, 22)}</span><span>${esc(label)}</span></button>`).join('')}`;
 }
 function wClimate() {

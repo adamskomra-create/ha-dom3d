@@ -1071,12 +1071,28 @@ html.crt .xb-art, html.crt .xb-hero { border-radius: 4px; filter: grayscale(1) s
 html.crt .plug-pw { border-radius: 4px; } html.crt .plug-pw.on { background: var(--acc); color: #03110A; box-shadow: none; }
 
 /* 0.2.36 zużycie prądu gniazdka */
-.plug-use { display: inline; } .plug-use svg { vertical-align: -2px; margin-right: 3px; } .plug-use .nw { white-space: nowrap; }
+.plug-use { display: inline; } .plug-use svg { display: inline-block; vertical-align: -2px; margin-right: 3px; } .plug-use .nw { white-space: nowrap; }
 .w-plug { container-type: inline-size; }
-@container (max-width: 240px) { .w-plug .plug-pw { width: 42px; height: 42px; } .w-plug .plug-pw svg { width: 20px; height: 20px; } .w-plug .plug-b { gap: 10px; } .w-plug .plug-b b { font-size: 18px; } .w-plug .plug-use svg { display: none; } }
+@container (max-width: 240px) { .w-plug .plug-pw { width: 46px; height: 46px; } .w-plug .plug-pw svg { width: 30px; height: 30px; } .w-plug .plug-b { gap: 10px; } .w-plug .plug-b b { font-size: 18px; } .w-plug .plug-use svg { display: none; } }
 .sh-plug .kv > div { align-content: start; }
 .plug-big { padding: 6px 0 0 6px; }
 .sh-plug .kv small { font-size: 13px; }
 .ebars.sm { height: 130px; gap: 6px; }
 .ebars.sm .eb-v { font-size: 11px; }
 .plug-leg { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--mute); margin-bottom: 4px; }
+
+/* 0.2.41 choinka: ikona-przycisk z lampkami */
+.tree-art { display: block; overflow: visible; }
+.tree-art .ta-green { fill: #2E8B57; }
+.tree-art .ta-trunk { fill: #8A5A33; }
+.tree-art .tb { fill: rgba(255, 255, 255, .5); stroke: rgba(0, 0, 0, .18); stroke-width: .4; }
+.tree-art .ta-star { fill: #B8A472; }
+.tree-art.lit .tb { fill: var(--c); stroke: none; animation: tb-blink var(--t) ease-in-out var(--d) infinite; filter: drop-shadow(0 0 1.4px var(--c)); }
+.tree-art.lit .ta-star { fill: #FFD54A; filter: drop-shadow(0 0 2px #FFD54A); animation: tb-star 2.6s ease-in-out infinite; }
+@keyframes tb-blink { 0%, 100% { opacity: 1; } 50% { opacity: .18; } }
+@keyframes tb-star { 0%, 100% { opacity: 1; } 50% { opacity: .7; } }
+@media (prefers-reduced-motion: reduce) { .tree-art.lit .tb, .tree-art.lit .ta-star { animation: none; } }
+.qb-tree.lit .qi, [data-style="studio"] .qb-tree.lit .qi { background: #14233A; box-shadow: 0 0 0 4px rgba(255, 213, 74, .2), var(--sh); }
+.plug-pw.on { background: #14233A; box-shadow: 0 0 0 6px rgba(255, 213, 74, .18); }
+html.crt .qb-tree.lit .qi, html.crt .plug-pw.on { background: #0B1A12; color: inherit; }
+@media (max-width: 480px) { .quick.many { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 12px; } }

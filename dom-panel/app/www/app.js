@@ -1081,12 +1081,11 @@ function sideHero() {
       ${status}
     </div>
     ${S.dev.side === 'house' ? hero(false) : sideInfo()}
-    <div class="quick">
-      <button class="qb ${on ? 'on' : ''}" data-act="allOff" ${on ? '' : 'disabled'}><span class="qi">${ic('bulb', 24)}</span><span>${on ? 'Wyłącz ' + on : 'Światła wył.'}</span></button>
+    ${quickRow(`      <button class="qb ${on ? 'on' : ''}" data-act="allOff" ${on ? '' : 'disabled'}><span class="qi">${ic('bulb', 24)}</span><span>${on ? 'Wyłącz ' + on : 'Światła wył.'}</span></button>
       ${g ? `<button class="qb ${g.open ? 'warn' : ''}" data-act="gate"><span class="qi">${ic('garage', 24)}</span><span>Brama</span></button>` : ''}
       ${index().bell ? `<button class="qb ${doorbellFresh() ? 'warn' : ''}" data-act="sheet:bell"><span class="qi">${ic('bell', 24)}</span><span>Dzwonek</span></button>` : ''}
-      ${sc.slice(0, 2).map(([k, label, icon]) => `<button class="qb" data-act="sheet:${k}"><span class="qi">${ic(icon, 24)}</span><span>${esc(label)}</span></button>`).join('')}
-    </div>
+      ${qbTree(34)}
+      ${sc.slice(0, 2).map(([k, label, icon]) => `<button class="qb" data-act="sheet:${k}"><span class="qi">${ic(icon, 24)}</span><span>${esc(label)}</span></button>`).join('')}`)}
   </aside>`;
 }
 function dock() {
@@ -1138,7 +1137,7 @@ function viewHome(wide) {
        ${iss.length ? `<button class="banner ${iss[0].lv}" ${iss[0].act ? `data-act="${esc(iss[0].act)}"` : ''}>${ic(iss[0].icon, 18)}<span>${esc(iss[0].t)}</span>${ic('right', 16)}</button>` : ''}
        ${statusChips()}
        <section class="card hero-card"><div class="hc-t"><div><b class="hc-big">${f1(houseTemp().t)}°</b><span>w domu · ${f1(outside(), 0)}° na zewnątrz</span></div></div>${hero(true)}
-       <div class="quick">${quickBtns()}</div></section>`;
+       ${quickRow(quickBtns())}</section>`;
   const camsHtml = cams.length ? `<section class="w-cams ${cams.length === 1 ? 'one' : ''}">${cams.slice(0, wide ? 2 : 3).map((c, i) => camTile(c, !wide && i === 0)).join('')}</section>` : '';
   return `<div class="view home">${head}
     ${camsHtml}
@@ -1150,11 +1149,14 @@ function viewHome(wide) {
       ${wEnergy()}${wCalendar()}
     </div></div>`;
 }
+// więcej niż 5 przycisków: na wąskim ekranie dwa rzędy po 3
+function quickRow(html) { const n = (html.match(/class="qb[ "]/g) || []).length; return `<div class="quick${n > 5 ? ' many' : ''}">${html}</div>`; }
 function quickBtns() {
   const on = lightsOn().length; const g = garage();
   return `<button class="qb ${on ? 'on' : ''}" data-act="allOff" ${on ? '' : 'disabled'}><span class="qi">${ic('bulb', 22)}</span><span>${on ? 'Wyłącz ' + on : 'Wyłączone'}</span></button>
     ${g ? `<button class="qb ${g.open ? 'warn' : ''}" data-act="gate"><span class="qi">${ic('garage', 22)}</span><span>Brama</span></button>` : ''}
     ${index().bell ? `<button class="qb ${doorbellFresh() ? 'warn' : ''}" data-act="sheet:bell"><span class="qi">${ic('bell', 22)}</span><span>Dzwonek</span></button>` : ''}
+    ${qbTree(32)}
     ${scenes().slice(0, 2).map(([k, label, icon]) => `<button class="qb" data-act="sheet:${k}"><span class="qi">${ic(icon, 22)}</span><span>${esc(label)}</span></button>`).join('')}`;
 }
 function wClimate() {
@@ -1719,6 +1721,20 @@ function shXbox() {
 }
 
 // ------------------------------------------------------------------ gniazdko z harmonogramem (choinka)
+// choinka jako ikona-przycisk: zapalona = migające lampki, zgaszona = lampki bez światła
+const TREE_BULBS = [[15, 10.6, '#FFD54A'], [18.3, 12.2, '#FF5A5A'], [12.6, 16.6, '#4FC3F7'], [16.6, 15.4, '#FFD54A'], [20, 17.6, '#B388FF'], [11, 22.6, '#FF5A5A'], [15, 21, '#4FC3F7'], [19, 23, '#FFD54A'], [21.6, 22.4, '#FF8A3D']];
+function treeArt(on, s = 30) {
+  return `<svg class="tree-art ${on ? 'lit' : ''}" aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 32 32">
+    <rect class="ta-trunk" x="14" y="25" width="4" height="4.6" rx="1"/>
+    <path class="ta-green" d="M16 5L9.6 13.2H12.7L7.6 19.4H10.9L5.6 25.6H26.4L21.1 19.4H24.4L19.3 13.2H22.4Z"/>
+    ${TREE_BULBS.map(([x, y, c], i) => `<circle class="tb" cx="${x}" cy="${y}" r="1.6" style="--c:${c};--d:-${((i * 0.53) % 1.7).toFixed(2)}s;--t:${(1.1 + (i % 3) * 0.4).toFixed(2)}s"/>`).join('')}
+    <path class="ta-star" d="M16.00 1.30L16.79 3.31L18.95 3.44L17.28 4.82L17.82 6.91L16.00 5.75L14.18 6.91L14.72 4.82L13.05 3.44L15.21 3.31Z"/>
+  </svg>`;
+}
+function qbTree(sz) {
+  const t = timedPlugs()[0]; if (!t) return '';
+  return `<button class="qb qb-tree ${t.on ? 'lit' : ''}" data-act="tgl:${esc(t.e)}" aria-pressed="${t.on}" aria-label="${t.on ? 'Zgaś' : 'Zapal'}: ${esc(t.name)}" ${t.okk ? '' : 'disabled'}><span class="qi">${treeArt(t.on, sz)}</span><span>${esc(t.name)}</span></button>`;
+}
 function plugNext(t) {
   const sched = t.sched && sv(t.sched) === 'on';
   if (!sched || !t.tOn || !t.tOff) return 'harmonogram wyłączony';
@@ -1729,7 +1745,7 @@ function wPlugs() {
     const p = t.pw && ok(t.pw) ? num(t.pw) : NaN; const pe = plugEnergy(t);
     return `<section class="card w-plug ${t.on ? 'on' : ''}" data-act="sheet:plug:${esc(t.e)}">
       <div class="w-h">${ic('tree', 18)}<span>${esc(t.name)}</span><span class="tag ${t.on ? 'acc' : ''}">${!t.okk ? 'brak połączenia' : t.on ? 'świeci' : 'zgaszona'}</span></div>
-      <div class="plug-b"><button class="plug-pw ${t.on ? 'on' : ''}" data-act="tgl:${esc(t.e)}" aria-pressed="${t.on}" aria-label="${t.on ? 'Zgaś' : 'Zapal'}: ${esc(t.name)}" ${t.okk ? '' : 'disabled'}>${ic('power', 26)}</button>
+      <div class="plug-b"><button class="plug-pw ${t.on ? 'on' : ''}" data-act="tgl:${esc(t.e)}" aria-pressed="${t.on}" aria-label="${t.on ? 'Zgaś' : 'Zapal'}: ${esc(t.name)}" ${t.okk ? '' : 'disabled'}>${treeArt(t.on, 38)}</button>
         <div><b>${t.on ? (Number.isFinite(p) ? f1(p, 1) + ' W' : 'Świeci') : 'Zgaszona'}</b><span class="sub">${esc(plugNext(t))}</span>${pe ? `<span class="sub plug-use">${ic('bolt', 13)}<span class="nw">Dziś ${whTxt(pe.today.kwh)}</span>${pe.priced ? ` <span class="nw">· ${zlTxt(pe.today.cost)}</span>` : ''}</span>` : ''}</div></div>
     </section>`;
   }).join('');
@@ -1752,7 +1768,7 @@ function plugUse(t, p) {
 function shPlug(e) {
   const t = timedPlugs().find((x) => x.e === e) || timedPlugs()[0]; if (!t) return null;
   const p = t.pw && ok(t.pw) ? num(t.pw) : NaN; const sched = t.sched && sv(t.sched) === 'on';
-  const body = `<div class="plug-big"><button class="plug-pw big ${t.on ? 'on' : ''}" data-act="tgl:${esc(t.e)}" aria-pressed="${t.on}" ${t.okk ? '' : 'disabled'}>${ic('power', 40)}</button>
+  const body = `<div class="plug-big"><button class="plug-pw big ${t.on ? 'on' : ''}" data-act="tgl:${esc(t.e)}" aria-pressed="${t.on}" aria-label="${t.on ? 'Zgaś' : 'Zapal'}: ${esc(t.name)}" ${t.okk ? '' : 'disabled'}>${treeArt(t.on, 58)}</button>
       <div><b>${!t.okk ? 'Brak połączenia' : t.on ? 'Świeci' : 'Zgaszona'}</b><span class="sub">${Number.isFinite(p) && t.on ? f1(p, 1) + ' W · ' : ''}${esc(plugNext(t))}</span></div></div>
     ${t.sched ? hSw(t.sched, 'Włączaj i wyłączaj automatycznie', 'Codziennie o tych samych godzinach') : ''}
     ${sched && t.tOn ? tmStep(t.tOn, 'Zaświeć o') : ''}${sched && t.tOff ? tmStep(t.tOff, 'Zgaś o') : ''}

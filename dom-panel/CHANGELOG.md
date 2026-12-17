@@ -1,3 +1,7 @@
+## 0.2.41
+- Choinka: przycisk z choinką w szybkich przyciskach pulpitu - jedno dotknięcie zapala lub gasi. Zapalona ma migające kolorowe lampki i świecącą gwiazdę, zgaszona - lampki bez światła. Ta sama choinka na karcie i w arkuszu gniazdka.
+- Szybkie przyciski: przy więcej niż 5 na wąskim ekranie układają się w dwa rzędy po 3.
+
 ## 0.2.40
 - Dzwonek: zamiast „wymień baterię” panel pisze, od kiedy nie ma kontaktu z przyciskiem, i podpowiada, żeby go nacisnąć. O słabej baterii mówi tylko wtedy, gdy HA zna jej poziom.
 

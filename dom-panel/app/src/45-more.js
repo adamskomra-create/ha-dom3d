@@ -19,7 +19,7 @@ function hStep(e, label, sub, dec) {
   if (!has(e)) return '';
   const v = num(e); const step = +(attr(e, 'step') ?? 0.5); const u = String(attr(e, 'unit_of_measurement') || '').replace('°C', '°');
   const d = dec ?? (step < 0.1 ? 2 : step < 1 ? 1 : 0);
-  return hRow(label, sub, `<div class="stepper sm" data-stop><button data-act="num:${esc(e)}:-1" aria-label="${esc(label)}: mniej">${ic('minus', 18)}</button><div><b>${Number.isFinite(v) ? f1(v, d) : '–'}${esc(u)}</b></div><button data-act="num:${esc(e)}:1" aria-label="${esc(label)}: więcej">${ic('plus', 18)}</button></div>`);
+  return hRow(label, sub, `<div class="stepper sm" data-stop><button data-act="num:${esc(e)}:-1" aria-label="${esc(label)}: mniej">${ic('minus', 18)}</button><div><b>${Number.isFinite(v) ? f1(v, d) : '–'}${esc(/^[a-zł]/i.test(u) ? ' ' + u : u)}</b></div><button data-act="num:${esc(e)}:1" aria-label="${esc(label)}: więcej">${ic('plus', 18)}</button></div>`);
 }
 function hSeg(e, label, help, names) {
   if (!has(e)) return '';

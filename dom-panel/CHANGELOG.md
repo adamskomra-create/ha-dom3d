@@ -1,3 +1,7 @@
+## 0.2.35
+
+- Odstęp między liczbą a jednostką w ustawieniach (np. „3 min”, „0,59 zł”).
+
 ## 0.2.34
 
 - Choinka (gniazdko Matter): karta na stronie głównej z dużym przyciskiem zapal/zgaś, mocą i informacją „zgaśnie o / zaświeci o”; w arkuszu harmonogram (włączaj i wyłączaj automatycznie) i godziny ±30 min. Działa z każdego ekranu. Wymaga `input_boolean.choinka_harmonogram`, `input_datetime.choinka_wlacz` / `_wylacz` i automatyzacji `choinka_harmonogram`.

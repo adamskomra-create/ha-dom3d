@@ -1,5 +1,5 @@
 name: Dom
-version: "0.2.52"
+version: "0.2.53"
 slug: dom_panel
 description: Panel domu w stylu Tesla i Apple - kamery, światła, ogrzewanie, energia, szkoła
 url: https://github.com/adamskomra-create/ha-dom3d
@@ -11,6 +11,10 @@ startup: application
 boot: auto
 ingress: true
 ingress_port: 8098
+ports:
+  8099/tcp: 8099
+ports_description:
+  8099/tcp: "Bluetooth tabletu dla Automate (tylko sieć domowa, sam odczyt)"
 panel_icon: mdi:home-heart
 panel_title: Dom
 panel_admin: false

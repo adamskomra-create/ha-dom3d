@@ -1964,7 +1964,7 @@ function wMusic() {
   return `<section class="card w-music ${m.playing ? 'on' : ''}" data-act="sheet:music">
     <div class="w-h">${ic('music', 18)}<span>Muzyka</span><span class="tag ${m.playing ? 'acc' : ''}">${esc(MUS_PL[m.s] || m.s)}</span></div>
     <div class="mu-b">${musArt(m.pic, 64)}<div class="mu-t"><b>${esc(what)}</b><span class="sub">${esc(m.title ? m.artist : 'na: ' + musOutName(m.e))}</span></div></div>
-    ${spkUnlockRow(m)}${musLastRow(m)}${musCtl(m, false)}${musOutSeg(m)}
+    ${spkUnlockRow(m)}${musLastRow(m)}${musCtl(m, false)}${musOutSeg(m)}${btSeg(m)}
   </section>`;
 }
 function shMusic() {
@@ -1980,7 +1980,7 @@ function shMusic() {
   const rows = (list || []).map((it, i) => `${it.auto && !(list[i - 1] || {}).auto ? '<div class="sub-h">Automatyczne</div>' : ''}<button class="mu-row" data-act="musplay:${tab}|${i}" ${m.okk ? '' : 'disabled'}>${musArt(it.img, 44)}<span class="mu-t"><b>${esc(it.name)}</b><span class="sub">${esc(it.type === 'artist' ? 'wykonawca · zagra radio' : it.sub || ({ playlist: 'playlista', album: 'album', radio: 'stacja', track: 'utwór' }[it.type] || ''))}</span></span>${ic(it.type === 'artist' || it.type === 'radio' ? 'radio' : 'play', 18)}</button>`).join('');
   const body = `<div class="mu-now">${musArt(m.pic, 132)}<div class="mu-t"><b>${esc(m.title || (m.okk ? 'Nic nie gra' : 'Odtwarzacz niedostępny'))}</b><span class="sub">${esc([m.artist, m.album].filter(Boolean).join(' · ') || m.name)}</span>
       ${musCtl(m, true)}${musVolRow(m)}</div></div>
-    ${spkUnlockRow(m)}${musOutSeg(m, true)}${musLastRow(m)}
+    ${spkUnlockRow(m)}${musOutSeg(m, true)}${btSeg(m)}${musLastRow(m)}
     ${m.okk ? '' : `<p class="note warnc">${esc(musOutName(m.e))} jest teraz niedostępny - ${/^Panel - /.test(m.name) ? 'na tym ekranie włącz w Ustawieniach „Ten ekran gra muzykę”' : 'włącz urządzenie, wtedy muzyka na nim zagra'}.</p>`}
     <div class="mu-tabs">${seg([['pl', 'Playlisty'], ['search', 'Szukaj'], ['recent', 'Ostatnio'], ['radio', 'Radio']], tab, 'mustab:', 'Muzyka')}</div>
     ${tab === 'search' ? `<div class="mu-q"><input id="mus-q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Utwór, wykonawca, album" aria-label="Szukaj muzyki" value="${esc(S.mus.q)}"><button class="btn" data-act="musq">${ic('search', 18)}Szukaj</button></div>` : ''}
@@ -2014,6 +2014,8 @@ async function spkStart(fromTap) {
     SPK.p = new mod.SendspinPlayer({
       url: spkUrl(), clientName: spkName(), productName: 'Dom', manufacturer: 'Dom panel', softwareVersion: S.version || '0',
       correctionMode: 'quality-local',
+      // dźwięk idzie przez internet i dwa pośredniki - większy zapas zamiast przerw
+      minBufferMs: 3000, requiredLeadTimeMs: 1500,
       onStateChange: (st) => { SPK.st = st; schedule(); },
       reconnect: { baseDelayMs: 2000, maxDelayMs: 30000 },
     });
@@ -2047,6 +2049,18 @@ function spkInfo() {
 // przeglądarka gra dopiero po pierwszym dotknięciu od załadowania strony - przypomnienie na tym ekranie
 function spkLocked(m) { return !!(m && SPK.p && spkOn() && fname(m.e) === spkName() && !(navigator.userActivation && navigator.userActivation.hasBeenActive) && !SPK.unlockOk); }
 function spkUnlockRow(m) { return spkLocked(m) ? `<button class="mu-unlock" data-act="spkunlock">${ic('speaker', 18)}Dotknij, żeby włączyć dźwięk na tym ekranie</button>` : ''; }
+// skąd dźwięk ekranu-głośnika: z głośnika Bluetooth (domyślnie) czy z samego ekranu - łączy/rozłącza Automate na tablecie
+function btPanel(m) { return m && /^Panel - /.test(fname(m.e)) ? fname(m.e).replace(/^Panel - /, '') : null; }
+function btSeg(m) {
+  const p = btPanel(m); if (!p) return '';
+  const cur = ((S.settings && S.settings.bt) || {})[p] || 'samsung';
+  return `<div class="mu-out" data-stop><span class="sub">Dźwięk z</span>${seg([['samsung', (S.settings && S.settings.bt_label) || 'Głośnik Bluetooth'], ['tablet', p]], cur, 'musbt:', 'Skąd dźwięk')}</div>`;
+}
+function musBt(v) {
+  const m = music(); const p = btPanel(m); if (!p) return;
+  S.settings.bt = { ...(S.settings.bt || {}), [p]: v }; API.send({ type: 'bt', panel: p, val: v }); buzz(6); schedule();
+  toast(v === 'tablet' ? 'Dźwięk z ' + p : 'Dźwięk z ' + ((S.settings && S.settings.bt_label) || 'głośnika Bluetooth'), { icon: 'speaker' });
+}
 
 // ==== src/50-sheets.js
 // ------------------------------------------------------------------ arkusze (od dołu na telefonie, okno na tablecie)
@@ -2319,6 +2333,7 @@ const ACT = {
   musradio: () => musRadio(),
   musvol: (v) => musVol(+v),
   musout: (e) => musOut(e),
+  musbt: (v) => musBt(v),
   spkunlock: () => { setTimeout(() => { schedule(); toast('Dźwięk na tym ekranie włączony', { icon: 'speaker' }); }, 300); },
   muslast: () => musLastPlay(),
   stab: (t) => { S.schoolTab = t; LS.set('schoolTab', t); schedule(); },

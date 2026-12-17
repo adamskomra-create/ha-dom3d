@@ -1,3 +1,7 @@
+## 0.2.53
+- Ekran-głośnik: bufor 3 s (wcześniej 0,25 s) - koniec przerw przy grze przez internet.
+- Muzyka: wybór „Dźwięk z: głośnik Bluetooth / ekran”. Automate na tablecie odpytuje http://<HA>:8099/bt?panel=<nazwa> i łączy lub rozłącza głośnik, gdy ekran gra.
+
 ## 0.2.52
 - Ekran-głośnik: gdy przeglądarka trzyma dźwięk zablokowany (nikt nie dotknął ekranu od załadowania), karta Muzyka pokazuje przycisk „Dotknij, żeby włączyć dźwięk”.
 

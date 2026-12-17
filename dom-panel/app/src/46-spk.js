@@ -20,6 +20,8 @@ async function spkStart(fromTap) {
     SPK.p = new mod.SendspinPlayer({
       url: spkUrl(), clientName: spkName(), productName: 'Dom', manufacturer: 'Dom panel', softwareVersion: S.version || '0',
       correctionMode: 'quality-local',
+      // dźwięk idzie przez internet i dwa pośredniki - większy zapas zamiast przerw
+      minBufferMs: 3000, requiredLeadTimeMs: 1500,
       onStateChange: (st) => { SPK.st = st; schedule(); },
       reconnect: { baseDelayMs: 2000, maxDelayMs: 30000 },
     });
@@ -53,3 +55,15 @@ function spkInfo() {
 // przeglądarka gra dopiero po pierwszym dotknięciu od załadowania strony - przypomnienie na tym ekranie
 function spkLocked(m) { return !!(m && SPK.p && spkOn() && fname(m.e) === spkName() && !(navigator.userActivation && navigator.userActivation.hasBeenActive) && !SPK.unlockOk); }
 function spkUnlockRow(m) { return spkLocked(m) ? `<button class="mu-unlock" data-act="spkunlock">${ic('speaker', 18)}Dotknij, żeby włączyć dźwięk na tym ekranie</button>` : ''; }
+// skąd dźwięk ekranu-głośnika: z głośnika Bluetooth (domyślnie) czy z samego ekranu - łączy/rozłącza Automate na tablecie
+function btPanel(m) { return m && /^Panel - /.test(fname(m.e)) ? fname(m.e).replace(/^Panel - /, '') : null; }
+function btSeg(m) {
+  const p = btPanel(m); if (!p) return '';
+  const cur = ((S.settings && S.settings.bt) || {})[p] || 'samsung';
+  return `<div class="mu-out" data-stop><span class="sub">Dźwięk z</span>${seg([['samsung', (S.settings && S.settings.bt_label) || 'Głośnik Bluetooth'], ['tablet', p]], cur, 'musbt:', 'Skąd dźwięk')}</div>`;
+}
+function musBt(v) {
+  const m = music(); const p = btPanel(m); if (!p) return;
+  S.settings.bt = { ...(S.settings.bt || {}), [p]: v }; API.send({ type: 'bt', panel: p, val: v }); buzz(6); schedule();
+  toast(v === 'tablet' ? 'Dźwięk z ' + p : 'Dźwięk z ' + ((S.settings && S.settings.bt_label) || 'głośnika Bluetooth'), { icon: 'speaker' });
+}

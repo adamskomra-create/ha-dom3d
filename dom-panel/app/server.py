@@ -37,7 +37,7 @@ except Exception:  # noqa
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.2.52"
+VERSION = "0.2.53"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -290,7 +290,7 @@ async def put_settings(request):
     if not isinstance(data, dict):
         raise web.HTTPBadRequest(text="Oczekiwany obiekt")
     cur = load_settings()
-    cur.update({k: v for k, v in data.items() if k in ("map", "admins", "scenes", "night", "frigate_instance", "sendspin_url", "spk_users")})
+    cur.update({k: v for k, v in data.items() if k in ("map", "admins", "scenes", "night", "frigate_instance", "sendspin_url", "spk_users", "bt", "bt_label")})
     cur["saved"] = time.strftime("%Y-%m-%dT%H:%M:%S")
     save_settings(cur)
     await BRIDGE.broadcast({"type": "settings", "settings": cur})
@@ -695,6 +695,38 @@ async def ma_image(request):
 SENDSPIN_DEFAULT = "ws://172.30.32.1:8927/sendspin"
 
 
+# ------------------------------------------------------------------ Bluetooth tabletu (Automate odpytuje co kilka sekund)
+# GET http://<HA>:8099/bt?panel=Tablet -> "samsung" (łącz głośnik), "tablet" (rozłącz), "idle" (nic nie gra - nic nie rób).
+# Osobny port bez logowania, tylko ta jedna odpowiedź - bez danych domu.
+BT_PORT = 8099
+BT_VALUES = ("samsung", "tablet")
+
+
+def bt_choice(panel):
+    return ((load_settings().get("bt") or {}).get(panel) or "samsung")
+
+
+async def bt_status(request):
+    panel = request.query.get("panel", "Tablet")[:40]
+    name = "Panel - " + panel
+    st = next((s for s in BRIDGE.states.values() if s.get("entity_id", "").startswith("media_player.")
+               and (s.get("attributes") or {}).get("friendly_name") == name), None)
+    playing = bool(st and st.get("state") in ("playing", "buffering"))
+    return web.Response(text=bt_choice(panel) if playing else "idle", content_type="text/plain")
+
+
+async def start_bt_server(app):
+    bt = web.Application()
+    bt.router.add_get("/bt", bt_status)
+    runner = web.AppRunner(bt, access_log=None)
+    await runner.setup()
+    try:
+        await web.TCPSite(runner, "0.0.0.0", BT_PORT).start()
+        app["bt_runner"] = runner
+    except OSError as e:
+        LOG.warning("Port %s: %s", BT_PORT, e)
+
+
 SPK_DIAG = {}
 
 
@@ -779,6 +811,11 @@ async def ws_handler(request):
                 if m.get("ret"):
                     out["response"] = (res.get("result") or {}).get("response")
                 await ws.send_json(out)
+            elif m.get("type") == "bt" and m.get("val") in BT_VALUES and isinstance(m.get("panel"), str):
+                cur = load_settings()
+                cur["bt"] = {**(cur.get("bt") or {}), m["panel"][:40]: m["val"]}
+                save_settings(cur)
+                await BRIDGE.broadcast({"type": "settings", "settings": cur})
             elif m.get("type") == "spk" and isinstance(m.get("st"), dict):
                 SPK_DIAG[who.get("name") or "?"] = {**m["st"], "at": time.strftime("%H:%M:%S")}
             elif m.get("type") == "registry":
@@ -928,6 +965,7 @@ async def on_start(app):
     app["bridge"] = asyncio.create_task(BRIDGE.run())
     app["events"] = asyncio.create_task(event_watch())
     app["dash"] = asyncio.create_task(bump_dashboards())
+    await start_bt_server(app)
 
 
 async def on_stop(app):

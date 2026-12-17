@@ -268,6 +268,7 @@ const ACT = {
   musradio: () => musRadio(),
   musvol: (v) => musVol(+v),
   musout: (e) => musOut(e),
+  musbt: (v) => musBt(v),
   spkunlock: () => { setTimeout(() => { schedule(); toast('Dźwięk na tym ekranie włączony', { icon: 'speaker' }); }, 300); },
   muslast: () => musLastPlay(),
   stab: (t) => { S.schoolTab = t; LS.set('schoolTab', t); schedule(); },

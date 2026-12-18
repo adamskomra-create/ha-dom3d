@@ -1,3 +1,6 @@
+## 0.2.56
+- System: karta „Logowanie kamer” (admin) - login i hasło kamery wpisane w panelu trafiają prosto w strumienie go2rtc we Frigate, potem restart Frigate. Hasło nie jest zapisywane w panelu ani w logach.
+
 ## 0.2.55
 - Przycisk dzwonka i inne piloty: „niedostępny” to u nich sen do naciśnięcia, nie rozładowanie - znikają z „Baterie do wymiany” i „Niedostępne”, bez ostrzeżenia „brak kontaktu”.
 - Bateria dzwonka z ostatniej znanej wartości (sensor.dzwonek_bateria_przycisku, jeśli jest); ostrzeżenie dopiero poniżej 25%.

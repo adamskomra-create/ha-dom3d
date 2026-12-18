@@ -450,6 +450,7 @@ function viewSystem(wide) {
       <section class="card"><div class="w-h">${ic('wifi', 18)}<span>Niedostępne encje</span></div>
         <div class="list">${unav.slice(0, 10).map((e) => `<div class="li"><span>${esc(fname(e))} <small class="muted">${esc(e)}</small></span></div>`).join('') || '<p class="muted">Wszystko odpowiada.</p>'}${unav.length > 10 ? `<p class="muted">i ${unav.length - 10} więcej</p>` : ''}</div></section>
       ${frigateCard()}
+      ${camcCard()}
       <section class="card span2"><div class="w-h">${ic('robot', 18)}<span>Automatyzacje</span><span class="sub">ostatnio uruchomione na górze</span></div>
         <div class="list">${autos.slice(0, 14).map((e) => `<div class="li"><span>${esc(fname(e))}<small class="muted">${attr(e, 'last_triggered') ? ' · ' + esc(rel(attr(e, 'last_triggered'))) : ' · nigdy'}</small></span>${sw(sv(e) === 'on', 'autoToggle:' + e, fname(e))}</div>`).join('') || '<p class="muted">Brak automatyzacji.</p>'}</div></section>
     </div></div>`;

@@ -1,3 +1,6 @@
+## 0.2.54
+- Błędy urządzeń po polsku: zgubione polecenie Zigbee pokazuje „Urządzenie nie odpowiedziało (słaby zasięg) - spróbuj jeszcze raz” zamiast angielskiego komunikatu.
+
 ## 0.2.53
 - Ekran-głośnik: bufor 3 s (wcześniej 0,25 s) - koniec przerw przy grze przez internet.
 - Muzyka: wybór „Dźwięk z: głośnik Bluetooth / ekran”. Automate na tablecie odpytuje http://<HA>:8099/bt?panel=<nazwa> i łączy lub rozłącza głośnik, gdy ekran gra.

@@ -327,8 +327,16 @@ function call(domain, service, data, quiet) {
     const id = S.msgId++;
     const sent = API.send({ type: 'call', id, domain, service, data });
     if (!sent) { toast('Brak połączenia z domem'); res({ success: false }); return; }
-    S.pending[id] = (m) => { if (!m.success && !quiet) toast((m.error && m.error.message) || 'Nie udało się'); res(m); };
+    S.pending[id] = (m) => { if (!m.success && !quiet) toast(errTxt(m.error && m.error.message), { icon: 'alert' }); res(m); };
   });
+}
+// angielskie błędy integracji po polsku - zwłaszcza zgubione polecenia Zigbee
+function errTxt(msg) {
+  const t = String(msg || '');
+  if (!t) return 'Nie udało się';
+  if (/MAC_NO_ACK|Failed to send request|DELIVERY_FAILED|NWK_|timed? ?out/i.test(t)) return 'Urządzenie nie odpowiedziało (słaby zasięg) - spróbuj jeszcze raz';
+  if (/unavailable|not available/i.test(t)) return 'Urządzenie jest niedostępne';
+  return t;
 }
 function callR(domain, service, data) {
   return new Promise((res) => {

@@ -1,3 +1,6 @@
+## 0.2.59
+- Podgląd kamery na żywo: przycisk „Posłuchaj” / „Wycisz” - dźwięk z mikrofonu kamery (gdy obraz idzie przez WebRTC i kamera wysyła dźwięk). Start zawsze wyciszony.
+
 ## 0.2.58
 - Nowa zakładka „Fika” (pies w salonie): podgląd kamery, obrót i przybliżenie (przytrzymaj strzałkę), raport nocy z Frigate - ile razy wstawała, ile była w ruchu, najdłuższy spokój, wizyty ludzi, wykres ruchu co 5 minut i zdjęcia z przebudzeń.
 - Dane bez MQTT: serwer pyta API Frigate (zdarzenia, oś czasu obiektu, aktywność ruchu), obrót kamery przez websocket Frigate z automatycznym STOP po 4 s.

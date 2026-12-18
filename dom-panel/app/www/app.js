@@ -275,8 +275,13 @@ const REAL = {
       } catch (e) { fail(); }
     };
     if (location.pathname.indexOf('/api/hassio_ingress/') === 0) { mjpeg(); if (window.RTCPeerConnection) webrtc().catch(() => {}); } else still();
+    const vid = () => (el && el.tagName === 'VIDEO' ? el : null);
     return {
       el: wrap, media: () => el,
+      // dźwięk z mikrofonu kamery: tylko obraz WebRTC niesie ścieżkę audio; start zawsze wyciszony
+      audio() { const v = vid(); return !!(v && v.srcObject && v.srcObject.getAudioTracks().length); },
+      muted() { const v = vid(); return !v || v.muted; },
+      setMuted(m) { const v = vid(); if (!v) return false; v.muted = !!m; if (!m) { v.volume = 1; v.play().catch(() => {}); } return true; },
       stop() {
         stopped = true; clearTimeout(tm);
         if (pc) { try { pc.close(); } catch (e) { /* */ } pc = null; } if (unsub) { unsub(); unsub = null; }
@@ -2665,6 +2670,7 @@ const Viewer = {
         <button class="v-btn" data-v="close" aria-label="Zamknij">${ic('x', 22)}</button>
         <div class="v-title"><b></b><span class="v-sub"><span class="v-live"><i></i><span>ŁĄCZĘ</span></span><span class="v-clock"></span></span></div>
         <div class="v-dots" aria-hidden="true">${cams.map((c) => `<i data-c="${esc(c)}"></i>`).join('')}</div>
+        <button class="v-snd" data-v="snd" hidden aria-pressed="false" aria-label="Posłuchaj na żywo">${ic('mute', 20)}<span>Posłuchaj</span></button>
         ${document.fullscreenEnabled ? `<button class="v-btn" data-v="full" aria-label="Pełny ekran">${ic('expand', 20)}</button>` : '<span class="v-sp"></span>'}
       </div>
       <button class="v-snap-fab" data-v="snap" aria-label="Zrób zdjęcie" title="Zrób zdjęcie (spacja)">${ic('photo', 26)}</button>
@@ -2711,16 +2717,25 @@ const Viewer = {
     const lv = API.live(eid, (stt, q) => {
       if (this.live !== lv) return;
       el.classList.remove('is-loading');
-      if (stt === 'live') { el.classList.add('is-live'); el.classList.remove('is-still'); el.classList.toggle('is-hd', q === 'hd'); this.setLive(q === 'hd' ? 'NA ŻYWO · HD' : 'NA ŻYWO'); }
+      if (stt === 'live') { el.classList.add('is-live'); el.classList.remove('is-still'); el.classList.toggle('is-hd', q === 'hd'); this.setLive(q === 'hd' ? 'NA ŻYWO · HD' : 'NA ŻYWO'); if (q === 'hd') [300, 1500, 4000].forEach((t) => setTimeout(() => this.renderSnd(), t)); }
       else if (stt === 'still') { el.classList.add('is-still'); this.setLive('KLATKI 1/s'); }
       else this.setLive('BRAK OBRAZU');
       const p = media.querySelector('.v-poster'); if (p && stt !== 'error') p.remove();
     });
-    this.live = lv; media.appendChild(lv.el);
+    this.live = lv; media.appendChild(lv.el); this.renderSnd();
     this.resetZoom(true);
     this.renderGate(); this.renderEvents();
   },
   setLive(t) { const s = this.el && this.el.querySelector('.v-live span'); if (s) s.textContent = t; },
+  // „Posłuchaj”: widoczne, gdy obraz na żywo niesie dźwięk z mikrofonu kamery
+  renderSnd() {
+    const b = this.el && this.el.querySelector('.v-snd'); if (!b) return;
+    const lv = this.live; const has = !!(lv && lv.audio && lv.audio() && !this.evMode);
+    b.hidden = !has; if (!has) return;
+    const on = !lv.muted();
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+    b.innerHTML = `${ic(on ? 'speaker' : 'mute', 20)}<span>${on ? 'Wycisz' : 'Posłuchaj'}</span>`;
+  },
   renderGate() {
     const box = this.el.querySelector('.v-gate'); const g = garage();
     if (g && g.okk && this.eid === gateCam()) { TPL.innerHTML = slideCtl(g); box.replaceChildren(TPL.content); box.hidden = false; } else { box.innerHTML = ''; box.hidden = true; }
@@ -2794,6 +2809,7 @@ const Viewer = {
     else if (v === 'next') this.step(1);
     else if (v === 'snap') this.snap();
     else if (v === 'gallery') { this.close(); go('cams'); }
+    else if (v === 'snd') { const lv = this.live; if (lv && lv.setMuted) { lv.setMuted(!lv.muted()); this.renderSnd(); } }
     else if (v === 'full') { if (document.fullscreenElement) document.exitFullscreen(); else this.el.requestFullscreen().catch(() => toast('Pełny ekran niedostępny w tej aplikacji')); }
     else if (v === 'z1' || v === 'z2' || v === 'z4') { const r = this.el.querySelector('.v-stage').getBoundingClientRect(); const s = +v.slice(1); this.zoomAt(s, r.width / 2, r.height / 2, true, true); }
     else if (v === 'live') this.load(this.eid);

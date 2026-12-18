@@ -270,8 +270,13 @@ const REAL = {
       } catch (e) { fail(); }
     };
     if (location.pathname.indexOf('/api/hassio_ingress/') === 0) { mjpeg(); if (window.RTCPeerConnection) webrtc().catch(() => {}); } else still();
+    const vid = () => (el && el.tagName === 'VIDEO' ? el : null);
     return {
       el: wrap, media: () => el,
+      // dźwięk z mikrofonu kamery: tylko obraz WebRTC niesie ścieżkę audio; start zawsze wyciszony
+      audio() { const v = vid(); return !!(v && v.srcObject && v.srcObject.getAudioTracks().length); },
+      muted() { const v = vid(); return !v || v.muted; },
+      setMuted(m) { const v = vid(); if (!v) return false; v.muted = !!m; if (!m) { v.volume = 1; v.play().catch(() => {}); } return true; },
       stop() {
         stopped = true; clearTimeout(tm);
         if (pc) { try { pc.close(); } catch (e) { /* */ } pc = null; } if (unsub) { unsub(); unsub = null; }

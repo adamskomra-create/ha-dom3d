@@ -1,3 +1,6 @@
+## 0.2.57
+- Usunięta karta „Logowanie kamer” - kamery i ich hasła dodaje się bezpośrednio we Frigate (kreator „Dodaj nową kamerę”).
+
 ## 0.2.56
 - System: karta „Logowanie kamer” (admin) - login i hasło kamery wpisane w panelu trafiają prosto w strumienie go2rtc we Frigate, potem restart Frigate. Hasło nie jest zapisywane w panelu ani w logach.
 

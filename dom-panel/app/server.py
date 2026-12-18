@@ -37,7 +37,7 @@ except Exception:  # noqa
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.2.56"
+VERSION = "0.2.57"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -727,97 +727,6 @@ async def start_bt_server(app):
         LOG.warning("Port %s: %s", BT_PORT, e)
 
 
-# ------------------------------------------------------------------ logowanie kamer we Frigate (admin)
-# Panel podaje login i hasło kamery, serwer wpisuje je w adresy rtsp:// strumieni go2rtc tej kamery
-# (nazwa i nazwa_sub) i zapisuje konfigurację Frigate z restartem. Hasło nie jest logowane ani zapisywane.
-STREAM_NAME_RE = re.compile(r"^    ([A-Za-z0-9_\-]+):\s*$")
-STREAM_URL_RE = re.compile(r"^(\s+-\s*['\"]?)rtsp://([^@\s/'\"]*@)?([^:/\s'\"]+)")
-
-
-def frigate_url():
-    return (load_settings().get("frigate_url") or "http://ccab4aaf-frigate:5000").rstrip("/")
-
-
-def go2rtc_walk(text):
-    """(indeks linii, nazwa strumienia, dopasowanie rtsp) dla adresów rtsp w go2rtc.streams."""
-    in_g = in_s = False
-    name = None
-    for i, ln in enumerate(text.split("\n")):
-        if not ln.strip() or ln.lstrip().startswith("#"):
-            continue
-        if not ln[0].isspace():
-            in_g, in_s = ln.startswith("go2rtc:"), False
-            continue
-        if not in_g:
-            continue
-        if re.match(r"^  \S", ln):
-            in_s = ln.strip() == "streams:"
-            continue
-        if not in_s:
-            continue
-        m = STREAM_NAME_RE.match(ln)
-        if m:
-            name = m.group(1)
-            continue
-        m = STREAM_URL_RE.match(ln)
-        if m and name:
-            yield i, name, m
-
-
-def cam_group(name):
-    return re.sub(r"_(sub|main|hd|sd)$", "", name)
-
-
-async def frigate_raw():
-    async with ClientSession(timeout=ClientTimeout(total=15)) as s:
-        async with s.get(frigate_url() + "/api/config/raw") as r:
-            t = await r.text()
-            if r.status != 200:
-                raise RuntimeError("Frigate odpowiedział %s" % r.status)
-    try:
-        t = json.loads(t)
-    except ValueError:
-        pass
-    return t
-
-
-async def cam_list():
-    text = await frigate_raw()
-    out = {}
-    for _, name, m in go2rtc_walk(text):
-        g = out.setdefault(cam_group(name), {"cam": cam_group(name), "streams": [], "host": m.group(3), "missing": False})
-        if name not in g["streams"]:
-            g["streams"].append(name)
-        if (m.group(2) or "").upper().startswith("LOGIN:HASLO"):
-            g["missing"] = True
-    return sorted(out.values(), key=lambda g: (not g["missing"], g["cam"]))
-
-
-async def cam_set_creds(cam, user, pw):
-    text = await frigate_raw()
-    lines = text.split("\n")
-    ui = quote(user, safe="") + ":" + quote(pw, safe="") + "@"
-    n = 0
-    for i, name, m in list(go2rtc_walk(text)):
-        if cam_group(name) != cam:
-            continue
-        lines[i] = m.group(1) + "rtsp://" + ui + lines[i][len(m.group(1)) + len("rtsp://") + len(m.group(2) or ""):]
-        n += 1
-    if not n:
-        raise RuntimeError("Nie znalazłem strumieni kamery „%s” w go2rtc" % cam)
-    async with ClientSession(timeout=ClientTimeout(total=30)) as s:
-        async with s.post(frigate_url() + "/api/config/save?save_option=restart", data="\n".join(lines).encode(),
-                          headers={"Content-Type": "text/plain", "X-CSRF-TOKEN": "1"}) as r:
-            body = await r.text()
-            if r.status != 200:
-                try:
-                    body = json.loads(body).get("message") or body
-                except ValueError:
-                    pass
-                raise RuntimeError(str(body).replace(pw, "***").replace(quote(pw, safe=""), "***")[:300])
-    return n
-
-
 SPK_DIAG = {}
 
 
@@ -907,22 +816,6 @@ async def ws_handler(request):
                 cur["bt"] = {**(cur.get("bt") or {}), m["panel"][:40]: m["val"]}
                 save_settings(cur)
                 await BRIDGE.broadcast({"type": "settings", "settings": cur})
-            elif m.get("type") in ("camlist", "camcreds"):
-                if not who["admin"]:
-                    await ws.send_json({"type": "result", "id": mid, "success": False, "error": {"message": "Tylko dla administratora"}})
-                    continue
-                try:
-                    if m["type"] == "camlist":
-                        resp = await cam_list()
-                    else:
-                        cam, user, pw = str(m.get("cam") or ""), str(m.get("user") or ""), str(m.get("pass") or "")
-                        if not (cam and user and pw):
-                            raise RuntimeError("Podaj login i hasło")
-                        resp = {"streams": await cam_set_creds(cam, user, pw)}
-                        LOG.info("Frigate: zapisano logowanie kamery %s (%s strumienie), restart", cam, resp["streams"])
-                    await ws.send_json({"type": "result", "id": mid, "success": True, "response": resp})
-                except Exception as e:  # noqa
-                    await ws.send_json({"type": "result", "id": mid, "success": False, "error": {"message": str(e) or "Nie udało się"}})
             elif m.get("type") == "spk" and isinstance(m.get("st"), dict):
                 SPK_DIAG[who.get("name") or "?"] = {**m["st"], "at": time.strftime("%H:%M:%S")}
             elif m.get("type") == "registry":

@@ -1,3 +1,7 @@
+## 0.2.55
+- Przycisk dzwonka i inne piloty: „niedostępny” to u nich sen do naciśnięcia, nie rozładowanie - znikają z „Baterie do wymiany” i „Niedostępne”, bez ostrzeżenia „brak kontaktu”.
+- Bateria dzwonka z ostatniej znanej wartości (sensor.dzwonek_bateria_przycisku, jeśli jest); ostrzeżenie dopiero poniżej 25%.
+
 ## 0.2.54
 - Błędy urządzeń po polsku: zgubione polecenie Zigbee pokazuje „Urządzenie nie odpowiedziało (słaby zasięg) - spróbuj jeszcze raz” zamiast angielskiego komunikatu.
 

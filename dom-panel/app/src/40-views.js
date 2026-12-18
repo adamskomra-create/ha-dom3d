@@ -423,13 +423,17 @@ function viewSchool(wide) {
 // ------------------------------------------------------------------ System (admin)
 function viewSystem(wide) {
   const X = index(); const ids = Object.keys(S.states);
-  const unav = ids.filter((e) => sv(e) === 'unavailable' && !X.skip(e) && !/^(update|button|scene|event|image|notify|tts|stt|conversation|ai_task)\./.test(e));
+  // piloty i przyciski (urządzenia z encjami zdarzeń) śpią do naciśnięcia - ich „niedostępny” to nie rozładowanie ani awaria
+  const devOf = (e) => X.er[e] && X.er[e].di;
+  const remoteDev = new Set(ids.filter((e) => e.startsWith('event.')).map(devOf).filter(Boolean));
+  const unav = ids.filter((e) => sv(e) === 'unavailable' && !X.skip(e) && !remoteDev.has(devOf(e)) && !/^(update|button|scene|event|image|notify|tts|stt|conversation|ai_task)\./.test(e));
   // baterie: słabe (<25%) i takie, które nie odpowiadają (najczęściej rozładowane); bez telefonów, powtórzone nazwy raz
   const phone = (e) => /_battery_level$/.test(e);
   // baterie to zwykle encje diagnostyczne, więc pomijamy tylko ukryte
   const hidden = (e) => !!(X.er[e] && X.er[e].hb);
-  const lowBat = ids.filter((e) => !hidden(e) && !phone(e) && ((e.startsWith('sensor.') && dc(e) === 'battery' && num(e) < 25) || (e.startsWith('binary_sensor.') && dc(e) === 'battery' && sv(e) === 'on')));
-  const deadBat = ids.filter((e) => !hidden(e) && !phone(e) && e.startsWith('sensor.') && dc(e) === 'battery' && sv(e) === 'unavailable' );
+  const dup = (e) => X.bell && X.bell.rawBatt === e && X.bell.batt !== e;
+  const lowBat = ids.filter((e) => !hidden(e) && !phone(e) && !dup(e) && ((e.startsWith('sensor.') && dc(e) === 'battery' && num(e) < 25) || (e.startsWith('binary_sensor.') && dc(e) === 'battery' && sv(e) === 'on')));
+  const deadBat = ids.filter((e) => !hidden(e) && !phone(e) && !remoteDev.has(devOf(e)) && e.startsWith('sensor.') && dc(e) === 'battery' && sv(e) === 'unavailable');
   const upd = ids.filter((e) => e.startsWith('update.') && sv(e) === 'on');
   const autos = ids.filter((e) => e.startsWith('automation.')).sort((a, b) => String(attr(b, 'last_triggered') || '').localeCompare(String(attr(a, 'last_triggered') || '')));
   const deadTemps = X.rooms.flatMap((r) => r.temps.filter((e) => !ok(e)).map((e) => [e, r.name]));

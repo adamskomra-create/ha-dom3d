@@ -537,7 +537,10 @@ function index() {
   const bellActive = ids.includes('input_boolean.dzwonek_aktywny') ? 'input_boolean.dzwonek_aktywny' : null;
   if (bellEv || bellLast || bellScript) {
     const di = bellEv && er[bellEv] && er[bellEv].di;
-    bell = { ev: bellEv, batt: (di && ids.find((e) => e.startsWith('sensor.') && dc(e) === 'battery' && er[e] && er[e].di === di)) || null, lastS: bellLast, script: bellScript, active: bellActive,
+    // bateria: najpierw „ostatnia znana” z HA (przycisk śpi i bywa niedostępny), inaczej czujnik urządzenia
+    const rawBatt = (di && ids.find((e) => e.startsWith('sensor.') && dc(e) === 'battery' && er[e] && er[e].di === di)) || null;
+    const keptBatt = ids.find((e) => e.startsWith('sensor.') && dc(e) === 'battery' && /dzwonek_bateria/.test(e)) || null;
+    bell = { ev: bellEv, batt: keptBatt || rawBatt, rawBatt, lastS: bellLast, script: bellScript, active: bellActive,
       evs: di ? ids.filter((e) => e.startsWith('event.') && er[e] && er[e].di === di) : (bellEv ? [bellEv] : []) };
   }
   const swDev = new Set(ids.filter((e) => e.startsWith('switch.') && er[e] && er[e].di).map((e) => er[e].di));
@@ -611,7 +614,7 @@ function doorbell() {
   const last = okT(b.lastS);
   const press = b.evs.map(okT).filter(Boolean).sort((x, y) => y - x)[0] || null;
   return { ...b, hist, last, press, opis: b.lastS ? attr(b.lastS, 'opis') || '' : '', foto: b.lastS ? attr(b.lastS, 'zdjecie') || '' : '',
-    battery: b.batt ? num(b.batt) : NaN, dead: !!(b.ev && sv(b.ev) === 'unavailable'),
+    battery: b.batt ? num(b.batt) : NaN, asleep: !!(b.ev && sv(b.ev) === 'unavailable'),
     ringing: (b.active && sv(b.active) === 'on') || (b.script && sv(b.script) === 'on') };
 }
 // otwarte drzwi i okna (czujniki otwarcia)
@@ -790,12 +793,8 @@ function issues() {
   const op = openings(); if (op.length) out.push({ lv: 'warn', icon: 'door', t: 'Otwarte: ' + op.map((o) => o.name).join(', '), act: 'sheet:open' });
   const p = num(X.roles.hp_pressure); if (Number.isFinite(p) && p > 0 && p < 1) out.push({ lv: 'bad', icon: 'alert', t: 'Niskie ciśnienie: ' + f1(p) + ' bar', act: 'go:climate' });
   const bell = X.bell;
-  // „unavailable” przycisku na baterie = HA nie miał z nim kontaktu od kilku godzin (słaby zasięg albo bateria)
-  if (bell && bell.ev && sv(bell.ev) === 'unavailable') {
-    const bv = bell.batt ? num(bell.batt) : NaN; const d = doorbell(); const seen = d && (d.press || d.last);
-    out.push({ lv: 'bad', icon: 'bell', t: 'Dzwonek przy bramie: brak kontaktu' + (seen ? ' od ' + whenText(seen) : '') + (Number.isFinite(bv) && bv < 20 ? ' - słaba bateria' : ' - naciśnij go, żeby sprawdzić'), act: S.me.admin ? 'go:system' : '' });
-  }
-  else if (bell && bell.batt && num(bell.batt) < 25) out.push({ lv: 'warn', icon: 'bell', t: 'Dzwonek: bateria ' + f1(num(bell.batt), 0) + '%', act: S.me.admin ? 'go:system' : '' });
+  // przycisk na baterie śpi i odzywa się tylko po naciśnięciu - „niedostępny” to u niego norma, liczy się ostatnia znana bateria
+  if (bell && bell.batt && num(bell.batt) < 25) out.push({ lv: 'warn', icon: 'bell', t: 'Dzwonek: bateria ' + f1(num(bell.batt), 0) + '% - wymień CR2032', act: S.me.admin ? 'go:system' : '' });
   if (h.dead && S.me.admin) out.push({ lv: 'info', icon: 'therm', t: h.dead + ' ' + plural(h.dead, 'czujnik temperatury nie odpowiada', 'czujniki temperatury nie odpowiadają', 'czujników temperatury nie odpowiada'), act: 'go:system' });
   return out;
 }
@@ -1507,13 +1506,17 @@ function viewSchool(wide) {
 // ------------------------------------------------------------------ System (admin)
 function viewSystem(wide) {
   const X = index(); const ids = Object.keys(S.states);
-  const unav = ids.filter((e) => sv(e) === 'unavailable' && !X.skip(e) && !/^(update|button|scene|event|image|notify|tts|stt|conversation|ai_task)\./.test(e));
+  // piloty i przyciski (urządzenia z encjami zdarzeń) śpią do naciśnięcia - ich „niedostępny” to nie rozładowanie ani awaria
+  const devOf = (e) => X.er[e] && X.er[e].di;
+  const remoteDev = new Set(ids.filter((e) => e.startsWith('event.')).map(devOf).filter(Boolean));
+  const unav = ids.filter((e) => sv(e) === 'unavailable' && !X.skip(e) && !remoteDev.has(devOf(e)) && !/^(update|button|scene|event|image|notify|tts|stt|conversation|ai_task)\./.test(e));
   // baterie: słabe (<25%) i takie, które nie odpowiadają (najczęściej rozładowane); bez telefonów, powtórzone nazwy raz
   const phone = (e) => /_battery_level$/.test(e);
   // baterie to zwykle encje diagnostyczne, więc pomijamy tylko ukryte
   const hidden = (e) => !!(X.er[e] && X.er[e].hb);
-  const lowBat = ids.filter((e) => !hidden(e) && !phone(e) && ((e.startsWith('sensor.') && dc(e) === 'battery' && num(e) < 25) || (e.startsWith('binary_sensor.') && dc(e) === 'battery' && sv(e) === 'on')));
-  const deadBat = ids.filter((e) => !hidden(e) && !phone(e) && e.startsWith('sensor.') && dc(e) === 'battery' && sv(e) === 'unavailable' );
+  const dup = (e) => X.bell && X.bell.rawBatt === e && X.bell.batt !== e;
+  const lowBat = ids.filter((e) => !hidden(e) && !phone(e) && !dup(e) && ((e.startsWith('sensor.') && dc(e) === 'battery' && num(e) < 25) || (e.startsWith('binary_sensor.') && dc(e) === 'battery' && sv(e) === 'on')));
+  const deadBat = ids.filter((e) => !hidden(e) && !phone(e) && !remoteDev.has(devOf(e)) && e.startsWith('sensor.') && dc(e) === 'battery' && sv(e) === 'unavailable');
   const upd = ids.filter((e) => e.startsWith('update.') && sv(e) === 'on');
   const autos = ids.filter((e) => e.startsWith('automation.')).sort((a, b) => String(attr(b, 'last_triggered') || '').localeCompare(String(attr(a, 'last_triggered') || '')));
   const deadTemps = X.rooms.flatMap((r) => r.temps.filter((e) => !ok(e)).map((e) => [e, r.name]));
@@ -2161,7 +2164,7 @@ function shBell(sel) {
   const cur = items.find((h) => sel && h.foto === sel) || items[0];
   const hero = cur ? `<figure class="bell-hero">${cur.foto ? `<img alt="Zdjęcie spod bramy, ${esc(rel(cur.t))}" src="${esc(cur.foto)}">` : `<div class="bell-nofoto">${ic('bell', 30)}<span>Bez zdjęcia</span></div>`}
       <figcaption><b>${esc(rel(cur.t))}</b><span>${esc(cur.opis && cur.opis !== 'Brak opisu' ? cur.opis : 'Brak opisu')}</span></figcaption></figure>` : '<p class="muted">Nikt jeszcze nie dzwonił.</p>';
-  const kv = `<div class="kv"><div><span>Przycisk</span><b class="${d.dead ? 'badc' : ''}">${d.dead ? 'nie odpowiada' : 'działa'}</b></div>${Number.isFinite(d.battery) ? `<div><span>Bateria</span><b class="${d.battery < 25 ? 'warnc' : ''}">${f1(d.battery, 0)}%</b></div>` : ''}${d.press ? `<div><span>Naciśnięty</span><b>${esc(rel(d.press))}</b></div>` : ''}</div>`;
+  const kv = `<div class="kv"><div><span>Przycisk</span><b>${d.asleep ? 'śpi do naciśnięcia' : 'działa'}</b></div>${Number.isFinite(d.battery) ? `<div><span>Bateria</span><b class="${d.battery < 25 ? 'warnc' : ''}">${f1(d.battery, 0)}%</b></div>` : ''}${d.press ? `<div><span>Naciśnięty</span><b>${esc(rel(d.press))}</b></div>` : ''}</div>`;
   const btns = `<div class="row-btns">${cam ? `<button class="btn" data-act="camLive:${esc(cam)}">${ic('live', 18)}Kamera na żywo</button>` : ''}${d.script ? `<button class="btn ghost" data-act="bellTest">${ic('bell', 18)}${S.bellArm ? 'Na pewno? Zadzwoni w domu' : 'Zadzwoń próbnie'}</button>` : ''}</div>`;
   const list = items.length > 1 ? `<h3 class="sub-h">Historia</h3><div class="bell-list" role="list">${items.slice(0, 15).map((h) => `<button class="bell-h ${h === cur ? 'on' : ''}" role="listitem" data-act="sheet:bell:${esc(h.foto)}" ${h.foto ? '' : 'disabled'}>${h.foto ? `<img alt="" loading="lazy" src="${esc(h.foto)}">` : `<span class="bell-ph">${ic('bell', 18)}</span>`}<span><b>${esc(rel(h.t))}</b><i>${esc(h.opis && h.opis !== 'Brak opisu' ? h.opis : '')}</i></span></button>`).join('')}</div>` : '';
   return { title: d.ringing ? 'Ktoś dzwoni' : 'Dzwonek przy bramie', sub: d.last ? 'ostatnio ' + esc(rel(d.last)) : 'brak historii', icon: 'bell', iconOn: d.ringing, body: hero + kv + btns + list, cls: 'sh-wide sh-bell' };

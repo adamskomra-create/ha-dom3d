@@ -1,3 +1,7 @@
+## 0.2.58
+- Nowa zakładka „Fika” (pies w salonie): podgląd kamery, obrót i przybliżenie (przytrzymaj strzałkę), raport nocy z Frigate - ile razy wstawała, ile była w ruchu, najdłuższy spokój, wizyty ludzi, wykres ruchu co 5 minut i zdjęcia z przebudzeń.
+- Dane bez MQTT: serwer pyta API Frigate (zdarzenia, oś czasu obiektu, aktywność ruchu), obrót kamery przez websocket Frigate z automatycznym STOP po 4 s.
+
 ## 0.2.57
 - Usunięta karta „Logowanie kamer” - kamery i ich hasła dodaje się bezpośrednio we Frigate (kreator „Dodaj nową kamerę”).
 

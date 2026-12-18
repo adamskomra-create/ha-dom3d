@@ -37,7 +37,7 @@ except Exception:  # noqa
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.2.57"
+VERSION = "0.2.58"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -290,7 +290,7 @@ async def put_settings(request):
     if not isinstance(data, dict):
         raise web.HTTPBadRequest(text="Oczekiwany obiekt")
     cur = load_settings()
-    cur.update({k: v for k, v in data.items() if k in ("map", "admins", "scenes", "night", "frigate_instance", "sendspin_url", "spk_users", "bt", "bt_label")})
+    cur.update({k: v for k, v in data.items() if k in ("map", "admins", "scenes", "night", "frigate_instance", "sendspin_url", "spk_users", "bt", "bt_label", "pet_camera", "pet_name")})
     cur["saved"] = time.strftime("%Y-%m-%dT%H:%M:%S")
     save_settings(cur)
     await BRIDGE.broadcast({"type": "settings", "settings": cur})
@@ -727,6 +727,158 @@ async def start_bt_server(app):
         LOG.warning("Port %s: %s", BT_PORT, e)
 
 
+# ------------------------------------------------------------------ pies w salonie (Frigate): raport nocy i obrót kamery
+# Dane prosto z API Frigate w sieci dodatków (bez MQTT): zdarzenia psa/kota, ich oś czasu (ruch / bez ruchu),
+# aktywność ruchu w kadrze i osoby. Obrót kamery przez websocket Frigate (temat <kamera>/ptz).
+PET_LABELS = ("dog", "cat")
+PTZ_CMDS = {"MOVE_LEFT", "MOVE_RIGHT", "MOVE_UP", "MOVE_DOWN", "ZOOM_IN", "ZOOM_OUT", "STOP"}
+PET_CACHE = {}
+PTZ_STOP = {}
+
+
+def frigate_url():
+    return (load_settings().get("frigate_url") or "http://ccab4aaf-frigate:5000").rstrip("/")
+
+
+def pet_cfg():
+    st = load_settings()
+    return {"cam": st.get("pet_camera") or "salon", "name": st.get("pet_name") or "Fika"}
+
+
+async def frigate_get(path, timeout=20):
+    async with ClientSession(timeout=ClientTimeout(total=timeout)) as s:
+        async with s.get(frigate_url() + path) as r:
+            if r.status != 200:
+                raise RuntimeError("Frigate %s" % r.status)
+            return await r.json(content_type=None)
+
+
+def _merge(segs, gap):
+    out = []
+    for a, b in sorted(segs):
+        if out and a - out[-1][1] <= gap:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    return out
+
+
+async def pet_report(after, before):
+    cfg = pet_cfg()
+    cam = cfg["cam"]
+    now = time.time()
+    before = min(before, now)
+    evs = await frigate_get("/api/events?cameras=%s&labels=%s&after=%d&before=%d&limit=300" % (
+        quote(cam), ",".join(PET_LABELS + ("person",)), after - 6 * 3600, before), 30)
+    evs = [e for e in evs if (e.get("end_time") or now) >= after and e.get("start_time", 0) <= before]
+    pets, people = [], []
+    for e in evs:
+        st, en = e.get("start_time") or after, e.get("end_time") or now
+        item = {"id": e.get("id"), "label": e.get("label"), "start": st, "end": e.get("end_time"),
+                "snap": bool(e.get("has_snapshot")), "clip": bool(e.get("has_clip")), "score": (e.get("data") or {}).get("top_score")}
+        if e.get("label") == "person":
+            people.append(item)
+            continue
+        # oś czasu obiektu: visible/active = rusza się, stationary = leży, gone = zniknął
+        try:
+            tl = await frigate_get("/api/timeline?source_id=%s&limit=500" % quote(e["id"]), 15)
+        except Exception:  # noqa
+            tl = []
+        segs, cur = [], st
+        moving = True
+        for t in sorted(tl, key=lambda x: x.get("timestamp") or 0):
+            ts, kind = t.get("timestamp") or st, t.get("class_type")
+            if kind in ("visible", "active") and not moving:
+                moving, cur = True, ts
+            elif kind in ("stationary", "gone") and moving:
+                moving = False
+                segs.append([cur, ts])
+        if moving:
+            segs.append([cur, en])
+        item["segs"] = [[max(a, after), min(b, before)] for a, b in segs if b > after and a < before and b - a >= 3]
+        pets.append(item)
+    # ruch w kadrze co 5 minut (0-100), też gdy model psa nie rozpozna
+    try:
+        mot = await frigate_get("/api/review/activity/motion?cameras=%s&after=%d&before=%d&scale=300" % (quote(cam), after, before), 30)
+    except Exception:  # noqa
+        mot = []
+    motion = [[int(m.get("start_time") or 0), round(float(m.get("motion") or 0), 1)] for m in mot if m.get("start_time")]
+    # przebudzenia = okresy ruchu psa (przerwy < 3 min łączone), liczone gdy przed nimi był co najmniej 10 min spokój
+    # ruch od początku okresu bez 10 min spokoju przed nim to jeszcze wieczór, nie przebudzenie
+    bouts = _merge([sg for p in pets for sg in p["segs"]], 180)
+    wakes, prev_end, rests, evening = [], after, [], None
+    for a, b in bouts:
+        rest = a - prev_end
+        rests.append(rest)
+        if rest >= 600:
+            ev = next((p for p in pets if p["snap"] and any(x <= b and y >= a for x, y in p["segs"])), None)
+            wakes.append({"start": a, "end": b, "ev": ev and ev["id"], "label": ev and ev["label"], "clip": bool(ev and ev["clip"])})
+        elif wakes:
+            wakes[-1]["end"] = b
+        else:
+            evening = [evening[0] if evening else a, b]
+        prev_end = b
+    rests.append(before - prev_end)
+    active = sum(b - a for a, b in bouts)
+    seen = [p for p in pets if p["start"] <= before]
+    last = max(seen, key=lambda p: p["end"] or now) if seen else None
+    state = "brak"
+    if last and not last["end"]:
+        state = "rusza się" if last["segs"] and last["segs"][-1][1] >= before - 30 else "odpoczywa"
+    return {"cam": cam, "name": cfg["name"], "after": after, "before": before, "state": state,
+            "wakes": wakes, "active_s": int(active), "longest_rest_s": int(max(rests) if rests else 0),
+            "first": bouts[0][0] if bouts else None, "last": bouts[-1][1] if bouts else None,
+            "seen": len(pets), "people": [{"start": p["start"], "end": p["end"], "id": p["id"], "snap": p["snap"], "clip": p["clip"]} for p in people],
+            "motion": motion, "segs": bouts, "evening": evening}
+
+
+async def pet_api(request):
+    try:
+        after = int(float(request.query.get("after", "0")))
+        before = int(float(request.query.get("before", "0"))) or int(time.time())
+    except ValueError:
+        raise web.HTTPBadRequest(text="after/before")
+    if not after or before - after > 3 * 86400 or before <= after:
+        raise web.HTTPBadRequest(text="zakres")
+    key = (after // 60, before // 60)
+    hit = PET_CACHE.get(key)
+    if hit and time.time() - hit[0] < 60:
+        return web.json_response(hit[1])
+    try:
+        out = await pet_report(after, before)
+    except Exception as e:  # noqa
+        LOG.info("Raport psa: %s", e)
+        return web.json_response({"error": str(e) or "Frigate niedostępny"})
+    PET_CACHE.clear()
+    PET_CACHE[key] = (time.time(), out)
+    return web.json_response(out)
+
+
+async def pet_ptz_info(request):
+    cam = pet_cfg()["cam"]
+    try:
+        info = await frigate_get("/api/%s/ptz/info" % quote(cam), 10)
+    except Exception:  # noqa
+        info = {}
+    return web.json_response({"cam": cam, "features": info.get("features") or [], "presets": info.get("presets") or []})
+
+
+async def ptz_send(cam, cmd):
+    ws_url = frigate_url().replace("http://", "ws://").replace("https://", "wss://") + "/ws"
+    async with ClientSession(timeout=ClientTimeout(total=8)) as s:
+        async with s.ws_connect(ws_url) as ws:
+            await ws.send_str(json.dumps({"topic": "%s/ptz" % cam, "payload": cmd, "retain": False}))
+
+
+async def ptz_failsafe(cam, token):
+    await asyncio.sleep(4)
+    if PTZ_STOP.get(cam) == token:
+        try:
+            await ptz_send(cam, "STOP")
+        except Exception:  # noqa
+            pass
+
+
 SPK_DIAG = {}
 
 
@@ -816,6 +968,21 @@ async def ws_handler(request):
                 cur["bt"] = {**(cur.get("bt") or {}), m["panel"][:40]: m["val"]}
                 save_settings(cur)
                 await BRIDGE.broadcast({"type": "settings", "settings": cur})
+            elif m.get("type") == "ptz":
+                cam, cmd = pet_cfg()["cam"], str(m.get("cmd") or "")
+                if cmd not in PTZ_CMDS and not re.match(r"^preset_[\w\- ]{1,40}$", cmd):
+                    continue
+                try:
+                    await ptz_send(cam, cmd)
+                    token = time.time()
+                    PTZ_STOP[cam] = token if cmd.startswith(("MOVE_", "ZOOM_")) else None
+                    if PTZ_STOP[cam]:
+                        asyncio.create_task(ptz_failsafe(cam, token))
+                    ok, err = True, None
+                except Exception as e:  # noqa
+                    ok, err = False, {"message": "Kamera nie odpowiada: %s" % (e or "błąd")}
+                if mid is not None:
+                    await ws.send_json({"type": "result", "id": mid, "success": ok, "error": err})
             elif m.get("type") == "spk" and isinstance(m.get("st"), dict):
                 SPK_DIAG[who.get("name") or "?"] = {**m["st"], "at": time.strftime("%H:%M:%S")}
             elif m.get("type") == "registry":
@@ -988,6 +1155,8 @@ def make_app():
     app.router.add_get("/api/shots", shots)
     app.router.add_get("/api/shots/{path:.+}", shot_get)
     app.router.add_delete("/api/shots/{path:.+}", shot_delete)
+    app.router.add_get("/api/pet", pet_api)
+    app.router.add_get("/api/pet/ptz", pet_ptz_info)
     app.router.add_get("/api/events", events)
     app.router.add_get("/api/events/{id}/{what}", event_file)
     app.router.add_get("/api/calendar", calendar)

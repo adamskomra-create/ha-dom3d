@@ -43,7 +43,7 @@ const S = {
   drag: null, held: 0, pending: {}, msgId: 1, saver: false, lastInput: Date.now(), opt: {}, det: {},
 };
 const VIEWS = [
-  ['home', 'Dom', 'home'], ['cams', 'Kamery', 'cam'], ['lights', 'Światła', 'bulb'], ['climate', 'Klimat', 'therm'], ['heat', 'Ogrzewanie', 'flame', true],
+  ['home', 'Dom', 'home'], ['cams', 'Kamery', 'cam'], ['fika', 'Fika', 'paw'], ['lights', 'Światła', 'bulb'], ['climate', 'Klimat', 'therm'], ['heat', 'Ogrzewanie', 'flame', true],
   ['energy', 'Energia', 'bolt'], ['school', 'Szkoła', 'school'], ['system', 'System', 'pulse', true], ['settings', 'Ustawienia', 'gear'],
 ];
 const DAYS = ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota'];
@@ -110,6 +110,7 @@ const I = {
   bulb: '<path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.1V16h5v-.1c0-.8.4-1.6 1.1-2.1A6 6 0 0 0 12 3Z"/>',
   therm: '<path d="M14 14.6V5a2 2 0 1 0-4 0v9.6a4 4 0 1 0 4 0Z"/><path d="M12 9v7"/>',
   bolt: '<path d="M13 2.5 4.5 13.5H12l-1 8 8.5-11H12l1-8Z"/>',
+  paw: '<ellipse cx="6" cy="10.5" rx="1.9" ry="2.4"/><ellipse cx="9.6" cy="6.3" rx="1.9" ry="2.5"/><ellipse cx="14.4" cy="6.3" rx="1.9" ry="2.5"/><ellipse cx="18" cy="10.5" rx="1.9" ry="2.4"/><path d="M12 12.2c-2.6 0-5.2 3.4-5.2 5.6 0 1.7 1.4 2.6 3 2.2.8-.2 1.4-.5 2.2-.5s1.4.3 2.2.5c1.6.4 3-.5 3-2.2 0-2.2-2.6-5.6-5.2-5.6Z"/>',
   school: '<path d="M2.5 9 12 4.5 21.5 9 12 13.5 2.5 9Z"/><path d="M6.5 11v5c0 1.4 2.5 3 5.5 3s5.5-1.6 5.5-3v-5"/><path d="M21.5 9v5"/>',
   pulse: '<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>',
   gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.4M12 18.8v2.4M4.2 7.5l2.1 1.2M17.7 15.3l2.1 1.2M4.2 16.5l2.1-1.2M17.7 8.7l2.1-1.2"/><circle cx="12" cy="12" r="7"/>',
@@ -290,6 +291,8 @@ const REAL = {
   events(cam, limit) { return REAL.json('api/events?limit=' + (limit || 30) + (cam ? '&camera=' + encodeURIComponent(cam) : '')); },
   // miniatury, klatki i klipy zdarzeń prosto z integracji Frigate w HA (adresy powiadomień, bez logowania)
   frig(ev) { const inst = attr(camOfEvent(ev), 'client_id'); const base = location.pathname.indexOf('/api/hassio_ingress/') === 0 ? '/api/frigate/' : 'api/events-proxy/'; return base + (inst && inst !== 'frigate' ? encodeURIComponent(inst) + '/' : '') + 'notifications/' + encodeURIComponent(ev.id); },
+  pet(after, before) { return REAL.json('api/pet?after=' + Math.floor(after) + '&before=' + Math.floor(before)); },
+  petPtz() { return REAL.json('api/pet/ptz'); },
   eventThumb(ev) { return location.pathname.indexOf('/api/hassio_ingress/') === 0 ? REAL.frig(ev) + '/thumbnail.jpg' : 'api/events/' + encodeURIComponent(ev.id) + '/thumbnail.jpg'; },
   eventSnap(ev) { return location.pathname.indexOf('/api/hassio_ingress/') === 0 ? REAL.frig(ev) + '/snapshot.jpg' : 'api/events/' + encodeURIComponent(ev.id) + '/snapshot.jpg'; },
   eventClip(ev) { if (!ev.has_clip) return null; return location.pathname.indexOf('/api/hassio_ingress/') === 0 ? REAL.frig(ev) + '/' + encodeURIComponent(ev.camera) + '/clip.mp4' : 'api/events/' + encodeURIComponent(ev.id) + '/clip.mp4?camera=' + encodeURIComponent(ev.camera); },

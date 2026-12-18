@@ -268,6 +268,8 @@ const ACT = {
   musradio: () => musRadio(),
   musvol: (v) => musVol(+v),
   musout: (e) => musOut(e),
+  petr: (v) => { PET.range = v; LS.set('petRange', v); PET.data = null; petLoad(true); schedule(); },
+  ptzpre: (n) => petPtz('preset_' + n),
   musbt: (v) => musBt(v),
   spkunlock: () => { setTimeout(() => { schedule(); toast('Dźwięk na tym ekranie włączony', { icon: 'speaker' }); }, 300); },
   muslast: () => musLastPlay(),

@@ -1,3 +1,6 @@
+## 0.2.60
+- Fika: strzałki obrotu pojawiają się w ciągu 30 s od ustawienia ONVIF we Frigate.
+
 ## 0.2.59
 - Podgląd kamery na żywo: przycisk „Posłuchaj” / „Wycisz” - dźwięk z mikrofonu kamery (gdy obraz idzie przez WebRTC i kamera wysyła dźwięk). Start zawsze wyciszony.
 

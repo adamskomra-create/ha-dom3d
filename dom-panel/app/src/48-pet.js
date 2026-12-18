@@ -41,7 +41,8 @@ function petLoad(force) {
 }
 
 function petPtzLoad() {
-  if (Date.now() - PET.ptzAt < 300000) return;
+  // bez obrotu pytamy co 30 s (np. zaraz po wpisaniu loginu ONVIF), z obrotem co 5 min
+  if (Date.now() - PET.ptzAt < (PET.ptz && (PET.ptz.features || []).length ? 300000 : 30000)) return;
   PET.ptzAt = Date.now();
   API.petPtz().then((p) => { PET.ptz = p; schedule(); }).catch(() => { PET.ptz = { features: [] }; });
 }

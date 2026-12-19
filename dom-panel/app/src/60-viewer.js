@@ -22,6 +22,7 @@ const Viewer = {
       </div>
       <button class="v-snap-fab" data-v="snap" aria-label="Zrób zdjęcie" title="Zrób zdjęcie (spacja)">${ic('photo', 26)}</button>
       <div class="v-alert" hidden></div>
+      <div class="v-ptz" hidden></div>
       ${cams.length > 1 ? `<button class="v-nav l" data-v="prev" aria-label="Poprzednia kamera">${ic('left', 28)}</button><button class="v-nav r" data-v="next" aria-label="Następna kamera">${ic('right', 28)}</button>` : ''}
       <div class="v-bottom">
         <div class="v-evs" role="list"></div>
@@ -71,9 +72,20 @@ const Viewer = {
     });
     this.live = lv; media.appendChild(lv.el); this.renderSnd();
     this.resetZoom(true);
-    this.renderGate(); this.renderEvents();
+    this.renderGate(); this.renderEvents(); this.renderPtz();
   },
   setLive(t) { const s = this.el && this.el.querySelector('.v-live span'); if (s) s.textContent = t; },
+  // strzałki obrotu na pełnym ekranie dla kamery psa (gdy Frigate ma ONVIF z obrotem)
+  renderPtz() {
+    const box = this.el && this.el.querySelector('.v-ptz'); if (!box) return;
+    const isPet = this.eid && this.eid === petCam();
+    if (isPet) petPtzLoad();
+    const f = (isPet && PET.ptz && PET.ptz.features) || [];
+    if (!f.includes('pt') || this.evMode) { box.innerHTML = ''; box.hidden = true; return; }
+    const b = (cmd, icon, label) => `<button class="pz" data-ptz="${cmd}" aria-label="${label}" title="${label}">${ic(icon, 22)}</button>`;
+    box.innerHTML = `<div class="pz-cross" role="group" aria-label="Obrót kamery"><span></span>${b('MOVE_UP', 'up', 'Do góry')}<span></span>${b('MOVE_LEFT', 'left', 'W lewo')}<span></span>${b('MOVE_RIGHT', 'right', 'W prawo')}<span></span>${b('MOVE_DOWN', 'down', 'W dół')}<span></span></div>`;
+    box.hidden = false;
+  },
   // „Posłuchaj”: widoczne, gdy obraz na żywo niesie dźwięk z mikrofonu kamery
   renderSnd() {
     const b = this.el && this.el.querySelector('.v-snd'); if (!b) return;

@@ -1199,3 +1199,8 @@ html.crt .plug-pw { border-radius: 4px; } html.crt .plug-pw.on { background: var
 .v-snd[hidden] { display: none; }
 .v-snd.on { background: #fff; color: #111; }
 @media (max-width: 520px) { .v-snd span { display: none; } .v-snd { width: 44px; padding: 0; justify-content: center; } }
+.v-ptz { position: absolute; left: 16px; bottom: calc(205px + var(--safe-b, 0px)); z-index: 3; }
+.v-ptz[hidden] { display: none; }
+.v-ptz .pz-cross { grid-template-columns: repeat(3, 48px); grid-template-rows: repeat(3, 48px); gap: 4px; }
+.v-ptz .pz { background: rgba(255, 255, 255, .2); color: #fff; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border-radius: 14px; }
+.v-ptz .pz.on { background: #fff; color: #111; }

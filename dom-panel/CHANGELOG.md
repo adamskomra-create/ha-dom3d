@@ -1,3 +1,7 @@
+## 0.2.61
+- Pełny ekran kamery psa: strzałki obrotu po lewej (przytrzymaj, żeby obracać).
+- Fika: wykrycie „kot” liczy się jako Fika bez dopisku - model myli szczeniaka z kotem.
+
 ## 0.2.60
 - Fika: strzałki obrotu pojawiają się w ciągu 30 s od ustawienia ONVIF we Frigate.
 

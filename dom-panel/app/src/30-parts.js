@@ -34,8 +34,26 @@ function camTile(c, big) {
     <img data-keep data-camimg="${esc(c)}" alt="" ${CAMCACHE[c] ? `src="${CAMCACHE[c]}"` : ''}>
     <span class="cam-top">${labels.length ? `<span class="cam-det">${esc(labels.join(', '))}</span>` : ''}</span>
     <span class="cam-bot"><span class="live-dot" aria-hidden="true"></span><b>${esc(camName(c))}</b>${lbl ? `<span>${esc(lbl)}</span>` : ''}</span>
+    ${camOutdoor(c) && Number.isFinite(outside()) ? `<span class="cam-temp" title="Temperatura na zewnątrz">${ic('therm', 14)}${f1(outside(), 0)}°</span>` : ''}
     <span class="cam-exp">${ic('expand', 18)}</span>
   </button>`;
+}
+// kamery w domu (bez temperatury z zewnątrz): z ustawień albo kamera psa
+function camOutdoor(c) {
+  const inside = (S.settings && S.settings.cams_inside) || [(S.settings && S.settings.pet_camera) || 'salon'];
+  const n = attr(c, 'camera_name') || String(c).split('.')[1];
+  return !inside.includes(n);
+}
+// zarezerwowane miejsca na kamery, których jeszcze nie ma (znikają, gdy pojawi się pasująca kamera)
+function camSlots() {
+  const X = index();
+  const slots = (S.settings && S.settings.cam_slots) || [{ name: 'Tył domu', match: 'tyl|tylu|ogrod|taras|back|garden|podworko|podworze' }];
+  return slots.filter((sl) => { let re; try { re = new RegExp(sl.match, 'i'); } catch (e) { return false; } return !X.cameras.some((c) => re.test(c + ' ' + fname(c))); });
+}
+function slotTile(sl) {
+  return `<div class="cam-tile cam-slot" role="img" aria-label="${esc(sl.name)} - miejsce na kamerę">
+    <span class="slot-in">${ic('cam', 26)}<b>${esc(sl.name)}</b><span>miejsce na kamerę · pojawi się tu po dodaniu do Frigate</span></span>
+  </div>`;
 }
 function camName(c) {
   const n = fname(c).replace(/^kamera[_\s]*/i, '').replace(/_/g, ' ');

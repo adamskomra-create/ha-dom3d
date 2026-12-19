@@ -83,16 +83,24 @@ function petChart(d, a, b) {
     <div class="pet-leg"><span><i class="lg-m"></i>ruch w kadrze</span><span><i class="lg-d"></i>${esc(petName())} się rusza</span><span><i class="lg-p"></i>ktoś w salonie</span></div>`;
 }
 
+// pierścień sterowania: krótkie dotknięcie = mały krok (serwer zatrzymuje po 350 ms), przytrzymanie = ruch do puszczenia
+function ptzRing(size) {
+  const w = (cmd, rot, label) => `<button class="pr-w" data-ptz="${cmd}" style="--r:${rot}deg" aria-label="${label}" title="${label}"><span>${ic('up', 22)}</span></button>`;
+  return `<div class="ptz-ring ${size || ''}" role="group" aria-label="Obrót kamery: dotknij - mały krok, przytrzymaj - obrót">
+    ${w('MOVE_UP', 0, 'Do góry')}${w('MOVE_RIGHT', 90, 'W prawo')}${w('MOVE_DOWN', 180, 'W dół')}${w('MOVE_LEFT', 270, 'W lewo')}
+    <span class="pr-c">${ic('cam', 18)}</span></div>`;
+}
+
 function petPad() {
   const p = PET.ptz; if (!p) return '';
   const f = p.features || [];
   if (!f.length) {
-    return S.me.admin ? `<p class="hint">${ic('info', 16)}Obrót kamery: we Frigate wejdź w Ustawienia → Ustawienia Kamery → Salon → ONVIF i wpisz login i hasło konta kamery. Wtedy pojawią się tu strzałki.</p>` : '';
+    return S.me.admin ? `<p class="hint">${ic('info', 16)}Obrót kamery: we Frigate wejdź w Ustawienia → Ustawienia Kamery → Salon → ONVIF i wpisz login i hasło konta kamery. Wtedy pojawi się tu sterowanie.</p>` : '';
   }
   const b = (cmd, icon, label) => `<button class="pz" data-ptz="${cmd}" aria-label="${label}" title="${label}">${ic(icon, 22)}</button>`;
   const zoom = f.includes('zoom') ? `<div class="pz-z">${b('ZOOM_IN', 'plus', 'Przybliż')}${b('ZOOM_OUT', 'minus', 'Oddal')}</div>` : '';
   const presets = (p.presets || []).length ? `<div class="pz-pre">${p.presets.slice(0, 6).map((n) => `<button class="tag-btn" data-act="ptzpre:${esc(n)}">${esc(n)}</button>`).join('')}</div>` : '';
-  return `<div class="pz-pad" role="group" aria-label="Obrót kamery"><div class="pz-cross"><span></span>${b('MOVE_UP', 'up', 'Do góry')}<span></span>${b('MOVE_LEFT', 'left', 'W lewo')}<span class="pz-c">${ic('cam', 18)}</span>${b('MOVE_RIGHT', 'right', 'W prawo')}<span></span>${b('MOVE_DOWN', 'down', 'W dół')}<span></span></div>${zoom}</div>${presets}`;
+  return `<div class="pz-pad">${ptzRing()}${zoom}</div><p class="pz-tip">Dotknij - mały krok · przytrzymaj - obrót</p>${presets}`;
 }
 
 function viewPet(wide) {
@@ -125,15 +133,23 @@ function viewPet(wide) {
     </div></div>`;
 }
 
-// strzałki: ruch trwa, dopóki palec jest na przycisku
+// dotknięcie krótsze niż 220 ms = krok (ruch + STOP po stronie serwera), dłuższe = ruch do puszczenia palca
+const PTZP = { b: null, cmd: '', t: 0, hold: false, timer: 0 };
+function ptzEnd(cancel) {
+  if (!PTZP.b) return;
+  clearTimeout(PTZP.timer); PTZP.b.classList.remove('on');
+  if (PTZP.hold) petPtz('STOP');
+  else if (!cancel) { API.send({ type: 'ptz', cmd: PTZP.cmd, ms: 350 }); buzz(6); }
+  PTZP.b = null; PTZP.hold = false;
+}
 document.addEventListener('pointerdown', (e) => {
   const b = e.target && e.target.closest && e.target.closest('[data-ptz]'); if (!b) return;
-  e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) { /* bez przechwycenia */ }
-  b.classList.add('on'); petPtz(b.dataset.ptz);
-});
-['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) => document.addEventListener(t, (e) => {
-  const b = e.target && e.target.closest && e.target.closest('[data-ptz]');
-  if (b) b.classList.remove('on');
-  if (PET.moving) petPtz('STOP');
-}));
+  e.preventDefault(); e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch (x) { /* bez przechwycenia */ }
+  if (PTZP.b) ptzEnd(true);
+  PTZP.b = b; PTZP.cmd = b.dataset.ptz; PTZP.t = Date.now(); PTZP.hold = false; b.classList.add('on');
+  PTZP.timer = setTimeout(() => { if (PTZP.b === b) { PTZP.hold = true; petPtz(PTZP.cmd); } }, 220);
+}, true);
+document.addEventListener('pointerup', () => ptzEnd(false), true);
+document.addEventListener('pointercancel', () => ptzEnd(true), true);
+document.addEventListener('contextmenu', (e) => { if (e.target && e.target.closest && e.target.closest('[data-ptz]')) e.preventDefault(); });
 setInterval(() => { if (S.view === 'fika' && !document.hidden) petLoad(); }, 60000);

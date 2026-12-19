@@ -1201,6 +1201,27 @@ html.crt .plug-pw { border-radius: 4px; } html.crt .plug-pw.on { background: var
 @media (max-width: 520px) { .v-snd span { display: none; } .v-snd { width: 44px; padding: 0; justify-content: center; } }
 .v-ptz { position: absolute; left: 16px; bottom: calc(205px + var(--safe-b, 0px)); z-index: 3; }
 .v-ptz[hidden] { display: none; }
-.v-ptz .pz-cross { grid-template-columns: repeat(3, 48px); grid-template-rows: repeat(3, 48px); gap: 4px; }
-.v-ptz .pz { background: rgba(255, 255, 255, .2); color: #fff; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border-radius: 14px; }
-.v-ptz .pz.on { background: #fff; color: #111; }
+
+/* 0.2.63 - pierścień sterowania kamerą */
+.ptz-ring { --s: 172px; position: relative; width: var(--s); height: var(--s); border-radius: 50%; overflow: hidden; background: var(--line); flex: 0 0 auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.ptz-ring .pr-w { position: absolute; inset: 0; border: 0; padding: 0; margin: 0; background: transparent; color: var(--ink); transform: rotate(var(--r)); clip-path: polygon(50% 50%, 6% 0, 94% 0); cursor: pointer; touch-action: none; transition: background .12s; }
+.ptz-ring .pr-w span { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: grid; place-items: center; opacity: .85; }
+.ptz-ring .pr-w:hover { background: rgba(127, 127, 127, .12); }
+.ptz-ring .pr-w.on { background: var(--acc); color: #fff; }
+.ptz-ring .pr-c { position: absolute; left: 50%; top: 50%; width: 62px; height: 62px; margin: -31px 0 0 -31px; border-radius: 50%; background: var(--card); display: grid; place-items: center; color: var(--mute); pointer-events: none; box-shadow: 0 0 0 6px var(--line) inset; }
+.ptz-ring.dark { --s: 156px; background: rgba(255, 255, 255, .16); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.ptz-ring.dark .pr-w { color: #fff; }
+.ptz-ring.dark .pr-w.on { background: #fff; color: #111; }
+.ptz-ring.dark .pr-c { background: rgba(0, 0, 0, .45); color: rgba(255, 255, 255, .7); box-shadow: none; }
+.pz-pad { gap: 18px; }
+.pz-tip { text-align: center; font-size: 12px; color: var(--mute); margin: 6px 0 0; }
+.cam-temp { position: absolute; top: 10px; right: 48px; height: 28px; padding: 0 10px 0 7px; border-radius: 999px; background: rgba(0, 0, 0, .38); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); display: inline-flex; align-items: center; gap: 3px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.main.phone .cam-tile:not(.big) .cam-temp { right: 8px; top: 8px; height: 24px; font-size: 12px; }
+.wide .w-cams.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cam-slot { display: grid; place-items: center; background: transparent; box-shadow: none; border: 2px dashed var(--line); outline: 2px dashed rgba(127, 127, 127, .35); outline-offset: -2px; color: var(--mute); cursor: default; }
+.cam-slot:active { transform: none; }
+.cam-slot .slot-in { display: grid; justify-items: center; gap: 6px; text-align: center; padding: 12px; }
+.cam-slot .slot-in b { color: var(--ink); font-size: 15px; }
+.cam-slot .slot-in span { font-size: 12px; max-width: 26ch; }
+.main.phone .cam-slot .slot-in span { display: none; }
+.v-temp { opacity: .85; }

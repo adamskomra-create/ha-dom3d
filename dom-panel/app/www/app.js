@@ -973,8 +973,26 @@ function camTile(c, big) {
     <img data-keep data-camimg="${esc(c)}" alt="" ${CAMCACHE[c] ? `src="${CAMCACHE[c]}"` : ''}>
     <span class="cam-top">${labels.length ? `<span class="cam-det">${esc(labels.join(', '))}</span>` : ''}</span>
     <span class="cam-bot"><span class="live-dot" aria-hidden="true"></span><b>${esc(camName(c))}</b>${lbl ? `<span>${esc(lbl)}</span>` : ''}</span>
+    ${camOutdoor(c) && Number.isFinite(outside()) ? `<span class="cam-temp" title="Temperatura na zewnątrz">${ic('therm', 14)}${f1(outside(), 0)}°</span>` : ''}
     <span class="cam-exp">${ic('expand', 18)}</span>
   </button>`;
+}
+// kamery w domu (bez temperatury z zewnątrz): z ustawień albo kamera psa
+function camOutdoor(c) {
+  const inside = (S.settings && S.settings.cams_inside) || [(S.settings && S.settings.pet_camera) || 'salon'];
+  const n = attr(c, 'camera_name') || String(c).split('.')[1];
+  return !inside.includes(n);
+}
+// zarezerwowane miejsca na kamery, których jeszcze nie ma (znikają, gdy pojawi się pasująca kamera)
+function camSlots() {
+  const X = index();
+  const slots = (S.settings && S.settings.cam_slots) || [{ name: 'Tył domu', match: 'tyl|tylu|ogrod|taras|back|garden|podworko|podworze' }];
+  return slots.filter((sl) => { let re; try { re = new RegExp(sl.match, 'i'); } catch (e) { return false; } return !X.cameras.some((c) => re.test(c + ' ' + fname(c))); });
+}
+function slotTile(sl) {
+  return `<div class="cam-tile cam-slot" role="img" aria-label="${esc(sl.name)} - miejsce na kamerę">
+    <span class="slot-in">${ic('cam', 26)}<b>${esc(sl.name)}</b><span>miejsce na kamerę · pojawi się tu po dodaniu do Frigate</span></span>
+  </div>`;
 }
 function camName(c) {
   const n = fname(c).replace(/^kamera[_\s]*/i, '').replace(/_/g, ' ');
@@ -1194,7 +1212,9 @@ function viewHome(wide) {
        ${statusChips()}
        <section class="card hero-card"><div class="hc-t"><div><b class="hc-big">${f1(houseTemp().t)}°</b><span>w domu · ${f1(outside(), 0)}° na zewnątrz</span></div></div>${hero(true)}
        ${quickRow(quickBtns())}</section>`;
-  const camsHtml = cams.length ? `<section class="w-cams ${cams.length === 1 ? 'one' : ''}">${cams.slice(0, wide ? 2 : 3).map((c, i) => camTile(c, !wide && i === 0)).join('')}</section>` : '';
+  const slots = camSlots(); const nTiles = Math.min(cams.length + slots.length, wide ? 3 : 4);
+  const tiles = [...cams.map((c, i) => camTile(c, !wide && i === 0)), ...slots.map(slotTile)].slice(0, nTiles);
+  const camsHtml = tiles.length ? `<section class="w-cams ${tiles.length === 1 ? 'one' : ''} ${wide && tiles.length === 3 ? 'three' : ''}">${tiles.join('')}</section>` : '';
   return `<div class="view home">${head}
     ${camsHtml}
     <div class="widgets">
@@ -1323,7 +1343,7 @@ function viewCams(wide) {
   const evs = (S.events || []).slice(0, wide ? 12 : 9);
   const shots = (S.shots || []).slice(0, wide ? 12 : 9);
   return `<div class="view cams">${viewHead('Kamery|na żywo', `${X.cameras.length} ${plural(X.cameras.length, 'kamera', 'kamery', 'kamer')} · dotknij, żeby otworzyć na pełnym ekranie`)}
-    <section class="cam-grid ${X.cameras.length === 1 ? 'one' : ''}">${X.cameras.map((c) => camTile(c, false)).join('') || empty('Brak kamer w Home Assistant.', 'cam')}</section>
+    <section class="cam-grid ${X.cameras.length + camSlots().length === 1 ? 'one' : ''}">${X.cameras.map((c) => camTile(c, false)).join('') + camSlots().map(slotTile).join('') || empty('Brak kamer w Home Assistant.', 'cam')}</section>
     ${sectionHead('Zdarzenia', evs.length ? '<span class="sub">wykryte przez Frigate</span>' : '')}
     ${evs.length ? `<div class="ev-grid">${evs.map((e) => `<button class="evt" data-act="event:${esc(e.id)}"><img loading="lazy" alt="" src="${esc(API.eventThumb(e))}"><span><b>${esc(OBJ[e.label] || e.label)}</b> · ${esc(camName(camOfEvent(e)))}</span><span class="sub">${esc(rel(e.start * 1000))}</span></button>`).join('')}</div>` : empty('Brak zdarzeń z ostatnich godzin.', 'walk')}
     ${sectionHead('Zrzuty', shots.length ? `<span class="sub">zapisane w HA › Media › dom-panel</span>` : '')}
@@ -2168,16 +2188,24 @@ function petChart(d, a, b) {
     <div class="pet-leg"><span><i class="lg-m"></i>ruch w kadrze</span><span><i class="lg-d"></i>${esc(petName())} się rusza</span><span><i class="lg-p"></i>ktoś w salonie</span></div>`;
 }
 
+// pierścień sterowania: krótkie dotknięcie = mały krok (serwer zatrzymuje po 350 ms), przytrzymanie = ruch do puszczenia
+function ptzRing(size) {
+  const w = (cmd, rot, label) => `<button class="pr-w" data-ptz="${cmd}" style="--r:${rot}deg" aria-label="${label}" title="${label}"><span>${ic('up', 22)}</span></button>`;
+  return `<div class="ptz-ring ${size || ''}" role="group" aria-label="Obrót kamery: dotknij - mały krok, przytrzymaj - obrót">
+    ${w('MOVE_UP', 0, 'Do góry')}${w('MOVE_RIGHT', 90, 'W prawo')}${w('MOVE_DOWN', 180, 'W dół')}${w('MOVE_LEFT', 270, 'W lewo')}
+    <span class="pr-c">${ic('cam', 18)}</span></div>`;
+}
+
 function petPad() {
   const p = PET.ptz; if (!p) return '';
   const f = p.features || [];
   if (!f.length) {
-    return S.me.admin ? `<p class="hint">${ic('info', 16)}Obrót kamery: we Frigate wejdź w Ustawienia → Ustawienia Kamery → Salon → ONVIF i wpisz login i hasło konta kamery. Wtedy pojawią się tu strzałki.</p>` : '';
+    return S.me.admin ? `<p class="hint">${ic('info', 16)}Obrót kamery: we Frigate wejdź w Ustawienia → Ustawienia Kamery → Salon → ONVIF i wpisz login i hasło konta kamery. Wtedy pojawi się tu sterowanie.</p>` : '';
   }
   const b = (cmd, icon, label) => `<button class="pz" data-ptz="${cmd}" aria-label="${label}" title="${label}">${ic(icon, 22)}</button>`;
   const zoom = f.includes('zoom') ? `<div class="pz-z">${b('ZOOM_IN', 'plus', 'Przybliż')}${b('ZOOM_OUT', 'minus', 'Oddal')}</div>` : '';
   const presets = (p.presets || []).length ? `<div class="pz-pre">${p.presets.slice(0, 6).map((n) => `<button class="tag-btn" data-act="ptzpre:${esc(n)}">${esc(n)}</button>`).join('')}</div>` : '';
-  return `<div class="pz-pad" role="group" aria-label="Obrót kamery"><div class="pz-cross"><span></span>${b('MOVE_UP', 'up', 'Do góry')}<span></span>${b('MOVE_LEFT', 'left', 'W lewo')}<span class="pz-c">${ic('cam', 18)}</span>${b('MOVE_RIGHT', 'right', 'W prawo')}<span></span>${b('MOVE_DOWN', 'down', 'W dół')}<span></span></div>${zoom}</div>${presets}`;
+  return `<div class="pz-pad">${ptzRing()}${zoom}</div><p class="pz-tip">Dotknij - mały krok · przytrzymaj - obrót</p>${presets}`;
 }
 
 function viewPet(wide) {
@@ -2210,17 +2238,25 @@ function viewPet(wide) {
     </div></div>`;
 }
 
-// strzałki: ruch trwa, dopóki palec jest na przycisku
+// dotknięcie krótsze niż 220 ms = krok (ruch + STOP po stronie serwera), dłuższe = ruch do puszczenia palca
+const PTZP = { b: null, cmd: '', t: 0, hold: false, timer: 0 };
+function ptzEnd(cancel) {
+  if (!PTZP.b) return;
+  clearTimeout(PTZP.timer); PTZP.b.classList.remove('on');
+  if (PTZP.hold) petPtz('STOP');
+  else if (!cancel) { API.send({ type: 'ptz', cmd: PTZP.cmd, ms: 350 }); buzz(6); }
+  PTZP.b = null; PTZP.hold = false;
+}
 document.addEventListener('pointerdown', (e) => {
   const b = e.target && e.target.closest && e.target.closest('[data-ptz]'); if (!b) return;
-  e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) { /* bez przechwycenia */ }
-  b.classList.add('on'); petPtz(b.dataset.ptz);
-});
-['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) => document.addEventListener(t, (e) => {
-  const b = e.target && e.target.closest && e.target.closest('[data-ptz]');
-  if (b) b.classList.remove('on');
-  if (PET.moving) petPtz('STOP');
-}));
+  e.preventDefault(); e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch (x) { /* bez przechwycenia */ }
+  if (PTZP.b) ptzEnd(true);
+  PTZP.b = b; PTZP.cmd = b.dataset.ptz; PTZP.t = Date.now(); PTZP.hold = false; b.classList.add('on');
+  PTZP.timer = setTimeout(() => { if (PTZP.b === b) { PTZP.hold = true; petPtz(PTZP.cmd); } }, 220);
+}, true);
+document.addEventListener('pointerup', () => ptzEnd(false), true);
+document.addEventListener('pointercancel', () => ptzEnd(true), true);
+document.addEventListener('contextmenu', (e) => { if (e.target && e.target.closest && e.target.closest('[data-ptz]')) e.preventDefault(); });
 setInterval(() => { if (S.view === 'fika' && !document.hidden) petLoad(); }, 60000);
 
 // ==== src/50-sheets.js
@@ -2669,7 +2705,7 @@ const Viewer = {
     el.innerHTML = `<div class="v-stage"><div class="v-media"></div><div class="v-flash"></div><div class="v-spin">${ic('cam', 28)}<span>Łączę z kamerą…</span></div></div>
       <div class="v-top">
         <button class="v-btn" data-v="close" aria-label="Zamknij">${ic('x', 22)}</button>
-        <div class="v-title"><b></b><span class="v-sub"><span class="v-live"><i></i><span>ŁĄCZĘ</span></span><span class="v-clock"></span></span></div>
+        <div class="v-title"><b></b><span class="v-sub"><span class="v-live"><i></i><span>ŁĄCZĘ</span></span><span class="v-clock"></span><span class="v-temp"></span></span></div>
         <div class="v-dots" aria-hidden="true">${cams.map((c) => `<i data-c="${esc(c)}"></i>`).join('')}</div>
         <button class="v-snd" data-v="snd" hidden aria-pressed="false" aria-label="Posłuchaj na żywo">${ic('mute', 20)}<span>Posłuchaj</span></button>
         ${document.fullscreenEnabled ? `<button class="v-btn" data-v="full" aria-label="Pełny ekran">${ic('expand', 20)}</button>` : '<span class="v-sp"></span>'}
@@ -2710,6 +2746,7 @@ const Viewer = {
     const el = this.el; this.eid = eid; this.evMode = null;
     if (this.live) { this.live.stop(); this.live = null; }
     el.querySelector('.v-title b').textContent = camName(eid);
+    const vt = el.querySelector('.v-temp'); if (vt) vt.textContent = camOutdoor(eid) && Number.isFinite(outside()) ? ' · ' + f1(outside(), 0) + '° na zewnątrz' : '';
     el.setAttribute('aria-label', 'Kamera ' + camName(eid));
     el.querySelectorAll('.v-dots i').forEach((d) => d.classList.toggle('on', d.dataset.c === eid));
     const media = el.querySelector('.v-media'); media.innerHTML = '';
@@ -2736,8 +2773,7 @@ const Viewer = {
     if (isPet) petPtzLoad();
     const f = (isPet && PET.ptz && PET.ptz.features) || [];
     if (!f.includes('pt') || this.evMode) { box.innerHTML = ''; box.hidden = true; return; }
-    const b = (cmd, icon, label) => `<button class="pz" data-ptz="${cmd}" aria-label="${label}" title="${label}">${ic(icon, 22)}</button>`;
-    box.innerHTML = `<div class="pz-cross" role="group" aria-label="Obrót kamery"><span></span>${b('MOVE_UP', 'up', 'Do góry')}<span></span>${b('MOVE_LEFT', 'left', 'W lewo')}<span></span>${b('MOVE_RIGHT', 'right', 'W prawo')}<span></span>${b('MOVE_DOWN', 'down', 'W dół')}<span></span></div>`;
+    box.innerHTML = ptzRing('dark');
     box.hidden = false;
   },
   // „Posłuchaj”: widoczne, gdy obraz na żywo niesie dźwięk z mikrofonu kamery

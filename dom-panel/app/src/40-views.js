@@ -103,7 +103,9 @@ function viewHome(wide) {
        ${statusChips()}
        <section class="card hero-card"><div class="hc-t"><div><b class="hc-big">${f1(houseTemp().t)}°</b><span>w domu · ${f1(outside(), 0)}° na zewnątrz</span></div></div>${hero(true)}
        ${quickRow(quickBtns())}</section>`;
-  const camsHtml = cams.length ? `<section class="w-cams ${cams.length === 1 ? 'one' : ''}">${cams.slice(0, wide ? 2 : 3).map((c, i) => camTile(c, !wide && i === 0)).join('')}</section>` : '';
+  const slots = camSlots(); const nTiles = Math.min(cams.length + slots.length, wide ? 3 : 4);
+  const tiles = [...cams.map((c, i) => camTile(c, !wide && i === 0)), ...slots.map(slotTile)].slice(0, nTiles);
+  const camsHtml = tiles.length ? `<section class="w-cams ${tiles.length === 1 ? 'one' : ''} ${wide && tiles.length === 3 ? 'three' : ''}">${tiles.join('')}</section>` : '';
   return `<div class="view home">${head}
     ${camsHtml}
     <div class="widgets">
@@ -232,7 +234,7 @@ function viewCams(wide) {
   const evs = (S.events || []).slice(0, wide ? 12 : 9);
   const shots = (S.shots || []).slice(0, wide ? 12 : 9);
   return `<div class="view cams">${viewHead('Kamery|na żywo', `${X.cameras.length} ${plural(X.cameras.length, 'kamera', 'kamery', 'kamer')} · dotknij, żeby otworzyć na pełnym ekranie`)}
-    <section class="cam-grid ${X.cameras.length === 1 ? 'one' : ''}">${X.cameras.map((c) => camTile(c, false)).join('') || empty('Brak kamer w Home Assistant.', 'cam')}</section>
+    <section class="cam-grid ${X.cameras.length + camSlots().length === 1 ? 'one' : ''}">${X.cameras.map((c) => camTile(c, false)).join('') + camSlots().map(slotTile).join('') || empty('Brak kamer w Home Assistant.', 'cam')}</section>
     ${sectionHead('Zdarzenia', evs.length ? '<span class="sub">wykryte przez Frigate</span>' : '')}
     ${evs.length ? `<div class="ev-grid">${evs.map((e) => `<button class="evt" data-act="event:${esc(e.id)}"><img loading="lazy" alt="" src="${esc(API.eventThumb(e))}"><span><b>${esc(OBJ[e.label] || e.label)}</b> · ${esc(camName(camOfEvent(e)))}</span><span class="sub">${esc(rel(e.start * 1000))}</span></button>`).join('')}</div>` : empty('Brak zdarzeń z ostatnich godzin.', 'walk')}
     ${sectionHead('Zrzuty', shots.length ? `<span class="sub">zapisane w HA › Media › dom-panel</span>` : '')}

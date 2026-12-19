@@ -15,7 +15,7 @@ const Viewer = {
     el.innerHTML = `<div class="v-stage"><div class="v-media"></div><div class="v-flash"></div><div class="v-spin">${ic('cam', 28)}<span>Łączę z kamerą…</span></div></div>
       <div class="v-top">
         <button class="v-btn" data-v="close" aria-label="Zamknij">${ic('x', 22)}</button>
-        <div class="v-title"><b></b><span class="v-sub"><span class="v-live"><i></i><span>ŁĄCZĘ</span></span><span class="v-clock"></span></span></div>
+        <div class="v-title"><b></b><span class="v-sub"><span class="v-live"><i></i><span>ŁĄCZĘ</span></span><span class="v-clock"></span><span class="v-temp"></span></span></div>
         <div class="v-dots" aria-hidden="true">${cams.map((c) => `<i data-c="${esc(c)}"></i>`).join('')}</div>
         <button class="v-snd" data-v="snd" hidden aria-pressed="false" aria-label="Posłuchaj na żywo">${ic('mute', 20)}<span>Posłuchaj</span></button>
         ${document.fullscreenEnabled ? `<button class="v-btn" data-v="full" aria-label="Pełny ekran">${ic('expand', 20)}</button>` : '<span class="v-sp"></span>'}
@@ -56,6 +56,7 @@ const Viewer = {
     const el = this.el; this.eid = eid; this.evMode = null;
     if (this.live) { this.live.stop(); this.live = null; }
     el.querySelector('.v-title b').textContent = camName(eid);
+    const vt = el.querySelector('.v-temp'); if (vt) vt.textContent = camOutdoor(eid) && Number.isFinite(outside()) ? ' · ' + f1(outside(), 0) + '° na zewnątrz' : '';
     el.setAttribute('aria-label', 'Kamera ' + camName(eid));
     el.querySelectorAll('.v-dots i').forEach((d) => d.classList.toggle('on', d.dataset.c === eid));
     const media = el.querySelector('.v-media'); media.innerHTML = '';
@@ -82,8 +83,7 @@ const Viewer = {
     if (isPet) petPtzLoad();
     const f = (isPet && PET.ptz && PET.ptz.features) || [];
     if (!f.includes('pt') || this.evMode) { box.innerHTML = ''; box.hidden = true; return; }
-    const b = (cmd, icon, label) => `<button class="pz" data-ptz="${cmd}" aria-label="${label}" title="${label}">${ic(icon, 22)}</button>`;
-    box.innerHTML = `<div class="pz-cross" role="group" aria-label="Obrót kamery"><span></span>${b('MOVE_UP', 'up', 'Do góry')}<span></span>${b('MOVE_LEFT', 'left', 'W lewo')}<span></span>${b('MOVE_RIGHT', 'right', 'W prawo')}<span></span>${b('MOVE_DOWN', 'down', 'W dół')}<span></span></div>`;
+    box.innerHTML = ptzRing('dark');
     box.hidden = false;
   },
   // „Posłuchaj”: widoczne, gdy obraz na żywo niesie dźwięk z mikrofonu kamery

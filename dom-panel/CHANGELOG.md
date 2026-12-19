@@ -1,3 +1,8 @@
+## 0.2.63
+- Sterowanie kamerą psa: pierścień z czterema kierunkami (zakładka Fika i pełny ekran). Krótkie dotknięcie = mały krok (STOP liczony na serwerze po 350 ms, bez opóźnień telefonu), przytrzymanie = obrót do puszczenia. Jedno stałe połączenie z Frigate zamiast nowego przy każdym ruchu.
+- Pulpit i Kamery: zarezerwowane miejsce „Tył domu” na kolejną kamerę (znika, gdy kamera pojawi się we Frigate; ustawienie cam_slots).
+- Kamery zewnętrzne: temperatura na zewnątrz na obrazie i w podglądzie pełnoekranowym (kamery w domu bez niej; ustawienie cams_inside).
+
 ## 0.2.62
 - Serwer: pobieranie modeli wykrywania YOLOv9 dla Frigate (z gałęzi frigate-models, z kontrolą SHA-256) do /media/frigate-models - tylko administrator.
 

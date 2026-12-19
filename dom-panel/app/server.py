@@ -37,7 +37,7 @@ except Exception:  # noqa
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.2.62"
+VERSION = "0.2.63"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -290,7 +290,7 @@ async def put_settings(request):
     if not isinstance(data, dict):
         raise web.HTTPBadRequest(text="Oczekiwany obiekt")
     cur = load_settings()
-    cur.update({k: v for k, v in data.items() if k in ("map", "admins", "scenes", "night", "frigate_instance", "sendspin_url", "spk_users", "bt", "bt_label", "pet_camera", "pet_name")})
+    cur.update({k: v for k, v in data.items() if k in ("map", "admins", "scenes", "night", "frigate_instance", "sendspin_url", "spk_users", "bt", "bt_label", "pet_camera", "pet_name", "cam_slots", "cams_inside")})
     cur["saved"] = time.strftime("%Y-%m-%dT%H:%M:%S")
     save_settings(cur)
     await BRIDGE.broadcast({"type": "settings", "settings": cur})
@@ -902,11 +902,40 @@ async def pet_ptz_info(request):
     return web.json_response({"cam": cam, "features": info.get("features") or [], "presets": info.get("presets") or []})
 
 
+PTZ_WS = {"sess": None, "ws": None, "lock": None}
+
+
 async def ptz_send(cam, cmd):
-    ws_url = frigate_url().replace("http://", "ws://").replace("https://", "wss://") + "/ws"
-    async with ClientSession(timeout=ClientTimeout(total=8)) as s:
-        async with s.ws_connect(ws_url) as ws:
-            await ws.send_str(json.dumps({"topic": "%s/ptz" % cam, "payload": cmd, "retain": False}))
+    """Jedno stałe połączenie z websocketem Frigate - bez zestawiania połączenia przy każdym ruchu."""
+    if PTZ_WS["lock"] is None:
+        PTZ_WS["lock"] = asyncio.Lock()
+    msg = json.dumps({"topic": "%s/ptz" % cam, "payload": cmd, "retain": False})
+    async with PTZ_WS["lock"]:
+        for attempt in (1, 2):
+            ws = PTZ_WS["ws"]
+            if ws is None or ws.closed:
+                if PTZ_WS["sess"] is None or PTZ_WS["sess"].closed:
+                    PTZ_WS["sess"] = ClientSession(timeout=ClientTimeout(total=None, sock_connect=5))
+                url = frigate_url().replace("http://", "ws://").replace("https://", "wss://") + "/ws"
+                ws = PTZ_WS["ws"] = await PTZ_WS["sess"].ws_connect(url, heartbeat=30)
+            try:
+                await ws.send_str(msg)
+                return
+            except Exception:  # noqa
+                PTZ_WS["ws"] = None
+                if attempt == 2:
+                    raise
+
+
+async def ptz_nudge(cam, cmd, ms, token):
+    """Krótki krok: ruch i STOP po ms milisekundach liczonych tutaj, a nie w telefonie (bez opóźnień sieci)."""
+    await asyncio.sleep(ms / 1000)
+    if PTZ_STOP.get(cam) == token:
+        PTZ_STOP[cam] = None
+        try:
+            await ptz_send(cam, "STOP")
+        except Exception:  # noqa
+            pass
 
 
 async def ptz_failsafe(cam, token):
@@ -1023,7 +1052,10 @@ async def ws_handler(request):
                     await ptz_send(cam, cmd)
                     token = time.time()
                     PTZ_STOP[cam] = token if cmd.startswith(("MOVE_", "ZOOM_")) else None
-                    if PTZ_STOP[cam]:
+                    ms = m.get("ms")
+                    if PTZ_STOP[cam] and isinstance(ms, (int, float)) and 60 <= ms <= 2000:
+                        asyncio.create_task(ptz_nudge(cam, cmd, ms, token))
+                    elif PTZ_STOP[cam]:
                         asyncio.create_task(ptz_failsafe(cam, token))
                     ok, err = True, None
                 except Exception as e:  # noqa

@@ -37,7 +37,7 @@ except Exception:  # noqa
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.2.61"
+VERSION = "0.2.62"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -727,6 +727,45 @@ async def start_bt_server(app):
         LOG.warning("Port %s: %s", BT_PORT, e)
 
 
+# ------------------------------------------------------------------ modele wykrywania dla Frigate (admin)
+# Pliki leżą w gałęzi frigate-models repozytorium dodatku; serwer pobiera je do /media/frigate-models,
+# skąd czyta je Frigate (/media jest w obu dodatkach). Tylko znane pliki i tylko ze zgodną sumą SHA-256.
+FRIGATE_MODELS = {
+    "yolov9-s-320.onnx": "853713316cc4b51337bedc8bd7054dd0416d8a3cae78d49aa169dce20641ad67",
+    "yolov9-t-320.onnx": "614ab4e6c4fa6230215e6685a332d9c12824652e442a00391f6359eeb1d7eda8",
+}
+MODEL_URL = "https://raw.githubusercontent.com/adamskomra-create/ha-dom3d/frigate-models/"
+MODEL_DIR = "/media/frigate-models"
+
+
+async def install_model(name):
+    import hashlib
+    want = FRIGATE_MODELS.get(name)
+    if not want:
+        raise RuntimeError("Nieznany model")
+    os.makedirs(MODEL_DIR, exist_ok=True)
+    dst = os.path.join(MODEL_DIR, name)
+    if os.path.exists(dst):
+        with open(dst, "rb") as f:
+            if hashlib.sha256(f.read()).hexdigest() == want:
+                return {"path": dst, "size": os.path.getsize(dst), "fresh": False}
+    h = hashlib.sha256()
+    tmp = dst + ".part"
+    async with ClientSession(timeout=ClientTimeout(total=300)) as s:
+        async with s.get(MODEL_URL + name) as r:
+            if r.status != 200:
+                raise RuntimeError("Pobieranie modelu: HTTP %s" % r.status)
+            with open(tmp, "wb") as f:
+                async for chunk in r.content.iter_chunked(1 << 16):
+                    h.update(chunk)
+                    f.write(chunk)
+    if h.hexdigest() != want:
+        os.remove(tmp)
+        raise RuntimeError("Zła suma kontrolna modelu")
+    os.replace(tmp, dst)
+    return {"path": dst, "size": os.path.getsize(dst), "fresh": True}
+
+
 # ------------------------------------------------------------------ pies w salonie (Frigate): raport nocy i obrót kamery
 # Dane prosto z API Frigate w sieci dodatków (bez MQTT): zdarzenia psa/kota, ich oś czasu (ruch / bez ruchu),
 # aktywność ruchu w kadrze i osoby. Obrót kamery przez websocket Frigate (temat <kamera>/ptz).
@@ -968,6 +1007,14 @@ async def ws_handler(request):
                 cur["bt"] = {**(cur.get("bt") or {}), m["panel"][:40]: m["val"]}
                 save_settings(cur)
                 await BRIDGE.broadcast({"type": "settings", "settings": cur})
+            elif m.get("type") == "fmodel":
+                if not who["admin"]:
+                    continue
+                try:
+                    res = await install_model(str(m.get("name") or ""))
+                    await ws.send_json({"type": "result", "id": mid, "success": True, "response": res})
+                except Exception as e:  # noqa
+                    await ws.send_json({"type": "result", "id": mid, "success": False, "error": {"message": str(e)}})
             elif m.get("type") == "ptz":
                 cam, cmd = pet_cfg()["cam"], str(m.get("cmd") or "")
                 if cmd not in PTZ_CMDS and not re.match(r"^preset_[\w\- ]{1,40}$", cmd):

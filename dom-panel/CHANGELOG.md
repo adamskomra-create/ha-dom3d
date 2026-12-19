@@ -1,3 +1,6 @@
+## 0.2.62
+- Serwer: pobieranie modeli wykrywania YOLOv9 dla Frigate (z gałęzi frigate-models, z kontrolą SHA-256) do /media/frigate-models - tylko administrator.
+
 ## 0.2.61
 - Pełny ekran kamery psa: strzałki obrotu po lewej (przytrzymaj, żeby obracać).
 - Fika: wykrycie „kot” liczy się jako Fika bez dopisku - model myli szczeniaka z kotem.

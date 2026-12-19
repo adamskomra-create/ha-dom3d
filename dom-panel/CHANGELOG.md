@@ -1,3 +1,6 @@
+## 0.2.64
+- Brama: ostrzeżenie „nie wiem, czy jest zamknięta” na pulpicie, gdy po sygnale czujnik nie potwierdził ruchu (input_boolean.brama_stan_niepewny).
+
 ## 0.2.63
 - Sterowanie kamerą psa: pierścień z czterema kierunkami (zakładka Fika i pełny ekran). Krótkie dotknięcie = mały krok (STOP liczony na serwerze po 350 ms, bez opóźnień telefonu), przytrzymanie = obrót do puszczenia. Jedno stałe połączenie z Frigate zamiast nowego przy każdym ruchu.
 - Pulpit i Kamery: zarezerwowane miejsce „Tył domu” na kolejną kamerę (znika, gdy kamera pojawi się we Frigate; ustawienie cam_slots).

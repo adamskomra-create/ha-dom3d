@@ -796,7 +796,9 @@ function darkNow() { return S.dev.theme === 'dark' || (S.dev.theme === 'auto' &&
 function issues() {
   const X = index(); const out = []; const g = garage(); const h = houseTemp();
   if (!S.connected) out.push({ lv: 'bad', icon: 'wifi', t: 'Brak połączenia z domem' });
-  if (g && g.open) out.push({ lv: 'warn', icon: 'garage', t: 'Brama otwarta' + (g.last ? ' · ' + rel(g.last) : ''), act: 'gate' });
+  // czujnik nie potwierdził ruchu po sygnale - stan bramy niepewny (automatyzacja „Brama - kontrola czujnika po sygnale”)
+  if (sv('input_boolean.brama_stan_niepewny') === 'on') out.push({ lv: 'bad', icon: 'garage', t: 'Brama: nie wiem, czy jest zamknięta - sprawdź ją', act: 'gate' });
+  else if (g && g.open) out.push({ lv: 'warn', icon: 'garage', t: 'Brama otwarta' + (g.last ? ' · ' + rel(g.last) : ''), act: 'gate' });
   const vc = (typeof vacuum === 'function') ? vacuum() : null; if (vc && (vc.errText || vc.dock.length)) out.push({ lv: 'warn', icon: 'robot', t: 'Odkurzacz: ' + [vc.errText, ...vc.dock].filter(Boolean).join(', '), act: 'sheet:vac' });
   const op = openings(); if (op.length) out.push({ lv: 'warn', icon: 'door', t: 'Otwarte: ' + op.map((o) => o.name).join(', '), act: 'sheet:open' });
   const p = num(X.roles.hp_pressure); if (Number.isFinite(p) && p > 0 && p < 1) out.push({ lv: 'bad', icon: 'alert', t: 'Niskie ciśnienie: ' + f1(p) + ' bar', act: 'go:climate' });

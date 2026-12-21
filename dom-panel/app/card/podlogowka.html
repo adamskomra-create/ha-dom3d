@@ -64,7 +64,7 @@ th{color:var(--mut);font-size:11px;letter-spacing:.12em;text-transform:uppercase
 </div>
 <script>
 (function(){
-var FL=[{k:'p',n:'Parter',c:'P'},{k:'1',n:'1 piętro',c:'1'},{k:'2',n:'2 piętro',c:'2'}];
+var FL=[{k:'p',n:'Parter',c:'A'},{k:'1',n:'1 piętro',c:'B'},{k:'2',n:'2 piętro',c:'C'}];
 var E={out:'sensor.boiler_outside_temperature',sup:'sensor.boiler_current_flow_temperature',ret:'sensor.boiler_return_temperature',comp:'sensor.boiler_compressor_activity',aux:'switch.boiler_disable_aux_heater',pow:'sensor.boiler_compressor_power_output'};
 var KEY='podlogowka';
 var S={loops:{},floor:'p',sel:null,loaded:false};
@@ -73,7 +73,7 @@ var NS='http://www.w3.org/2000/svg';
 
 function pad(n){return (n<10?'0':'')+n}
 function num(v){var x=parseFloat(String(v==null?'':v).replace(',','.'));return isNaN(x)?null:x}
-function code(l){return FL.find(function(f){return f.k===l.floor}).c+'-'+pad(l.n)}
+function code(l){return FL.find(function(f){return f.k===l.floor}).c+'-'+l.n}
 function loopsOf(k){return Object.keys(S.loops).map(function(i){return S.loops[i]}).filter(function(l){return l.floor===k}).sort(function(a,b){return a.n-b.n})}
 function mk(t,a,p){var e=document.createElementNS(NS,t);for(var k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e}
 function tx(p,x,y,s,size,o){var e=mk('text',{x:x,y:y,'text-anchor':'middle','font-size':size,'font-weight':o&&o.w||300},p);e.textContent=s;if(o&&o.f)e.setAttribute('fill',o.f);if(o&&o.ls)e.setAttribute('letter-spacing',o.ls);return e}

@@ -1,3 +1,6 @@
+## 0.2.68
+- Podłogówka: oznaczenia pętli A-1, B-1, C-1 (A parter, B 1 piętro, C 2 piętro).
+
 ## 0.2.67
 - Nowy widok „Podłogówka”: animowany schemat rozdzielaczy (parter, 1 i 2 piętro, po 10 pętli), przepływy, zawory, etykiety i wzór na temperaturę zasilania. Adres: /local/dom-panel/podlogowka.html
 

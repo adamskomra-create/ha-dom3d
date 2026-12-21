@@ -1,3 +1,6 @@
+## 0.2.70
+- Podłogówka: drugi rząd odczytów - tryb pompy, moc, woda użytkowa, dogrzewanie wody, godziny pracy, prąd i cena dziś, COP.
+
 ## 0.2.69
 - Podłogówka: gdy brak przepływu docelowego, status pętli liczy się z temperatury powrotu (wyrównanie po różnicy zasilanie-powrót).
 

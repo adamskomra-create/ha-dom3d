@@ -56,6 +56,7 @@ th{color:var(--mut);font-size:11px;letter-spacing:.12em;text-transform:uppercase
   <h1>Podłogówka</h1>
   <div class="sub" id="sync">...</div>
   <div class="stats" id="stats"></div>
+  <div class="stats" id="stats2" style="margin-top:0;border-top:0"></div>
   <div class="tabs" id="tabs"></div>
   <div class="scroll"><svg class="sch" id="sch" viewBox="0 0 1100 440" role="img" aria-label="Schemat rozdzielacza"></svg></div>
   <div class="panel" id="edit"></div>
@@ -136,7 +137,19 @@ function status(l){
 function roomTemp(l){return l.sensor?stn(l.sensor):num(l.troom)}
 
 /* ---- widok: statystyki ---- */
-function renderStats(){
+function fh(v){var x=num(v);return x==null?'-':x.toFixed(1)}
+function renderStats2(){
+  var h=st('binary_sensor.boiler_heating_active'),w=st('binary_sensor.boiler_dhw_charging')==='on'||st('binary_sensor.boiler_tapwater_active')==='on';
+  var mode=w?'grzeje wodę':(h==='on'?'grzeje dom':'postój');
+  var re=st('binary_sensor.boiler_dhw_recharging')==='on';
+  var kwh=(stn('sensor.pompa_prad_dzien_droga')||0)+(stn('sensor.pompa_prad_dzien_tania')||0);
+  var pr=stn('sensor.pompa_cena_teraz');
+  var items=[['Pompa teraz',mode,''],['Moc grzewcza',fh(stn(E.pow)),'kW'],['Woda użytkowa',fh(stn('sensor.boiler_dhw_current_intern_temperature'))+' / '+fh(stn('sensor.boiler_dhw_set_temperature')),'°C'],['Dogrzewanie wody',re?'włączone':'nie',''],['CWU tylko tania',st('input_boolean.pompa_cwu_tylko_tania')==='on'?'tak':'nie',''],['Sprężarka dziś',fh(stn('sensor.pompa_praca_sprezarki_dzis')),'h'],['Woda dziś',fh(stn('sensor.pompa_grzanie_cwu_dzis')),'h'],['Grzałka dziś',fh(stn('sensor.pompa_praca_grzalki_dzis')),'h'],['Prąd dziś',kwh?kwh.toFixed(0):'-','kWh'],['Cena teraz',pr==null?'-':pr.toFixed(2),'zł'],['COP',fh(stn('sensor.pompa_cop_od_poczatku')),'']];
+  var box=$('stats2');box.textContent='';
+  items.forEach(function(it){var d=document.createElement('div');d.className='st';var sm=document.createElement('small');sm.textContent=it[0];var b=document.createElement('b');b.textContent=it[1];b.style.fontSize=(it[1].length>7?'20px':'26px');if(it[2]){var i=document.createElement('i');i.textContent=it[2];b.appendChild(i)}d.appendChild(sm);d.appendChild(b);box.appendChild(d)});
+}
+function renderStats(){renderStats1();renderStats2()}
+function renderStats1(){
   var o=stn(E.out),s=stn(E.sup),r=stn(E.ret);
   var items=[['Zewnątrz',o==null?'-':o.toFixed(1),'°C'],['Zasilanie',s==null?'-':s.toFixed(1),'°C'],['Powrót',r==null?'-':r.toFixed(1),'°C'],['Różnica',(s!=null&&r!=null)?(s-r).toFixed(1):'-','K'],['Sprężarka',st(E.comp)||'-',''],['Grzałka',st(E.aux)==='on'?'zablokowana':(st(E.aux)==='off'?'dozwolona':'-'),'']];
   var box=$('stats');box.textContent='';

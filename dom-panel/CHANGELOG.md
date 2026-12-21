@@ -1,3 +1,6 @@
+## 0.2.66
+- Poprawka wydania 0.2.65: serwer podawał starą wersję, więc przeglądarki trzymały stary panel i nie pokazywały stylu „Miękki” ani przycisku słońce/księżyc.
+
 ## 0.2.65
 - Nowy styl „Miękki” (soft UI): wypukłe karty i przyciski, wciśnięte pola, suwaki i włączone kafelki, jedna jasna powierzchnia. Działa w trybie jasnym i ciemnym.
 - Przycisk słońce/księżyc w górnym pasku (i w nagłówku telefonu) przełącza jasny i ciemny od ręki; „Auto” nadal w Ustawienia › Kolory.

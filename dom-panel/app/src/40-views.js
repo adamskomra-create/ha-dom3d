@@ -9,7 +9,7 @@ function topBar() {
     <div class="tb-l">${HAK.inHA() ? `<button class="tb-side tb-full ${HAK.want() ? 'on' : ''}" data-act="haFull" aria-pressed="${HAK.want()}" aria-label="${HAK.want() ? 'Zakończ pełny ekran' : 'Pełny ekran'}" title="${HAK.want() ? 'Zakończ pełny ekran' : 'Pełny ekran'}">${ic(HAK.want() ? 'shrink' : 'expand', 18)}</button>` : ''}${HAK.active() ? `<button class="tb-side tb-ha" data-act="haMenu" aria-label="Menu Home Assistant" title="Menu Home Assistant">${ic('menu', 18)}</button>` : ''}<button class="tb-side ${S.dev.sideOff ? '' : 'on'}" data-act="sidebar" aria-pressed="${!S.dev.sideOff}" aria-label="${S.dev.sideOff ? 'Pokaż' : 'Ukryj'} lewą kolumnę" title="${S.dev.sideOff ? 'Pokaż' : 'Ukryj'} lewą kolumnę">${ic('sidebar', 18)}</button><b class="tb-time">${hhmm(d)}</b><span>${esc(dateLine(d))}</span><span class="crumb">Dom / ${esc(S.view === 'home' ? 'Przegląd' : (VIEWS.find((v) => v[0] === S.view) || VIEWS[0])[1])}</span></div>
     <div class="tb-c">${iss.slice(0, 2).map((x) => `<button class="pill ${x.lv}" ${x.act ? `data-act="${esc(x.act)}"` : ''}>${ic(x.icon, 16)}<span>${esc(x.t)}</span></button>`).join('')}</div>
     <div class="tb-r">${Number.isFinite(out) ? `<span class="tb-w">${ic(w && /sun|clear/.test(w.key || '') ? (isNight() ? 'moon' : 'sun') : 'cloud', 18)}${f1(out, 0)}°${w ? ' · ' + esc(w.cond) : ''}</span>` : ''}<span class="avs">${people}</span>
-      <button class="tb-btn" data-act="go:settings" aria-label="Ustawienia">${ic('gear', 20)}</button></div>
+      ${darkNow() ? `<button class="tb-btn tb-mode" data-act="theme:light" aria-label="Tryb jasny" title="Tryb jasny">${ic('sun', 20)}</button>` : `<button class="tb-btn tb-mode" data-act="theme:dark" aria-label="Tryb ciemny" title="Tryb ciemny">${ic('moon', 20)}</button>`}<button class="tb-btn" data-act="go:settings" aria-label="Ustawienia">${ic('gear', 20)}</button></div>
   </header>`;
 }
 // lewa kolumna: pogoda teraz i na kilka dni, kto jest w domu, najbliższe wydarzenia z kalendarzy
@@ -98,7 +98,7 @@ function viewHome(wide) {
   const X = index(); const cams = X.cameras;
   const iss = issues();
   const head = wide ? `<header class="vh"><div><h1>${greet()}</h1></div></header>${statusChips()}`
-    : `<header class="lt"><div><span class="eyebrow">${esc(dateLine())} · ${hhmm(new Date())}</span><h1>Dom</h1></div><button class="lt-btn" data-act="go:settings" aria-label="Ustawienia">${ic('gear', 22)}</button></header>
+    : `<header class="lt"><div><span class="eyebrow">${esc(dateLine())} · ${hhmm(new Date())}</span><h1>Dom</h1></div><div class="lt-bs">${darkNow() ? `<button class="lt-btn tb-mode" data-act="theme:light" aria-label="Tryb jasny" title="Tryb jasny">${ic('sun', 22)}</button>` : `<button class="lt-btn tb-mode" data-act="theme:dark" aria-label="Tryb ciemny" title="Tryb ciemny">${ic('moon', 22)}</button>`}<button class="lt-btn" data-act="go:settings" aria-label="Ustawienia">${ic('gear', 22)}</button></div></header>
        ${iss.length ? `<button class="banner ${iss[0].lv}" ${iss[0].act ? `data-act="${esc(iss[0].act)}"` : ''}>${ic(iss[0].icon, 18)}<span>${esc(iss[0].t)}</span>${ic('right', 16)}</button>` : ''}
        ${statusChips()}
        <section class="card hero-card"><div class="hc-t"><div><b class="hc-big">${f1(houseTemp().t)}°</b><span>w domu · ${f1(outside(), 0)}° na zewnątrz</span></div></div>${hero(true)}
@@ -487,7 +487,7 @@ function viewSettings(wide) {
   const row = (label, sub, ctl) => `<div class="set"><div><b>${label}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</div>${ctl}</div>`;
   return `<div class="view settings">${viewHead('Ustawienia|panelu', 'Ten ekran zapamiętuje swoje ustawienia osobno.')}
     <section class="card set-card"><div class="w-h">${ic('sun', 18)}<span>Wygląd</span></div>
-      ${row('Styl', PIN.style ? 'Ten pulpit ma swój styl na stałe. Zmiana tutaj działa do odświeżenia strony.' : 'Klasyczny jak Tesla i Apple, Studio z grafitem i gradientami albo Kineskop: telewizor, zielony fosfor, rybie oko', seg([['classic', 'Klasyczny'], ['studio', 'Studio'], ['crt', 'Kineskop']], D.style, 'style:', 'Styl'))}
+      ${row('Styl', PIN.style ? 'Ten pulpit ma swój styl na stałe. Zmiana tutaj działa do odświeżenia strony.' : 'Klasyczny jak Tesla i Apple, Studio z grafitem i gradientami, Miękki (soft UI, wypukłe i wciśnięte kształty, jasny i ciemny) albo Kineskop: telewizor, zielony fosfor, rybie oko', seg([['classic', 'Klasyczny'], ['studio', 'Studio'], ['soft', 'Miękki'], ['crt', 'Kineskop']], D.style, 'style:', 'Styl'))}
       ${D.style === 'crt' ? row('Telewizor', PIN.tv ? 'Ten pulpit ma swój telewizor na stałe. Zmiana tutaj działa do odświeżenia strony.' : 'Na szerokim ekranie panel siedzi w szybie telewizora', seg([['wall', 'W ścianie'], ['esper', 'Esper']], D.tv, 'tv:', 'Telewizor')) : ''}
       ${D.style === 'crt' ? row('Dźwięki', 'Własne dźwięki terminala: klawisze, przybliżanie, zdjęcie, włączenie lampy, alarm garażu i bramy. 22:00-6:30 tylko ciche alarmy.', sw(D.sfx, 'sfx', 'Dźwięki')) : ''}
       ${D.style === 'crt' ? row('Rybie oko', 'Wypukła szyba kineskopu. Wyłącz, jeśli tablet zwalnia.', seg([['0', 'Wyłączone'], ['1', 'Lekkie'], ['2', 'Mocne']], String(D.fish), 'fish:', 'Rybie oko')) : ''}

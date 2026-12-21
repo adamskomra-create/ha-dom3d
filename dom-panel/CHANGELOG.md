@@ -1,3 +1,8 @@
+## 0.2.65
+- Nowy styl „Miękki” (soft UI): wypukłe karty i przyciski, wciśnięte pola, suwaki i włączone kafelki, jedna jasna powierzchnia. Działa w trybie jasnym i ciemnym.
+- Przycisk słońce/księżyc w górnym pasku (i w nagłówku telefonu) przełącza jasny i ciemny od ręki; „Auto” nadal w Ustawienia › Kolory.
+- Pulpit ze stałym stylem: `?style=soft`.
+
 ## 0.2.64
 - Brama: ostrzeżenie „nie wiem, czy jest zamknięta” na pulpicie, gdy po sygnale czujnik nie potwierdził ruchu (input_boolean.brama_stan_niepewny).
 

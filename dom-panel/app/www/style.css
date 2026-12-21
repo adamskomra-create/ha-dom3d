@@ -1225,3 +1225,66 @@ html.crt .plug-pw { border-radius: 4px; } html.crt .plug-pw.on { background: var
 .cam-slot .slot-in span { font-size: 12px; max-width: 26ch; }
 .main.phone .cam-slot .slot-in span { display: none; }
 .v-temp { opacity: .85; }
+
+/* ==================================================================== STYL MIĘKKI (soft UI)
+   Jedna jasna powierzchnia, kształty wypukłe (karty, przyciski) i wciśnięte (pola, suwaki, włączone kafelki).
+   Jasny i ciemny tryb: przycisk słońce/księżyc w górnym pasku albo Ustawienia › Kolory. */
+[data-style="soft"] { --r: 22px; --r-sm: 16px; --font: "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+[data-style="soft"][data-theme="light"] {
+  --bg: #E7E6E3; --side: #E7E6E3; --card: #E7E6E3; --card2: #EEEDEA; --glass: #E7E6E3;
+  --ink: #2B2B29; --ink2: #47463F; --mute: #67655F; --faint: #A3A19B; --line: rgba(0, 0, 0, .05);
+  --fill: rgba(0, 0, 0, .045); --fill2: rgba(0, 0, 0, .09); --seg-on: #EFEEEB;
+  --acc: #E8603C; --acc-fg: #FFFFFF; --acc-ink: #B8381A; --acc-soft: rgba(232, 96, 60, .12);
+  --warm: #E8603C; --warm-ink: #B8381A; --warm-soft: rgba(232, 96, 60, .14);
+  --tile: #E7E6E3; --tile-on: #E7E6E3; --tile-on-ink: #2B2B29;
+  --heat: #E8603C; --heat2: #F2A25C; --heat-soft: rgba(232, 96, 60, .12); --heat-ink: #B8381A;
+  --ok: #2B8F57; --ok-soft: rgba(43, 143, 87, .13); --warn: #C2570F; --warn-soft: rgba(194, 87, 15, .14); --bad: #CC2F25; --bad-soft: rgba(204, 47, 37, .12);
+  --nm-lo: #C8C7C3; --nm-hi: #F8F7F4;
+}
+[data-style="soft"][data-theme="dark"] {
+  --bg: #25262A; --side: #25262A; --card: #25262A; --card2: #2B2C31; --glass: #25262A;
+  --ink: #ECEBE8; --ink2: #CFCEC9; --mute: #A4A3A9; --faint: #6E6D74; --line: rgba(255, 255, 255, .05);
+  --fill: rgba(0, 0, 0, .18); --fill2: rgba(255, 255, 255, .1); --seg-on: #2E2F34;
+  --acc: #FF7A55; --acc-fg: #1A1B1E; --acc-ink: #FF9A7B; --acc-soft: rgba(255, 122, 85, .16);
+  --warm: #FF7A55; --warm-ink: #FF9A7B; --warm-soft: rgba(255, 122, 85, .16);
+  --tile: #25262A; --tile-on: #25262A; --tile-on-ink: #ECEBE8;
+  --heat: #FF7A55; --heat2: #FFB066; --heat-soft: rgba(255, 122, 85, .16); --heat-ink: #FF9A7B;
+  --ok: #4BD07E; --ok-soft: rgba(75, 208, 126, .14); --warn: #FFAA2B; --warn-soft: rgba(255, 170, 43, .16); --bad: #FF6A5E; --bad-soft: rgba(255, 90, 78, .16);
+  --nm-lo: #17181B; --nm-hi: #35363C;
+}
+[data-style="soft"] {
+  --nm-raise: 7px 7px 14px var(--nm-lo), -7px -7px 14px var(--nm-hi);
+  --nm-raise-sm: 4px 4px 9px var(--nm-lo), -4px -4px 9px var(--nm-hi);
+  --nm-sink: inset 5px 5px 10px var(--nm-lo), inset -5px -5px 10px var(--nm-hi);
+  --sh: var(--nm-raise); --sh-tile: var(--nm-raise);
+}
+[data-style="soft"] body { background: var(--bg); }
+[data-style="soft"] .side { background: var(--bg); box-shadow: var(--nm-sink); border-radius: 28px; }
+[data-style="soft"] .card, [data-style="soft"] .stat, [data-style="soft"] .hero-card { box-shadow: var(--nm-raise); border: 0; }
+[data-style="soft"] .tile { background: var(--bg); box-shadow: var(--nm-raise-sm); }
+[data-style="soft"] .tile .ti { background: var(--bg); box-shadow: var(--nm-sink); color: var(--mute); }
+[data-style="soft"] .tile.on { background: var(--bg); color: var(--ink); box-shadow: var(--nm-sink); }
+[data-style="soft"] .tile.on .ti { background: var(--bg); box-shadow: var(--nm-raise-sm); color: var(--warm); }
+[data-style="soft"] .tile.on .ts { color: var(--warm-ink); }
+[data-style="soft"] .tile:active { transform: scale(.98); }
+[data-style="soft"] .qi { background: var(--bg); box-shadow: var(--nm-raise-sm); color: var(--ink); }
+[data-style="soft"] .qb.on .qi { box-shadow: var(--nm-sink); color: var(--warm); background: var(--bg); }
+[data-style="soft"] .seg { background: var(--bg); box-shadow: var(--nm-sink); border-radius: 999px; padding: 4px; }
+[data-style="soft"] .seg button { border-radius: 999px; color: var(--mute); }
+[data-style="soft"] .seg button.on { background: var(--seg-on); color: var(--ink); box-shadow: 3px 3px 6px var(--nm-lo), -3px -3px 6px var(--nm-hi); }
+[data-style="soft"] .sw { background: var(--bg); box-shadow: var(--nm-sink); }
+[data-style="soft"] .sw i { background: var(--seg-on); box-shadow: 2px 2px 4px var(--nm-lo), -1px -1px 3px var(--nm-hi); }
+[data-style="soft"] .sw.on { background: var(--bg); }
+[data-style="soft"] .sw.on i { background: var(--acc); box-shadow: 2px 2px 4px var(--nm-lo); }
+[data-style="soft"] .tb-btn, [data-style="soft"] .lt-btn, [data-style="soft"] .tb-side { background: var(--bg); box-shadow: var(--nm-raise-sm); color: var(--ink2); }
+[data-style="soft"] .tb-btn:active, [data-style="soft"] .lt-btn:active, [data-style="soft"] .tb-side.on { box-shadow: var(--nm-sink); }
+[data-style="soft"] .tb-mode { color: var(--warm); }
+[data-style="soft"] .pill, [data-style="soft"] .chip, [data-style="soft"] .status { background: var(--bg); box-shadow: var(--nm-raise-sm); }
+[data-style="soft"] .chip.on { box-shadow: var(--nm-sink); color: var(--warm-ink); }
+[data-style="soft"] .dock { background: var(--bg); border-top: 0; box-shadow: 0 -4px 12px var(--nm-lo); -webkit-backdrop-filter: none; backdrop-filter: none; }
+[data-style="soft"] .dk.on { background: var(--bg); box-shadow: var(--nm-sink); color: var(--warm); }
+[data-style="soft"] .eb-col { background: var(--bg); box-shadow: var(--nm-sink); border-radius: 999px; }
+[data-style="soft"] .eb-col i.p { background: var(--warm); }
+[data-style="soft"] .tbig { font-weight: 300; }
+[data-style="soft"] .lt h1, [data-style="soft"] .vh h1 { font-weight: 600; letter-spacing: -.04em; }
+.lt-bs { display: flex; gap: 10px; align-items: flex-end; }

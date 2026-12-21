@@ -1,9 +1,9 @@
 # Dom - panel domu
 
 Panel domu w stylu ekranu Tesli i aplikacji Apple Home. Dane bierze na żywo z Home Assistant, niczego nie dubluje.
-Jasny w dzień, ciemny 22:00-6:30 (albo na stałe). Trzy style do wyboru: Klasyczny, Studio i Kineskop (telewizor, zielony fosfor, wypukła szyba) - każde urządzenie wybiera w Ustawieniach. W Kineskopie są dwa telewizory (W ścianie, Esper) i trzy stopnie rybiego oka (Wyłączone, Lekkie, Mocne).
+Jasny w dzień, ciemny 22:00-6:30 (albo na stałe); przycisk słońce/księżyc w górnym pasku przełącza tryb od ręki. Cztery style do wyboru: Klasyczny, Studio, Miękki (soft UI, wypukłe i wciśnięte kształty) i Kineskop (telewizor, zielony fosfor, wypukła szyba) - każde urządzenie wybiera w Ustawieniach. W Kineskopie są dwa telewizory (W ścianie, Esper) i trzy stopnie rybiego oka (Wyłączone, Lekkie, Mocne).
 
-Osobny pulpit z ustalonym stylem: karta „Strona internetowa” z adresem `/local/dom-panel/start.html?style=studio` (Studio) albo `/local/dom-panel/start.html?style=crt&tv=esper` (Kineskop w telewizorze Esper). Parametr `tv` przyjmuje `wall` albo `esper`.
+Osobny pulpit z ustalonym stylem: karta „Strona internetowa” z adresem `/local/dom-panel/start.html?style=studio` (Studio), `?style=soft` (Miękki) albo `/local/dom-panel/start.html?style=crt&tv=esper` (Kineskop w telewizorze Esper). Parametr `tv` przyjmuje `wall` albo `esper`.
 
 Pełny ekran działa we wszystkich pulpitach HA: dodatek dodaje zasób Lovelace `/local/dom-panel/dom-fullscreen.js` z przyciskiem w górnym pasku. Na kontach bez uprawnień administratora (np. tablet) pełny ekran jest domyślnie włączony.
 

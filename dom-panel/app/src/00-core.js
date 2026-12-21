@@ -5,7 +5,7 @@ const $sheet = document.getElementById('sheet');
 const qs = new URLSearchParams(location.search);
 // pulpit może mieć styl i telewizor na stałe (Dom Studio, Dom Esper): wtedy nie nadpisują ustawień tego urządzenia
 const PIN = {
-  style: ['classic', 'studio', 'crt'].includes(qs.get('style')) ? qs.get('style') : '',
+  style: ['classic', 'studio', 'crt', 'soft'].includes(qs.get('style')) ? qs.get('style') : '',
   tv: ['wall', 'esper'].includes(qs.get('tv')) ? qs.get('tv') : '',
 };
 const LS = {

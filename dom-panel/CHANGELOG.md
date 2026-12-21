@@ -1,3 +1,6 @@
+## 0.2.67
+- Nowy widok „Podłogówka”: animowany schemat rozdzielaczy (parter, 1 i 2 piętro, po 10 pętli), przepływy, zawory, etykiety i wzór na temperaturę zasilania. Adres: /local/dom-panel/podlogowka.html
+
 ## 0.2.66
 - Poprawka wydania 0.2.65: serwer podawał starą wersję, więc przeglądarki trzymały stary panel i nie pokazywały stylu „Miękki” ani przycisku słońce/księżyc.
 

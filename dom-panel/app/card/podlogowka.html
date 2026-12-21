@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Podłogówka</title>
+<style>
+:root{--bg:#0a0a0b;--ink:#ececee;--mut:#7d8089;--line:rgba(255,255,255,.14);--hot:#ff5a4d;--cold:#4aa3ff;--ok:#3ddc97;--warn:#ffb020;--red:#e82127}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:300 15px/1.45 -apple-system,"Helvetica Neue","Segoe UI",Roboto,sans-serif;letter-spacing:.01em}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.wrap{max-width:1180px;margin:0 auto;padding:22px 18px 70px}
+h1{font-weight:200;font-size:26px;letter-spacing:.18em;text-transform:uppercase;margin:0 0 2px}
+.sub{color:var(--mut);font-size:12px;letter-spacing:.08em}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:2px;margin:22px 0 10px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.st{padding:14px 4px}
+.st small{display:block;color:var(--mut);font-size:11px;letter-spacing:.14em;text-transform:uppercase}
+.st b{font-weight:200;font-size:34px;letter-spacing:0}
+.st b i{font-style:normal;font-size:14px;color:var(--mut);margin-left:3px}
+.tabs{display:flex;gap:26px;margin:20px 0 6px;overflow-x:auto}
+.tabs button{background:none;border:0;border-bottom:1px solid transparent;color:var(--mut);font:inherit;font-size:13px;letter-spacing:.16em;text-transform:uppercase;padding:8px 0;cursor:pointer;white-space:nowrap}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--red)}
+.scroll{overflow-x:auto}
+svg.sch{display:block;width:100%;min-width:820px;height:auto}
+svg text{font-family:inherit;fill:var(--ink)}
+.flow{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:2.2}
+.dash{stroke-dasharray:2 11;animation:mv linear infinite}
+@keyframes mv{to{stroke-dashoffset:-13}}
+.chip{cursor:pointer}
+.chip rect{fill:rgba(255,255,255,.02);stroke:var(--line);transition:stroke .2s}
+.chip:hover rect{stroke:rgba(255,255,255,.4)}
+.chip.sel rect{stroke:#fff}
+.panel{border-top:1px solid var(--line);margin-top:26px;padding-top:20px}
+.panel h2{font-weight:200;letter-spacing:.14em;text-transform:uppercase;font-size:15px;margin:0 0 14px}
+.f{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:16px 22px}
+.f label{display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut)}
+.f input,.f textarea{width:100%;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);font:inherit;font-size:17px;padding:6px 0;outline:none;border-radius:0}
+.f input:focus,.f textarea:focus{border-bottom-color:#fff}
+.f .w{grid-column:1/-1}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.btn{background:none;border:1px solid var(--line);color:var(--ink);font:inherit;font-size:12px;letter-spacing:.14em;text-transform:uppercase;padding:10px 18px;border-radius:999px;cursor:pointer}
+.btn:hover{border-color:#fff}
+.note{color:var(--mut);font-size:13px;margin:8px 0 0}
+.badge{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;background:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);font-weight:300}
+th{color:var(--mut);font-size:11px;letter-spacing:.12em;text-transform:uppercase}
+.labs{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.lab{border:1px solid var(--line);border-radius:10px;padding:12px;text-align:center}
+.lab b{display:block;font-weight:200;font-size:34px;letter-spacing:.06em}
+.lab span{font-size:12px;color:var(--mut)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Podłogówka</h1>
+  <div class="sub" id="sync">...</div>
+  <div class="stats" id="stats"></div>
+  <div class="tabs" id="tabs"></div>
+  <div class="scroll"><svg class="sch" id="sch" viewBox="0 0 1100 440" role="img" aria-label="Schemat rozdzielacza"></svg></div>
+  <div class="panel" id="edit"></div>
+  <div class="panel" id="curve"></div>
+  <div class="panel" id="labels"></div>
+</div>
+<script>
+(function(){
+var FL=[{k:'p',n:'Parter',c:'P'},{k:'1',n:'1 piętro',c:'1'},{k:'2',n:'2 piętro',c:'2'}];
+var E={out:'sensor.boiler_outside_temperature',sup:'sensor.boiler_current_flow_temperature',ret:'sensor.boiler_return_temperature',comp:'sensor.boiler_compressor_activity',aux:'switch.boiler_disable_aux_heater',pow:'sensor.boiler_compressor_power_output'};
+var KEY='podlogowka';
+var S={loops:{},floor:'p',sel:null,loaded:false};
+var $=function(i){return document.getElementById(i)};
+var NS='http://www.w3.org/2000/svg';
+
+function pad(n){return (n<10?'0':'')+n}
+function num(v){var x=parseFloat(String(v==null?'':v).replace(',','.'));return isNaN(x)?null:x}
+function code(l){return FL.find(function(f){return f.k===l.floor}).c+'-'+pad(l.n)}
+function loopsOf(k){return Object.keys(S.loops).map(function(i){return S.loops[i]}).filter(function(l){return l.floor===k}).sort(function(a,b){return a.n-b.n})}
+function mk(t,a,p){var e=document.createElementNS(NS,t);for(var k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e}
+function tx(p,x,y,s,size,o){var e=mk('text',{x:x,y:y,'text-anchor':'middle','font-size':size,'font-weight':o&&o.w||300},p);e.textContent=s;if(o&&o.f)e.setAttribute('fill',o.f);if(o&&o.ls)e.setAttribute('letter-spacing',o.ls);return e}
+
+/* ---- HA ---- */
+function hass(){try{var h=parent!==window&&parent.document.querySelector('home-assistant');return h&&h.hass||null}catch(e){return null}}
+function st(id){var h=hass();return h&&h.states[id]?h.states[id].state:null}
+function stn(id){var s=st(id);return s==null?null:num(s)}
+function tempSensors(){var h=hass();if(!h)return[];return Object.keys(h.states).filter(function(k){return k.indexOf('sensor.')===0&&h.states[k].attributes.device_class==='temperature'}).map(function(k){return {id:k,n:h.states[k].attributes.friendly_name||k}})}
+
+var saveT=null;
+function persist(){
+  clearTimeout(saveT);
+  saveT=setTimeout(function(){
+    if(!S.loaded)return;
+    var h=hass();
+    if(h){h.callWS({type:'frontend/set_user_data',key:KEY,value:S.loops}).then(function(){$('sync').textContent='Zapisano w Home Assistant'}).catch(function(){$('sync').textContent='Błąd zapisu'})}
+    else{try{localStorage.setItem(KEY,JSON.stringify(S.loops));$('sync').textContent='Zapis lokalny (poza Home Assistant)'}catch(e){}}
+  },400);
+}
+function seed(){
+  FL.forEach(function(f){for(var i=1;i<=10;i++){var id=f.k+'-'+pad(i);S.loops[id]={id:id,floor:f.k,n:i,room:'',area:'',coef:'1',flow:'',target:'',valve:'',tret:'',troom:'',sensor:'',note:''}}});
+}
+async function load(){
+  var h=hass(),v=null;
+  try{
+    if(h){var r=await h.callWS({type:'frontend/get_user_data',key:KEY});v=r&&r.value}
+    else{v=JSON.parse(localStorage.getItem(KEY)||'null')}
+  }catch(e){v=null;if(h){$('sync').textContent='Nie udało się wczytać zapisu';return}}
+  if(v&&typeof v==='object'&&Object.keys(v).length)S.loops=v;else{seed();}
+  S.loaded=true;
+  if(!v||!Object.keys(v).length)persist();
+  $('sync').textContent=h?'Połączono z Home Assistant':'Tryb lokalny (bez Home Assistant)';
+  renderAll();
+}
+
+/* ---- logika ---- */
+function totalFlow(k){return loopsOf(k).reduce(function(s,l){return s+(num(l.flow)||0)},0)}
+function calcTarget(l){
+  var t=num(l.target);if(t!=null)return t;
+  var list=loopsOf(l.floor),W=0;
+  list.forEach(function(x){var a=num(x.area);if(a)W+=a*(num(x.coef)||1)});
+  var tot=totalFlow(l.floor),a=num(l.area);
+  if(!W||!a||!tot)return null;
+  return tot*a*(num(l.coef)||1)/W;
+}
+function status(l){
+  var f=num(l.flow),t=calcTarget(l);
+  if(f==null||t==null||t<=0)return{c:'#7d8089',t:'brak pomiaru'};
+  var d=(f-t)/t*100;
+  if(Math.abs(d)<=15)return{c:'#3ddc97',t:'OK '+(d>0?'+':'')+d.toFixed(0)+'%'};
+  return d>0?{c:'#ff5a4d',t:'za dużo +'+d.toFixed(0)+'% - przymknąć'}:{c:'#4aa3ff',t:'za mało '+d.toFixed(0)+'% - otworzyć'};
+}
+function roomTemp(l){return l.sensor?stn(l.sensor):num(l.troom)}
+
+/* ---- widok: statystyki ---- */
+function renderStats(){
+  var o=stn(E.out),s=stn(E.sup),r=stn(E.ret);
+  var items=[['Zewnątrz',o==null?'-':o.toFixed(1),'°C'],['Zasilanie',s==null?'-':s.toFixed(1),'°C'],['Powrót',r==null?'-':r.toFixed(1),'°C'],['Różnica',(s!=null&&r!=null)?(s-r).toFixed(1):'-','K'],['Sprężarka',st(E.comp)||'-',''],['Grzałka',st(E.aux)==='on'?'zablokowana':(st(E.aux)==='off'?'dozwolona':'-'),'']];
+  var box=$('stats');box.textContent='';
+  items.forEach(function(it){var d=document.createElement('div');d.className='st';var sm=document.createElement('small');sm.textContent=it[0];var b=document.createElement('b');b.textContent=it[1];if(it[2]){var i=document.createElement('i');i.textContent=it[2];b.appendChild(i)}if(it[1].length>6)b.style.fontSize='22px';d.appendChild(sm);d.appendChild(b);box.appendChild(d)});
+}
+
+/* ---- widok: schemat ---- */
+function renderTabs(){
+  var t=$('tabs');t.textContent='';
+  FL.forEach(function(f){var b=document.createElement('button');b.textContent=f.n;b.className=S.floor===f.k?'on':'';b.onclick=function(){S.floor=f.k;S.sel=null;renderAll()};t.appendChild(b)});
+}
+function renderSchema(){
+  var svg=$('sch');svg.textContent='';
+  var list=loopsOf(S.floor),N=list.length||10,W=1100;
+  var x0=185,dx=(W-x0-40)/Math.max(N,1),ySup=62,yRet=292,sup=stn(E.sup),ret=stn(E.ret);
+  var defs=mk('defs',{},svg);
+  var g=mk('linearGradient',{id:'gr',gradientUnits:'userSpaceOnUse',x1:0,y1:ySup,x2:0,y2:yRet},defs);
+  mk('stop',{offset:'0','stop-color':'#ff5a4d'},g);mk('stop',{offset:'1','stop-color':'#4aa3ff'},g);
+  var gf=mk('filter',{id:'gl',x:'-20%',y:'-20%',width:'140%',height:'140%'},defs);mk('feGaussianBlur',{stdDeviation:'2.2'},gf);
+  var tot=totalFlow(S.floor),spd=tot>0?Math.max(0.6,Math.min(5,3/(tot/10))):4;
+  // pompa ciepła
+  var hp=mk('g',{},svg);
+  mk('rect',{x:16,y:ySup-30,width:90,height:yRet-ySup+60,rx:14,fill:'none',stroke:'rgba(255,255,255,.14)'},hp);
+  tx(hp,61,(ySup+yRet)/2-6,'POMPA',11,{ls:2,f:'#7d8089'});tx(hp,61,(ySup+yRet)/2+12,'CIEPŁA',11,{ls:2,f:'#7d8089'});
+  // belki
+  function bar(y,col,label,val,rev){
+    mk('line',{x1:106,y1:y,x2:W-24,y2:y,stroke:'rgba(255,255,255,.16)','stroke-width':9,'stroke-linecap':'round'},svg);
+    var l=mk('line',{x1:rev?W-24:106,y1:y,x2:rev?106:W-24,y2:y,stroke:col,'stroke-width':2.2,'stroke-linecap':'round','class':'flow dash'},svg);
+    l.style.animationDuration=spd.toFixed(2)+'s';
+    var t=tx(svg,x0-20,y-14,label+(val==null?'':'  '+val.toFixed(1)+'°C'),11,{ls:2,f:col});t.setAttribute('text-anchor','start');
+  }
+  bar(ySup,'#ff5a4d','ZASILANIE',sup,false);
+  bar(yRet,'#4aa3ff','POWRÓT',ret,true);
+  list.forEach(function(l,i){
+    var cx=x0+dx*i+dx/2,s=status(l),f=num(l.flow);
+    var sel=S.sel===l.id;
+    var amp=Math.min(26,dx/2-8),y1=ySup+22,y2=yRet-22,n=6,step=(y2-y1)/n;
+    var d='M'+cx+','+ySup+' V'+y1;
+    for(var k=0;k<n;k++){var xx=cx+(k%2?-amp:amp);d+=' L'+xx+','+(y1+step*(k+.5))+' L'+cx+','+(y1+step*(k+1))}
+    d+=' V'+yRet;
+    mk('path',{d:d,fill:'none',stroke:'rgba(255,255,255,.10)','stroke-width':7,'stroke-linecap':'round','stroke-linejoin':'round'},svg);
+    var p=mk('path',{d:d,stroke:'url(#gr)','class':'flow'+((f==null||f>0)?' dash':'')},svg);
+    var dur=f&&f>0?Math.max(.7,Math.min(6,4/f)):4;p.style.animationDuration=dur.toFixed(2)+'s';
+    if(f===0)p.style.opacity='.25';
+    // chip
+    var ch=mk('g',{'class':'chip'+(sel?' sel':''),transform:'translate('+(cx-dx/2+4)+','+(yRet+22)+')'},svg);
+    var w=dx-8;mk('rect',{x:0,y:0,width:w,height:104,rx:12},ch);
+    mk('circle',{cx:12,cy:13,r:3.2,fill:s.c},ch);
+    tx(ch,w/2,44,code(l),24,{w:200});
+    var rn=l.room||'-';if(rn.length>12)rn=rn.slice(0,11)+'…';
+    tx(ch,w/2,62,rn,11,{f:'#7d8089'});
+    tx(ch,w/2,82,f==null?'-':f.toFixed(1)+' l/min',11);
+    var rt=roomTemp(l);var tt=num(l.troom);
+    tx(ch,w/2,97,rt==null?'':rt.toFixed(1)+'°C',11,{f:'#7d8089'});
+    ch.onclick=function(){S.sel=l.id;renderAll()};
+    var hit=mk('rect',{x:0,y:0,width:w,height:104,fill:'transparent'},ch);
+  });
+}
+
+/* ---- widok: edytor ---- */
+function renderEdit(){
+  var p=$('edit');p.textContent='';
+  var h=document.createElement('h2');
+  var l=S.sel&&S.loops[S.sel];
+  if(!l){h.textContent='Wybierz pętlę na schemacie';p.appendChild(h);var n=document.createElement('p');n.className='note';n.textContent='Kliknij numer pętli pod rozdzielaczem, żeby wpisać pomieszczenie, długość, przepływ i ustawienie zaworu. Numeruj pętle od zasilania w jedną stronę i trzymaj ten sam kierunek na wszystkich piętrach.';p.appendChild(n);return}
+  var s=status(l);var b=document.createElement('span');b.className='badge';b.style.background=s.c;h.appendChild(b);h.appendChild(document.createTextNode('Pętla '+code(l)+'  -  '+s.t));p.appendChild(h);
+  var f=document.createElement('div');f.className='f';
+  var sens=tempSensors();
+  function fld(k,label,wide,ta,list){
+    var lb=document.createElement('label');if(wide)lb.className='w';lb.textContent=label;
+    var i=document.createElement(ta?'textarea':'input');if(ta)i.rows=2;i.value=l[k]==null?'':l[k];
+    if(list){i.setAttribute('list','sensors')}
+    i.onchange=function(){l[k]=i.value.trim();persist();renderSchema();renderStats();renderLabels();updHead()};
+    lb.appendChild(i);f.appendChild(lb);
+  }
+  fld('room','Pomieszczenie');fld('area','Powierzchnia podłogi [m²]');fld('coef','Wsp. strat (łazienka 1,3 / zwykły 1)');
+  fld('length','Długość pętli [m]');fld('flow','Przepływ zmierzony [l/min]');fld('target','Przepływ docelowy [l/min] (puste = wyliczy)');
+  fld('valve','Ustawienie zaworu (obroty / podziałka)');fld('tret','Temp. powrotu pętli [°C]');fld('troom','Temp. w pokoju ręcznie [°C]');
+  fld('sensor','Czujnik temperatury z HA (id encji)',true,false,true);
+  fld('note','Uwagi',true,true);
+  p.appendChild(f);
+  var dl=document.createElement('datalist');dl.id='sensors';sens.forEach(function(x){var o=document.createElement('option');o.value=x.id;o.label=x.n;dl.appendChild(o)});p.appendChild(dl);
+  var t=calcTarget(l);
+  var n=document.createElement('p');n.className='note';
+  n.textContent=t==null?'Przepływ docelowy wyliczy się z powierzchni i współczynnika po wpisaniu przepływów na całym piętrze.':'Docelowy przepływ tej pętli: '+t.toFixed(2)+' l/min (suma zmierzona na piętrze '+totalFlow(l.floor).toFixed(1)+' l/min dzielona wg powierzchni × współczynnik).';
+  p.appendChild(n);
+}
+function updHead(){var h=$('edit').querySelector('h2');var l=S.loops[S.sel];if(h&&l){var s=status(l);h.lastChild.textContent='Pętla '+code(l)+'  -  '+s.t;h.firstChild.style.background=s.c}}
+
+/* ---- krzywa ---- */
+var A=10.5,REF=15.5,SPREAD=4.5;
+function needFlow(tOut,tRoom){var dt=tRoom-tOut;if(dt<=0)return tRoom+SPREAD/2;return tRoom+A*Math.pow(dt/REF,0.909)+SPREAD/2}
+function renderCurve(){
+  var p=$('curve');p.textContent='';
+  var h=document.createElement('h2');h.textContent='Jaka temperatura zasilania, żeby było 21 °C';p.appendChild(h);
+  var t=document.createElement('table');var hd=document.createElement('tr');
+  ['Zewnątrz [°C]','20 °C','21 °C','22 °C'].forEach(function(x){var th=document.createElement('th');th.textContent=x;hd.appendChild(th)});t.appendChild(hd);
+  [10,5,0,-5,-10,-15,-18].forEach(function(o){var r=document.createElement('tr');[o,needFlow(o,20),needFlow(o,21),needFlow(o,22)].forEach(function(v,i){var td=document.createElement('td');td.textContent=i?v.toFixed(1):v;r.appendChild(td)});t.appendChild(r)});
+  p.appendChild(t);
+  var n=document.createElement('p');n.className='note';
+  n.textContent='Wzór: Tzas = Tpokój + 10,5 × ((Tpokój - Tzewn) / 15,5)^0,91 + 2,25. Stałe wyliczone z pracy instalacji 20 grudnia i wymagają potwierdzenia po wyrównaniu pętli. Im wyższe zasilanie, tym gorszy współczynnik COP, więc najtaniej jest trzymać możliwie niskie zasilanie i dobrze rozprowadzić wodę po pętlach.';
+  p.appendChild(n);
+}
+
+/* ---- etykiety / tabela ---- */
+function renderLabels(){
+  var p=$('labels');p.textContent='';
+  var h=document.createElement('h2');h.textContent='Etykiety - '+FL.find(function(f){return f.k===S.floor}).n;p.appendChild(h);
+  var g=document.createElement('div');g.className='labs';
+  loopsOf(S.floor).forEach(function(l){var d=document.createElement('div');d.className='lab';var b=document.createElement('b');b.textContent=code(l);var s=document.createElement('span');s.textContent=l.room||'\u00a0';d.appendChild(b);d.appendChild(s);g.appendChild(d)});
+  p.appendChild(g);
+}
+
+function renderAll(){renderStats();renderTabs();renderSchema();renderEdit();renderCurve();renderLabels()}
+renderAll();
+load();
+setInterval(function(){if(S.loaded){renderStats();renderSchema()}},5000);
+})();
+</script>
+</body>
+</html>

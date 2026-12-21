@@ -120,9 +120,15 @@ function calcTarget(l){
   if(!W||!a||!tot)return null;
   return tot*a*(num(l.coef)||1)/W;
 }
+function dtAvg(k){var s=stn(E.sup),a=[];loopsOf(k).forEach(function(x){var r=num(x.tret);if(r!=null&&s!=null)a.push(s-r)});return a.length>=3?a.reduce(function(p,q){return p+q},0)/a.length:null}
 function status(l){
   var f=num(l.flow),t=calcTarget(l);
-  if(f==null||t==null||t<=0)return{c:'#7d8089',t:'brak pomiaru'};
+  if(t==null||t<=0||f==null){
+    var s=stn(E.sup),r=num(l.tret),m=dtAvg(l.floor);
+    if(s!=null&&r!=null&&m!=null){var d=s-r;
+      if(Math.abs(d-m)<=1.5)return{c:'#3ddc97',t:'OK, różnica zasilanie-powrót '+d.toFixed(1)+' K (średnia '+m.toFixed(1)+')'};
+      return d>m?{c:'#4aa3ff',t:'za mało wody, różnica '+d.toFixed(1)+' K - otworzyć'}:{c:'#ff5a4d',t:'za dużo wody, różnica '+d.toFixed(1)+' K - przymknąć'};}
+    return{c:'#7d8089',t:'brak pomiaru'};}
   var d=(f-t)/t*100;
   if(Math.abs(d)<=15)return{c:'#3ddc97',t:'OK '+(d>0?'+':'')+d.toFixed(0)+'%'};
   return d>0?{c:'#ff5a4d',t:'za dużo +'+d.toFixed(0)+'% - przymknąć'}:{c:'#4aa3ff',t:'za mało '+d.toFixed(0)+'% - otworzyć'};

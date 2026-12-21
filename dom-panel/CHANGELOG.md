@@ -1,3 +1,6 @@
+## 0.2.69
+- Podłogówka: gdy brak przepływu docelowego, status pętli liczy się z temperatury powrotu (wyrównanie po różnicy zasilanie-powrót).
+
 ## 0.2.68
 - Podłogówka: oznaczenia pętli A-1, B-1, C-1 (A parter, B 1 piętro, C 2 piętro).
 

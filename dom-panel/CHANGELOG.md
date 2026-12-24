@@ -1,3 +1,6 @@
+## 0.2.75
+- Pokaz M: komunikat UWAGA intruz + piknięcia na tablecie (bez Nest), film najpierw w malym podgladzie na kafelku kamery, po ok. 5 s plynnie powieksza sie na caly ekran.
+
 ## 0.2.74
 - Pokaz M: kamera otwiera sie na zywo, piknięcia, 6 s pauzy, potem filmik w rozdzielczosci kamery (4K 16:9) nalozony na obraz bez czarnej klatki.
 

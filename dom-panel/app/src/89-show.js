@@ -24,33 +24,41 @@ const Show = {
   },
   async run(m) {
     if (this.busy) return; this.busy = true;
-    const cam = gateCam(); const clip = m.clip;
+    const cam = gateCam(); const clip = m.clip; let ov = null; let timer = 0;
     try {
       if (!cam) { toast('Nie znaleziono kamery przed domem'); return; }
-      // kamera na żywo otwiera się od razu - piknięcia i 6 s pauzy lecą na normalnym obrazie
-      const wasOpen = !!(Viewer.el && Viewer.eid === cam);
-      if (!wasOpen) { Viewer.open(cam); await wait(900); }
-      if (!Viewer.el) return;
-      if (m.name === 'santa') {
-        this.beep(3, 0.28); buzz([120, 60, 120, 60, 120]);
-        await wait(6000);
-      } else await wait(800);
-      if (!Viewer.el) return;
-      const media = Viewer.el.querySelector('.v-media');
-      const box = document.createElement('div'); box.className = 'live-el show-ov';
-      box.innerHTML = `<video id="show-video" playsinline preload="auto" src="${esc(clip)}"></video>`;
-      media.appendChild(box);
-      const v = box.querySelector('video');
-      await new Promise((res) => {
-        let done = false; const end = () => { if (!done) { done = true; res(); } };
-        v.onended = end; v.onerror = end; setTimeout(end, 40000);
-        // obraz na żywo zostaje pod spodem, aż filmik naprawdę ruszy (bez czarnej klatki)
-        v.onplaying = () => { Viewer.evMode = 'show'; if (Viewer.live) { Viewer.live.stop(); Viewer.live = null; } };
-        v.muted = false; const p = v.play(); if (p && p.catch) p.catch(() => { v.muted = true; v.play().catch(end); });
-      });
-      if (Viewer.el && Viewer.evMode === 'show') { Viewer.evMode = false; Viewer.load(cam); if (!wasOpen) setTimeout(() => { if (Viewer.el && Viewer.eid === cam) Viewer.close(); }, 6000); }
-      else if (box.parentNode) box.remove();
-    } finally { this.busy = false; }
+      const santa = m.name === 'santa';
+      if (Viewer.el) Viewer.close();
+      // 1) komunikat + piknięcia na tablecie (bez głosu na Nest)
+      if (santa) { this.banner('UWAGA! Intruz przed domem'); this.beep(3, 0.28); buzz([120, 60, 120, 60, 120]); }
+      // 2) mały podgląd: film wchodzi na kafelek kamery przed domem
+      if (S.view !== 'home' && S.view !== 'cams') { go('home'); await wait(700); }
+      let tile = document.querySelector('.cam-tile[data-e="' + cam + '"]');
+      await wait(santa ? 1800 : 300);
+      tile = document.querySelector('.cam-tile[data-e="' + cam + '"]');
+      ov = document.createElement('div'); ov.className = 'show-ov small';
+      ov.innerHTML = `<video id="show-video" playsinline preload="auto" muted src="${esc(clip)}"></video>`;
+      document.body.appendChild(ov);
+      const place = (r) => { ov.style.left = r.left + 'px'; ov.style.top = r.top + 'px'; ov.style.width = r.width + 'px'; ov.style.height = r.height + 'px'; };
+      if (tile) { tile.scrollIntoView({ block: 'center' }); place(tile.getBoundingClientRect()); } else place({ left: innerWidth * 0.3, top: innerHeight * 0.3, width: innerWidth * 0.4, height: innerHeight * 0.4 });
+      const v = ov.querySelector('video');
+      const ended = new Promise((res) => { v.onended = res; v.onerror = res; timer = setTimeout(res, 40000); });
+      v.muted = true; await v.play().catch(() => {});
+      // 3) po kilku sekundach podglądu - powiększenie na cały ekran
+      await Promise.race([ended, wait(5500)]);
+      if (!v.ended) {
+        ov.classList.remove('small'); ov.classList.add('full');
+        ov.style.left = '0px'; ov.style.top = '0px'; ov.style.width = '100vw'; ov.style.height = '100vh';
+        const bn = document.getElementById('show-alert'); if (bn) bn.classList.remove('on');
+        try { v.muted = false; await v.play(); } catch (e) { v.muted = true; v.play().catch(() => {}); }
+        await ended;
+      }
+    } finally {
+      clearTimeout(timer);
+      if (ov) { ov.style.opacity = '0'; const o = ov; setTimeout(() => o.remove(), 500); }
+      const b = document.getElementById('show-alert'); if (b) b.classList.remove('on');
+      this.busy = false;
+    }
   },
   async trigger(key) {
     try {

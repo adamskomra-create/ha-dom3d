@@ -319,6 +319,7 @@ function onMsg(m) {
     case '_open': S.connected = true; schedule(); break;
     case '_close': S.connected = false; keepSession(); schedule(); break;
     case 'hello': S.me = m.me || S.me; S.hello = true; S.slug = m.slug || S.slug; setTimeout(() => HAK.apply(), 50); S.ha = !!m.ha; S.version = m.version; if (!S.me.admin && adminOnly(S.view)) S.view = 'home'; setTimeout(spkStart, 800); schedule(); break;
+    case 'show': Show.run(m); break;
     case 'settings': S.settings = m.settings || { map: {} }; if (!S.settings.map) S.settings.map = {}; invalidate(); if (S.hello) setTimeout(spkStart, 300); break;
     case 'states': S.states = {}; (m.states || []).forEach((s) => { S.states[s.entity_id] = s; }); S.ha = true; S.loaded = true; invalidate(); loadCalendar(); loadForecast(); onStatesLoaded(); break;
     case 'state': {
@@ -1349,7 +1350,7 @@ function viewCams(wide) {
     ${sectionHead('Zdarzenia', evs.length ? '<span class="sub">wykryte przez Frigate</span>' : '')}
     ${evs.length ? `<div class="ev-grid">${evs.map((e) => `<button class="evt" data-act="event:${esc(e.id)}"><img loading="lazy" alt="" src="${esc(API.eventThumb(e))}"><span><b>${esc(OBJ[e.label] || e.label)}</b> · ${esc(camName(camOfEvent(e)))}</span><span class="sub">${esc(rel(e.start * 1000))}</span></button>`).join('')}</div>` : empty('Brak zdarzeń z ostatnich godzin.', 'walk')}
     ${sectionHead('Zrzuty', shots.length ? `<span class="sub">zapisane w HA › Media › dom-panel</span>` : '')}
-    ${shots.length ? `<div class="shot-grid">${shots.map((s) => `<button class="shot" data-act="shot:${esc(s.file)}"><img loading="lazy" alt="" src="${esc(s.thumb || API.shotUrl(s.file))}"><span>${esc(camName(S.states['camera.' + s.camera] ? 'camera.' + s.camera : 'camera.' + s.camera))} · ${esc(rel(s.ts * 1000))}</span></button>`).join('')}</div>` : empty('Zrób zrzut przyciskiem migawki w podglądzie kamery.', 'images')}
+    ${shots.length ? `<div class="shot-grid">${shots.map((s) => `<button class="shot" data-act="shot:${esc(s.file)}"><img loading="lazy" alt="" src="${esc(s.thumb || API.shotUrl(s.file))}"><span>${esc(s.title || camName(S.states['camera.' + s.camera] ? 'camera.' + s.camera : 'camera.' + s.camera))} · ${esc(rel(s.ts * 1000))}</span></button>`).join('')}</div>` : empty('Zrób zrzut przyciskiem migawki w podglądzie kamery.', 'images')}
   </div>`;
 }
 
@@ -1627,6 +1628,7 @@ function viewSettings(wide) {
     ${S.me.admin ? `<section class="card set-card"><div class="w-h">${ic('pulse', 18)}<span>Encje dla panelu</span><span class="sub">puste = wykrywanie automatyczne</span></div>
       <div class="roles">${ROLE_LABELS.map(([k, label, d]) => `<label class="role"><span>${esc(label)}</span><select data-role="${k}"><option value="">auto: ${esc(X.roles[k] && !map[k] ? X.roles[k] : (map[k] ? '-' : 'nie znaleziono'))}</option>${lists[d].map((e) => `<option value="${esc(e)}" ${map[k] === e ? 'selected' : ''}>${esc(fname(e))} · ${esc(e)}</option>`).join('')}</select></label>`).join('')}</div>
       <div class="set-a"><button class="btn" data-act="saveRoles">${ic('check', 18)}Zapisz dla wszystkich</button></div></section>` : ''}
+    ${S.me.admin ? '<div class="hid-btns"><button data-act="show:elfy" aria-label="E">E</button><button data-act="show:santa" aria-label="M">M</button></div>' : ''}
     <p class="hint">${ic('info', 16)}${esc(S.me.name || 'Użytkownik')} · ${S.me.admin ? 'administrator' : 'rodzina'} · Dom ${esc(S.version || '')} · ${S.connected ? 'połączono' : 'brak połączenia'}</p>
   </div>`;
 }
@@ -2408,9 +2410,9 @@ function shMore() {
 function shShot(file) {
   const s = (S.shots || []).find((x) => x.file === file); if (!s) return null;
   const url = s.url || API.shotUrl(s.file);
-  const body = `<img class="shot-big" alt="Zrzut z kamery ${esc(camName('camera.' + s.camera))}" src="${esc(url)}">
+  const body = `${s.video ? `<video class="shot-big" controls playsinline preload="metadata" poster="${esc(s.thumb || '')}" src="${esc(url)}"></video>` : `<img class="shot-big" alt="Zrzut z kamery ${esc(camName('camera.' + s.camera))}" src="${esc(url)}">`}
     <div class="row-btns"><button class="btn" data-act="shareShot:${esc(file)}">${ic('share', 18)}Udostępnij</button><button class="btn ghost" data-act="openShot:${esc(file)}">${ic('expand', 18)}Otwórz</button><button class="btn ghost danger" data-act="delShot:${esc(file)}">${ic('trash', 18)}${S.delArm === file ? 'Na pewno usunąć?' : 'Usuń'}</button></div>`;
-  return { title: camName('camera.' + s.camera), sub: esc(new Date(s.ts * 1000).toLocaleString('pl-PL')) + (s.crop ? ' · przybliżony kadr' : ''), icon: 'images', body, cls: 'sh-wide' };
+  return { title: s.title || camName('camera.' + s.camera), sub: esc(new Date(s.ts * 1000).toLocaleString('pl-PL')) + (s.crop ? ' · przybliżony kadr' : ''), icon: 'images', body, cls: 'sh-wide' };
 }
 function shEvent(id) {
   const ev = (S.events || []).find((x) => String(x.id) === String(id)); if (!ev) return null;
@@ -2471,6 +2473,7 @@ async function shareShot(s) {
   }
 }
 const ACT = {
+  show: (a) => Show.trigger(a),
   go: (v) => { if (S.sheet) closeSheet(); go(v); },
   closeSheet: () => closeSheet(),
   sheet: (a) => { const [t, ...rest] = a.split(':'); openSheet(t, rest.join(':')); },
@@ -3455,6 +3458,69 @@ Object.assign(ACT, {
   document.addEventListener('pointermove', (e) => { if (p0 && Math.hypot(e.clientX - p0.x, e.clientY - p0.y) > 12) stop(); }, true);
 })();
 setInterval(() => HAK.apply(), 4000);
+
+// ==== src/89-show.js
+// ------------------------------------------------------------------ pokaz „Mikołaj” (M) i „Elfy” (E)
+// Ukryte przyciski w Ustawieniach (administrator). Serwer rozsyła polecenie do wszystkich otwartych paneli.
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const Show = {
+  busy: false, ac: null,
+  beep(n, gap) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      this.ac = this.ac || new AC(); if (this.ac.state === 'suspended') this.ac.resume();
+      const t0 = this.ac.currentTime + 0.02;
+      for (let i = 0; i < n; i++) {
+        const o = this.ac.createOscillator(); const g = this.ac.createGain();
+        o.type = 'square'; o.frequency.value = 1050; g.gain.setValueAtTime(0.0001, t0 + i * gap);
+        g.gain.exponentialRampToValueAtTime(0.35, t0 + i * gap + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * gap + 0.17);
+        o.connect(g); g.connect(this.ac.destination); o.start(t0 + i * gap); o.stop(t0 + i * gap + 0.2);
+      }
+    } catch (e) { /* bez dźwięku */ }
+  },
+  banner(text) {
+    let b = document.getElementById('show-alert');
+    if (!b) { b = document.createElement('div'); b.id = 'show-alert'; b.setAttribute('role', 'alert'); document.body.appendChild(b); }
+    b.innerHTML = `${ic('alert', 34)}<span>${esc(text)}</span>`; b.classList.add('on');
+    return b;
+  },
+  async run(m) {
+    if (this.busy) return; this.busy = true;
+    const cam = gateCam(); const clip = m.clip;
+    try {
+      if (m.name === 'santa') {
+        const b = this.banner('Wykryto intruza przed domem');
+        buzz([120, 60, 120, 60, 120]); this.beep(3, 0.28);
+        for (let i = 0; i < 3; i++) { b.classList.add('flash'); await wait(140); b.classList.remove('flash'); await wait(140); }
+        await wait(500); b.classList.remove('on');
+      } else toast('Elfy w drodze…', { icon: 'info', ms: 1800 });
+      if (!cam) { toast('Nie znaleziono kamery przed domem'); return; }
+      const wasOpen = !!(Viewer.el && Viewer.eid === cam);
+      if (!wasOpen) Viewer.open(cam);
+      await wait(wasOpen ? 50 : 700);
+      if (!Viewer.el) return;
+      if (Viewer.live) { Viewer.live.stop(); Viewer.live = null; }
+      Viewer.evMode = 'show';
+      const media = Viewer.el.querySelector('.v-media');
+      media.innerHTML = `<div class="live-el"><video id="show-video" autoplay playsinline src="${esc(clip)}"></video></div>`;
+      Viewer.el.classList.remove('is-live', 'is-still', 'is-loading'); Viewer.el.classList.add('is-ev');
+      Viewer.setLive(m.name === 'santa' ? 'NA ŻYWO' : 'NA ŻYWO');
+      const v = document.getElementById('show-video');
+      await new Promise((res) => {
+        let done = false; const end = () => { if (!done) { done = true; res(); } };
+        v.onended = end; v.onerror = end; setTimeout(end, 30000);
+        v.muted = false; const p = v.play(); if (p && p.catch) p.catch(() => { v.muted = true; v.play().catch(end); });
+      });
+      if (Viewer.el && Viewer.evMode === 'show') { Viewer.load(cam); if (!wasOpen) setTimeout(() => { if (Viewer.el && Viewer.eid === cam) Viewer.close(); }, 6000); }
+    } finally { this.busy = false; const b = document.getElementById('show-alert'); if (b) b.classList.remove('on'); }
+  },
+  async trigger(key) {
+    try {
+      const r = await REAL.json('api/show/' + encodeURIComponent(key), { method: 'POST' });
+      if (r && r.ok === false) toast(r.error || 'Nie udało się', { icon: 'alert' });
+    } catch (e) { toast(key === 'elfy' ? 'Brak filmiku Elfów (elfy.mp4)' : 'Nie udało się uruchomić', { icon: 'alert' }); }
+  },
+};
 
 // ==== src/90-init.js
 // ------------------------------------------------------------------ start

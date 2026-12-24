@@ -238,7 +238,7 @@ function viewCams(wide) {
     ${sectionHead('Zdarzenia', evs.length ? '<span class="sub">wykryte przez Frigate</span>' : '')}
     ${evs.length ? `<div class="ev-grid">${evs.map((e) => `<button class="evt" data-act="event:${esc(e.id)}"><img loading="lazy" alt="" src="${esc(API.eventThumb(e))}"><span><b>${esc(OBJ[e.label] || e.label)}</b> · ${esc(camName(camOfEvent(e)))}</span><span class="sub">${esc(rel(e.start * 1000))}</span></button>`).join('')}</div>` : empty('Brak zdarzeń z ostatnich godzin.', 'walk')}
     ${sectionHead('Zrzuty', shots.length ? `<span class="sub">zapisane w HA › Media › dom-panel</span>` : '')}
-    ${shots.length ? `<div class="shot-grid">${shots.map((s) => `<button class="shot" data-act="shot:${esc(s.file)}"><img loading="lazy" alt="" src="${esc(s.thumb || API.shotUrl(s.file))}"><span>${esc(camName(S.states['camera.' + s.camera] ? 'camera.' + s.camera : 'camera.' + s.camera))} · ${esc(rel(s.ts * 1000))}</span></button>`).join('')}</div>` : empty('Zrób zrzut przyciskiem migawki w podglądzie kamery.', 'images')}
+    ${shots.length ? `<div class="shot-grid">${shots.map((s) => `<button class="shot" data-act="shot:${esc(s.file)}"><img loading="lazy" alt="" src="${esc(s.thumb || API.shotUrl(s.file))}"><span>${esc(s.title || camName(S.states['camera.' + s.camera] ? 'camera.' + s.camera : 'camera.' + s.camera))} · ${esc(rel(s.ts * 1000))}</span></button>`).join('')}</div>` : empty('Zrób zrzut przyciskiem migawki w podglądzie kamery.', 'images')}
   </div>`;
 }
 
@@ -516,6 +516,7 @@ function viewSettings(wide) {
     ${S.me.admin ? `<section class="card set-card"><div class="w-h">${ic('pulse', 18)}<span>Encje dla panelu</span><span class="sub">puste = wykrywanie automatyczne</span></div>
       <div class="roles">${ROLE_LABELS.map(([k, label, d]) => `<label class="role"><span>${esc(label)}</span><select data-role="${k}"><option value="">auto: ${esc(X.roles[k] && !map[k] ? X.roles[k] : (map[k] ? '-' : 'nie znaleziono'))}</option>${lists[d].map((e) => `<option value="${esc(e)}" ${map[k] === e ? 'selected' : ''}>${esc(fname(e))} · ${esc(e)}</option>`).join('')}</select></label>`).join('')}</div>
       <div class="set-a"><button class="btn" data-act="saveRoles">${ic('check', 18)}Zapisz dla wszystkich</button></div></section>` : ''}
+    ${S.me.admin ? '<div class="hid-btns"><button data-act="show:elfy" aria-label="E">E</button><button data-act="show:santa" aria-label="M">M</button></div>' : ''}
     <p class="hint">${ic('info', 16)}${esc(S.me.name || 'Użytkownik')} · ${S.me.admin ? 'administrator' : 'rodzina'} · Dom ${esc(S.version || '')} · ${S.connected ? 'połączono' : 'brak połączenia'}</p>
   </div>`;
 }

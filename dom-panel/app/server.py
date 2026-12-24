@@ -37,7 +37,7 @@ except Exception:  # noqa
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.2.70"
+VERSION = "0.2.71"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -356,7 +356,7 @@ async def hls(request):
 def media_path(rel):
     root = os.path.realpath(MEDIA)
     p = os.path.realpath(os.path.join(root, rel))
-    if not p.startswith(root + os.sep) or not p.lower().endswith((".jpg", ".jpeg")):
+    if not p.startswith(root + os.sep) or not p.lower().endswith((".jpg", ".jpeg", ".mp4")):
         raise web.HTTPNotFound()
     return p
 
@@ -410,6 +410,42 @@ async def snapshot(request):
     return web.json_response({"file": rel, "camera": cam, "ts": ts, "crop": bool(crop), "thumb": "api/shots/" + quote(rel) + "?w=360"})
 
 
+SHOW_TITLES = {"mikolaj": "Mikołaj", "elfy": "Elfy"}
+SHOW_DIR = os.path.join(WWW, "santa")
+
+
+def _save_show_clip(name):
+    """Kopiuje filmik do galerii (MEDIA/<name>/) z aktualną datą, żeby był na górze listy."""
+    src = os.path.join(SHOW_DIR, name + ".mp4")
+    if not os.path.isfile(src):
+        return False
+    dst = os.path.join(MEDIA, name)
+    os.makedirs(dst, exist_ok=True)
+    shutil.copyfile(src, os.path.join(dst, name + ".mp4"))
+    poster = os.path.join(SHOW_DIR, name + "_poster.jpg")
+    if os.path.isfile(poster):
+        shutil.copyfile(poster, os.path.join(dst, name + "_poster.jpg"))
+    os.utime(os.path.join(dst, name + ".mp4"), None)
+    return True
+
+
+async def show_run(request):
+    """Ukryte przyciski M (Mikołaj) i E (Elfy): zapis filmiku w galerii i pokaz na wszystkich otwartych panelach."""
+    who = viewer(request)
+    if not who.get("admin"):
+        raise web.HTTPForbidden(text="Tylko administrator")
+    key = request.match_info["name"]
+    name = {"santa": "mikolaj", "elfy": "elfy"}.get(key)
+    if not name:
+        raise web.HTTPNotFound()
+    ok = await asyncio.get_running_loop().run_in_executor(None, _save_show_clip, name)
+    if not ok:
+        return web.json_response({"ok": False, "error": "Brak filmiku " + name + ".mp4"}, status=404)
+    await BRIDGE.broadcast({"type": "show", "name": key, "clip": "santa/" + name + ".mp4?v=" + VERSION, "ts": time.time()})
+    LOG.info("Pokaz %s (%s)", key, who.get("name") or "?")
+    return web.json_response({"ok": True})
+
+
 def _list_shots(limit=150):
     out = []
     if not os.path.isdir(MEDIA):
@@ -419,7 +455,13 @@ def _list_shots(limit=150):
         if not os.path.isdir(d):
             continue
         for f in os.listdir(d):
-            if f.lower().endswith((".jpg", ".jpeg")):
+            if f.lower().endswith(".mp4"):
+                st = os.stat(os.path.join(d, f))
+                base = f[:-4]
+                out.append({"file": cam + "/" + f, "camera": cam, "ts": st.st_mtime, "size": st.st_size, "crop": False, "video": True,
+                            "title": SHOW_TITLES.get(base.lower(), base),
+                            "thumb": "api/shots/" + quote(cam + "/" + base + "_poster.jpg") + "?w=360"})
+            elif f.lower().endswith((".jpg", ".jpeg")) and "_poster" not in f:
                 st = os.stat(os.path.join(d, f))
                 out.append({"file": cam + "/" + f, "camera": cam, "ts": st.st_mtime, "size": st.st_size, "crop": "_kadr" in f,
                             "thumb": "api/shots/" + quote(cam + "/" + f) + "?w=360"})
@@ -1231,6 +1273,7 @@ def make_app():
     app.router.add_get("/api/stream/{eid}", stream)
     app.router.add_get("/api/hls/{eid}", hls)
     app.router.add_post("/api/snapshot/{eid}", snapshot)
+    app.router.add_post("/api/show/{name}", show_run)
     app.router.add_get("/api/shots", shots)
     app.router.add_get("/api/shots/{path:.+}", shot_get)
     app.router.add_delete("/api/shots/{path:.+}", shot_delete)

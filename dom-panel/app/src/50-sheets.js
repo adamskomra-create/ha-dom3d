@@ -144,9 +144,9 @@ function shMore() {
 function shShot(file) {
   const s = (S.shots || []).find((x) => x.file === file); if (!s) return null;
   const url = s.url || API.shotUrl(s.file);
-  const body = `<img class="shot-big" alt="Zrzut z kamery ${esc(camName('camera.' + s.camera))}" src="${esc(url)}">
+  const body = `${s.video ? `<video class="shot-big" controls playsinline preload="metadata" poster="${esc(s.thumb || '')}" src="${esc(url)}"></video>` : `<img class="shot-big" alt="Zrzut z kamery ${esc(camName('camera.' + s.camera))}" src="${esc(url)}">`}
     <div class="row-btns"><button class="btn" data-act="shareShot:${esc(file)}">${ic('share', 18)}Udostępnij</button><button class="btn ghost" data-act="openShot:${esc(file)}">${ic('expand', 18)}Otwórz</button><button class="btn ghost danger" data-act="delShot:${esc(file)}">${ic('trash', 18)}${S.delArm === file ? 'Na pewno usunąć?' : 'Usuń'}</button></div>`;
-  return { title: camName('camera.' + s.camera), sub: esc(new Date(s.ts * 1000).toLocaleString('pl-PL')) + (s.crop ? ' · przybliżony kadr' : ''), icon: 'images', body, cls: 'sh-wide' };
+  return { title: s.title || camName('camera.' + s.camera), sub: esc(new Date(s.ts * 1000).toLocaleString('pl-PL')) + (s.crop ? ' · przybliżony kadr' : ''), icon: 'images', body, cls: 'sh-wide' };
 }
 function shEvent(id) {
   const ev = (S.events || []).find((x) => String(x.id) === String(id)); if (!ev) return null;
@@ -207,6 +207,7 @@ async function shareShot(s) {
   }
 }
 const ACT = {
+  show: (a) => Show.trigger(a),
   go: (v) => { if (S.sheet) closeSheet(); go(v); },
   closeSheet: () => closeSheet(),
   sheet: (a) => { const [t, ...rest] = a.split(':'); openSheet(t, rest.join(':')); },

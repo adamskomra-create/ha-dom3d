@@ -314,6 +314,7 @@ function onMsg(m) {
     case '_open': S.connected = true; schedule(); break;
     case '_close': S.connected = false; keepSession(); schedule(); break;
     case 'hello': S.me = m.me || S.me; S.hello = true; S.slug = m.slug || S.slug; setTimeout(() => HAK.apply(), 50); S.ha = !!m.ha; S.version = m.version; if (!S.me.admin && adminOnly(S.view)) S.view = 'home'; setTimeout(spkStart, 800); schedule(); break;
+    case 'show': Show.run(m); break;
     case 'settings': S.settings = m.settings || { map: {} }; if (!S.settings.map) S.settings.map = {}; invalidate(); if (S.hello) setTimeout(spkStart, 300); break;
     case 'states': S.states = {}; (m.states || []).forEach((s) => { S.states[s.entity_id] = s; }); S.ha = true; S.loaded = true; invalidate(); loadCalendar(); loadForecast(); onStatesLoaded(); break;
     case 'state': {

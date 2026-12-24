@@ -1288,3 +1288,13 @@ html.crt .plug-pw { border-radius: 4px; } html.crt .plug-pw.on { background: var
 [data-style="soft"] .tbig { font-weight: 300; }
 [data-style="soft"] .lt h1, [data-style="soft"] .vh h1 { font-weight: 600; letter-spacing: -.04em; }
 .lt-bs { display: flex; gap: 10px; align-items: flex-end; }
+
+
+/* POKAZ: Mikolaj (M) i Elfy (E) */
+.hid-btns{display:flex;justify-content:flex-end;gap:14px;padding:6px 10px}
+.hid-btns button{width:26px;height:26px;border-radius:50%;border:0;background:transparent;color:inherit;opacity:.07;font:600 12px/1 system-ui;cursor:pointer;padding:0}
+.hid-btns button:active{opacity:.5}
+#show-alert{position:fixed;left:0;right:0;top:0;z-index:99999;display:none;align-items:center;justify-content:center;gap:14px;padding:26px 18px;background:#c4161c;color:#fff;font:800 clamp(20px,4.6vw,38px)/1.1 system-ui;letter-spacing:.04em;text-transform:uppercase;text-align:center}
+#show-alert.on{display:flex}
+#show-alert.flash{background:#fff;color:#c4161c}
+#show-video{width:100%;height:100%;object-fit:contain;background:#000}

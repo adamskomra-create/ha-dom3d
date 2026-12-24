@@ -1298,3 +1298,4 @@ html.crt .plug-pw { border-radius: 4px; } html.crt .plug-pw.on { background: var
 #show-alert.on{display:flex}
 #show-alert.flash{background:#fff;color:#c4161c}
 #show-video{width:100%;height:100%;object-fit:contain;background:#000}
+.show-ov{position:absolute;inset:0;background:#000;z-index:5}.show-ov video{width:100%;height:100%;object-fit:contain}

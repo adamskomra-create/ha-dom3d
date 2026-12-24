@@ -26,30 +26,31 @@ const Show = {
     if (this.busy) return; this.busy = true;
     const cam = gateCam(); const clip = m.clip;
     try {
-      if (m.name === 'santa') {
-        // tylko piknięcia (bez napisu, żeby dzieci nic nie zauważyły)
-        this.beep(3, 0.28); buzz([120, 60, 120, 60, 120]);
-        await wait(1100);
-      } else toast('Elfy w drodze…', { icon: 'info', ms: 1800 });
       if (!cam) { toast('Nie znaleziono kamery przed domem'); return; }
+      // kamera na żywo otwiera się od razu - piknięcia i 6 s pauzy lecą na normalnym obrazie
       const wasOpen = !!(Viewer.el && Viewer.eid === cam);
-      if (!wasOpen) Viewer.open(cam);
-      await wait(wasOpen ? 50 : 700);
+      if (!wasOpen) { Viewer.open(cam); await wait(900); }
       if (!Viewer.el) return;
-      if (Viewer.live) { Viewer.live.stop(); Viewer.live = null; }
-      Viewer.evMode = 'show';
+      if (m.name === 'santa') {
+        this.beep(3, 0.28); buzz([120, 60, 120, 60, 120]);
+        await wait(6000);
+      } else await wait(800);
+      if (!Viewer.el) return;
       const media = Viewer.el.querySelector('.v-media');
-      media.innerHTML = `<div class="live-el"><video id="show-video" autoplay playsinline src="${esc(clip)}"></video></div>`;
-      Viewer.el.classList.remove('is-live', 'is-still', 'is-loading'); Viewer.el.classList.add('is-ev');
-      Viewer.setLive(m.name === 'santa' ? 'NA ŻYWO' : 'NA ŻYWO');
-      const v = document.getElementById('show-video');
+      const box = document.createElement('div'); box.className = 'live-el show-ov';
+      box.innerHTML = `<video id="show-video" playsinline preload="auto" src="${esc(clip)}"></video>`;
+      media.appendChild(box);
+      const v = box.querySelector('video');
       await new Promise((res) => {
         let done = false; const end = () => { if (!done) { done = true; res(); } };
-        v.onended = end; v.onerror = end; setTimeout(end, 30000);
+        v.onended = end; v.onerror = end; setTimeout(end, 40000);
+        // obraz na żywo zostaje pod spodem, aż filmik naprawdę ruszy (bez czarnej klatki)
+        v.onplaying = () => { Viewer.evMode = 'show'; if (Viewer.live) { Viewer.live.stop(); Viewer.live = null; } };
         v.muted = false; const p = v.play(); if (p && p.catch) p.catch(() => { v.muted = true; v.play().catch(end); });
       });
-      if (Viewer.el && Viewer.evMode === 'show') { Viewer.load(cam); if (!wasOpen) setTimeout(() => { if (Viewer.el && Viewer.eid === cam) Viewer.close(); }, 6000); }
-    } finally { this.busy = false; const b = document.getElementById('show-alert'); if (b) b.classList.remove('on'); }
+      if (Viewer.el && Viewer.evMode === 'show') { Viewer.evMode = false; Viewer.load(cam); if (!wasOpen) setTimeout(() => { if (Viewer.el && Viewer.eid === cam) Viewer.close(); }, 6000); }
+      else if (box.parentNode) box.remove();
+    } finally { this.busy = false; }
   },
   async trigger(key) {
     try {

@@ -1,3 +1,6 @@
+## 0.2.74
+- Pokaz M: kamera otwiera sie na zywo, piknięcia, 6 s pauzy, potem filmik w rozdzielczosci kamery (4K 16:9) nalozony na obraz bez czarnej klatki.
+
 ## 0.2.73
 - M: tylko trzy piknięcia (bez komunikatu o intruzie), potem filmik.
 

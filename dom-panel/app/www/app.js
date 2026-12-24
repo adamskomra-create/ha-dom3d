@@ -3507,7 +3507,7 @@ const Show = {
       const ended = new Promise((res) => { v.onended = res; v.onerror = res; timer = setTimeout(res, 40000); });
       v.muted = true; await v.play().catch(() => {});
       // 3) po kilku sekundach podglądu - powiększenie na cały ekran
-      await Promise.race([ended, wait(5500)]);
+      await Promise.race([ended, wait(1000)]);
       if (!v.ended) {
         ov.classList.remove('small'); ov.classList.add('full');
         ov.style.left = '0px'; ov.style.top = '0px'; ov.style.width = '100vw'; ov.style.height = '100vh';

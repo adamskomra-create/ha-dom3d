@@ -1,3 +1,6 @@
+## 0.2.76
+- Pokaz M: powiekszenie na caly ekran po 1 s od startu filmu w malym okienku.
+
 ## 0.2.75
 - Pokaz M: komunikat UWAGA intruz + piknięcia na tablecie (bez Nest), film najpierw w malym podgladzie na kafelku kamery, po ok. 5 s plynnie powieksza sie na caly ekran.
 

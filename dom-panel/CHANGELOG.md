@@ -1,3 +1,6 @@
+## 0.2.72
+- Przyciski E i M w Ustawieniach lepiej widoczne.
+
 ## 0.2.71
 - Pokaz swiateczny: ukryte przyciski E i M na dole Ustawien (administrator). M: alarm "Wykryto intruza przed domem" + 3 szybkie sygnaly, potem filmik Mikolaja na kamerze przed domem i powrot do obrazu na zywo; filmik zapisuje sie w galerii jako "Mikolaj". E: Elfy (wgraj app/www/santa/elfy.mp4). Pokaz idzie na wszystkich otwartych panelach.
 - Galeria obsluguje teraz filmy mp4.

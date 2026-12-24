@@ -3074,7 +3074,7 @@ const Saver = {
   },
 };
 function idleLoop() {
-  if (S.dev.saver && !Saver.on && !Viewer.el && S.loaded && Date.now() - S.lastInput > S.dev.saverMin * 60000) Saver.show();
+  if (S.dev.saver && !(S.settings && S.settings.saver_off_until > Date.now()) && !Saver.on && !Viewer.el && S.loaded && Date.now() - S.lastInput > S.dev.saverMin * 60000) Saver.show();
   const night = S.dev.dim && isNight() && !Saver.on;
   document.documentElement.classList.toggle('dimmed', night);
   setTimeout(idleLoop, 5000);

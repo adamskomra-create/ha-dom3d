@@ -37,7 +37,7 @@ except Exception:  # noqa
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.2.78"
+VERSION = "0.2.79"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -290,7 +290,7 @@ async def put_settings(request):
     if not isinstance(data, dict):
         raise web.HTTPBadRequest(text="Oczekiwany obiekt")
     cur = load_settings()
-    cur.update({k: v for k, v in data.items() if k in ("map", "admins", "scenes", "night", "frigate_instance", "sendspin_url", "spk_users", "bt", "bt_label", "pet_camera", "pet_name", "cam_slots", "cams_inside")})
+    cur.update({k: v for k, v in data.items() if k in ("map", "admins", "scenes", "night", "frigate_instance", "sendspin_url", "spk_users", "bt", "bt_label", "pet_camera", "pet_name", "cam_slots", "cams_inside", "saver_off_until")})
     cur["saved"] = time.strftime("%Y-%m-%dT%H:%M:%S")
     save_settings(cur)
     await BRIDGE.broadcast({"type": "settings", "settings": cur})

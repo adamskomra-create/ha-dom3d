@@ -1,3 +1,6 @@
+## 0.2.79
+- Wygaszacz mozna wylaczyc dla wszystkich urzadzen do wskazanej daty (ustawienie saver_off_until, ms).
+
 ## 0.2.78
 - Pokaz M: komunikat glosowy jako plik mp3 z TTS Home Assistanta (polski), zamiast syntezy przegladarki.
 

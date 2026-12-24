@@ -27,10 +27,9 @@ const Show = {
     const cam = gateCam(); const clip = m.clip;
     try {
       if (m.name === 'santa') {
-        const b = this.banner('Wykryto intruza przed domem');
-        buzz([120, 60, 120, 60, 120]); this.beep(3, 0.28);
-        for (let i = 0; i < 3; i++) { b.classList.add('flash'); await wait(140); b.classList.remove('flash'); await wait(140); }
-        await wait(500); b.classList.remove('on');
+        // tylko piknięcia (bez napisu, żeby dzieci nic nie zauważyły)
+        this.beep(3, 0.28); buzz([120, 60, 120, 60, 120]);
+        await wait(1100);
       } else toast('Elfy w drodze…', { icon: 'info', ms: 1800 });
       if (!cam) { toast('Nie znaleziono kamery przed domem'); return; }
       const wasOpen = !!(Viewer.el && Viewer.eid === cam);

@@ -1,3 +1,6 @@
+## 0.2.73
+- M: tylko trzy piknięcia (bez komunikatu o intruzie), potem filmik.
+
 ## 0.2.72
 - Przyciski E i M w Ustawieniach lepiej widoczne.
 

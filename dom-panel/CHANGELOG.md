@@ -1,3 +1,6 @@
+## 0.2.77
+- Pokaz M: zamiast piknięc komunikat glosowy na tablecie ("Uwaga! Wykryto intruza przed domem"); piknięcia tylko gdy przegladarka nie ma syntezy mowy.
+
 ## 0.2.76
 - Pokaz M: powiekszenie na caly ekran po 1 s od startu filmu w malym okienku.
 

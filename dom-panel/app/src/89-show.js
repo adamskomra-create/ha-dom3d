@@ -16,14 +16,20 @@ const Show = {
       }
     } catch (e) { /* bez dźwięku */ }
   },
-  say(text) {
+  // komunikat głosowy: plik mp3 z TTS Home Assistanta (polski), potem synteza przeglądarki, na końcu piknięcia
+  async say(text) {
     try {
-      const ss = window.speechSynthesis; if (!ss || !window.SpeechSynthesisUtterance) return false;
-      ss.cancel(); const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'pl-PL'; u.rate = 1.05; u.volume = 1;
-      const pl = ss.getVoices().find((v) => /^pl/i.test(v.lang)); if (pl) u.voice = pl;
-      ss.speak(u); return true;
-    } catch (e) { return false; }
+      const au = new Audio('api/show-audio?v=1'); au.volume = 1;
+      await au.play(); return true;
+    } catch (e) { /* blokada lub brak pliku */ }
+    try {
+      const ss = window.speechSynthesis; if (ss && window.SpeechSynthesisUtterance) {
+        ss.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'pl-PL'; u.rate = 1.05;
+        const pl = ss.getVoices().find((v) => /^pl/i.test(v.lang)); if (pl) u.voice = pl;
+        ss.speak(u); return true;
+      }
+    } catch (e) { /* dalej */ }
+    return false;
   },
   banner(text) {
     let b = document.getElementById('show-alert');
@@ -39,7 +45,7 @@ const Show = {
       const santa = m.name === 'santa';
       if (Viewer.el) Viewer.close();
       // 1) komunikat + piknięcia na tablecie (bez głosu na Nest)
-      if (santa) { this.banner('UWAGA! Intruz przed domem'); buzz([120, 60, 120, 60, 120]); if (!this.say('Uwaga! Wykryto intruza przed domem')) this.beep(3, 0.28); }
+      if (santa) { this.banner('UWAGA! Intruz przed domem'); buzz([120, 60, 120, 60, 120]); this.say('Uwaga! Wykryto intruza przed domem').then((ok) => { if (!ok) this.beep(3, 0.28); }); }
       // 2) mały podgląd: film wchodzi na kafelek kamery przed domem
       if (S.view !== 'home' && S.view !== 'cams') { go('home'); await wait(700); }
       let tile = document.querySelector('.cam-tile[data-e="' + cam + '"]');

@@ -37,7 +37,7 @@ except Exception:  # noqa
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.2.77"
+VERSION = "0.2.78"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -429,6 +429,44 @@ def _save_show_clip(name):
     return True
 
 
+ALARM_TXT = "Uwaga! Wykryto intruza przed domem"
+ALARM_MP3 = os.path.join(DATA, "alarm.mp3")
+
+
+async def _alarm_audio():
+    """Generuje (raz) polski komunikat głosowy przez TTS z HA i trzyma go w pliku."""
+    if os.path.isfile(ALARM_MP3) and os.path.getsize(ALARM_MP3) > 1000:
+        return True
+    if not TOKEN:
+        return False
+    try:
+        async with ClientSession(timeout=ClientTimeout(total=30)) as sess:
+            async with sess.post(HA_API + "/tts_get_url", headers={"Authorization": "Bearer " + TOKEN},
+                                 json={"engine_id": "tts.google_translate_pl_com", "message": ALARM_TXT, "language": "pl"}) as r:
+                if r.status != 200:
+                    LOG.warning("TTS get_url: %s", r.status)
+                    return False
+                url = (await r.json()).get("path") or (await r.json()).get("url") or ""
+            path = "/" + url.split("/api/", 1)[1] if "/api/" in url else url
+            async with sess.get(HA_API + path, headers={"Authorization": "Bearer " + TOKEN}) as r2:
+                data = await r2.read()
+                if r2.status != 200 or len(data) < 1000:
+                    LOG.warning("TTS pobranie: %s %s", r2.status, len(data))
+                    return False
+        with open(ALARM_MP3, "wb") as fh:
+            fh.write(data)
+        return True
+    except Exception as e:  # noqa
+        LOG.warning("TTS: %s", e)
+        return False
+
+
+async def show_audio(request):
+    if not await _alarm_audio():
+        raise web.HTTPNotFound()
+    return web.FileResponse(ALARM_MP3, headers={"Cache-Control": "max-age=86400"})
+
+
 async def show_run(request):
     """Ukryte przyciski M (Mikołaj) i E (Elfy): zapis filmiku w galerii i pokaz na wszystkich otwartych panelach."""
     who = viewer(request)
@@ -441,6 +479,8 @@ async def show_run(request):
     ok = await asyncio.get_running_loop().run_in_executor(None, _save_show_clip, name)
     if not ok:
         return web.json_response({"ok": False, "error": "Brak filmiku " + name + ".mp4"}, status=404)
+    if key == "santa":
+        await _alarm_audio()
     await BRIDGE.broadcast({"type": "show", "name": key, "clip": "santa/" + name + ".mp4?v=" + VERSION, "ts": time.time()})
     LOG.info("Pokaz %s (%s)", key, who.get("name") or "?")
     return web.json_response({"ok": True})
@@ -1274,6 +1314,7 @@ def make_app():
     app.router.add_get("/api/hls/{eid}", hls)
     app.router.add_post("/api/snapshot/{eid}", snapshot)
     app.router.add_post("/api/show/{name}", show_run)
+    app.router.add_get("/api/show-audio", show_audio)
     app.router.add_get("/api/shots", shots)
     app.router.add_get("/api/shots/{path:.+}", shot_get)
     app.router.add_delete("/api/shots/{path:.+}", shot_delete)

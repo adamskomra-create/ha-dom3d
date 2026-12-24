@@ -1,3 +1,6 @@
+## 0.2.78
+- Pokaz M: komunikat glosowy jako plik mp3 z TTS Home Assistanta (polski), zamiast syntezy przegladarki.
+
 ## 0.2.77
 - Pokaz M: zamiast piknięc komunikat glosowy na tablecie ("Uwaga! Wykryto intruza przed domem"); piknięcia tylko gdy przegladarka nie ma syntezy mowy.
 

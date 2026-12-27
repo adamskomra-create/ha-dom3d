@@ -1,3 +1,6 @@
+## 0.2.80
+- Podlogowka: nowa sekcja "Dziennik i analizy" - archiwum pomiarow (sesje z tabela zasilanie/powrot/roznica i automatycznym komentarzem), os czasu zmian, obserwacji i wnioskow z mozliwoscia dopisywania wpisow. Przy pierwszym otwarciu wpisuje dane z 27.12 (pomiary B-1..B-8, przeplywy 0,5 l/min, temperatury podlogi).
+
 ## 0.2.79
 - Wygaszacz mozna wylaczyc dla wszystkich urzadzen do wskazanej daty (ustawienie saver_off_until, ms).
 

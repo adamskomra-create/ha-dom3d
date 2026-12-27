@@ -49,6 +49,25 @@ th{color:var(--mut);font-size:11px;letter-spacing:.12em;text-transform:uppercase
 .lab{border:1px solid var(--line);border-radius:10px;padding:12px;text-align:center}
 .lab b{display:block;font-weight:200;font-size:34px;letter-spacing:.06em}
 .lab span{font-size:12px;color:var(--mut)}
+
+.jr .sess{border:1px solid var(--line);border-radius:12px;padding:14px;margin:0 0 16px}
+.jr .sess h3{font-weight:300;font-size:14px;letter-spacing:.06em;margin:0 0 2px}
+.jr .cond{color:var(--mut);font-size:12px;margin:0 0 10px}
+.jr .sum{display:flex;gap:22px;flex-wrap:wrap;margin:10px 0 4px}
+.jr .sum div{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--mut)}
+.jr .sum b{display:block;font-weight:200;font-size:24px;color:var(--ink);letter-spacing:0;text-transform:none}
+.jr .cm{font-size:13px;margin:8px 0 0}
+.jr .cm.warn{color:var(--warn)}
+.jr .tl{list-style:none;margin:0;padding:0}
+.jr .tl li{display:grid;grid-template-columns:116px 82px 1fr;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px}
+.jr .tl .t{color:var(--mut);font-size:12px}
+.jr .tl .k{font-size:11px;letter-spacing:.1em;text-transform:uppercase}
+.jr .k.zmiana{color:var(--warn)}.jr .k.pomiar{color:var(--cold)}.jr .k.analiza{color:var(--ok)}.jr .k.obserwacja{color:var(--mut)}.jr .k.plan{color:var(--hot)}
+.jr select,.jr textarea,.jr input{background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);font:inherit;font-size:15px;padding:6px 0;outline:none;border-radius:0}
+.jr select option{background:#111;color:#eee}
+.jr textarea{width:100%;min-height:54px}
+.jr .add{display:grid;gap:12px;margin:0 0 18px}
+@media(max-width:560px){.jr .tl li{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -62,6 +81,7 @@ th{color:var(--mut);font-size:11px;letter-spacing:.12em;text-transform:uppercase
   <div class="panel" id="edit"></div>
   <div class="panel" id="curve"></div>
   <div class="panel" id="labels"></div>
+  <div class="panel" id="journal"></div>
 </div>
 <script>
 (function(){
@@ -263,9 +283,122 @@ function renderLabels(){
   p.appendChild(g);
 }
 
+
+/* ---- dziennik: archiwum pomiarów, zmian i analiz ---- */
+var JKEY='podlogowka_dziennik';
+var J={entries:[],sessions:[],seeded:0,loaded:false};
+var JSEED={
+ sessions:[
+  {id:'s1',ts:'2026-12-27T18:30:00+01:00',floor:'1',label:'Rozdzielacz B - przed przykręceniem',cond:'Pirometr na nakrętkach przy rurach (czerwona = zasilanie, niebieska = powrót). Zasilanie na nakrętkach niewiarygodne (to samo zasilanie, a odczyty 26-31 °C), więc do porównań służy głównie powrót.',rows:[[1,31.0,25.5],[2,27.4,25.4],[3,26.5,26.1],[4,27.5,25.4],[5,27.5,25.2],[6,27.0,24.8],[7,28.4,25.9],[8,27.5,26.2]]},
+  {id:'s2',ts:'2026-12-27T22:10:00+01:00',floor:'1',label:'Rozdzielacz B - po przykręceniu do 0,5 l/min',cond:'Ok. 3 godziny po przykręceniu. Pompa w tym czasie praktycznie nie grzała domu (zasilanie niemal równe powrotowi), więc to pomiar stygnącej podłogi, nie porównanie z godziną 18:30.',rows:[[1,26.6,24.6],[2,26.0,25.2],[3,25.3,24.2],[4,25.1,25.1],[5,25.3,25.1],[6,24.9,24.3],[7,25.5,26.2],[8,25.0,24.9]]}
+ ],
+ entries:[
+  ['2026-12-27T14:20:00+01:00','obserwacja','','Salon 23,6 °C, sypialnia 21,2 °C, pokój Stasia 19,7 °C, na zewnątrz 7,4 °C. Salon stale przegrzany, mimo że to pokój z największym zapotrzebowaniem na ciepło.'],
+  ['2026-12-27T14:25:00+01:00','analiza','','Zużycie pompy w grudniu do 27.12: 1268 kWh, 1178 zł (poprzedni miesiąc 915 zł). Grzałka elektryczna 360 kWh, 28% całości. COP w grudniu 3,34. Przy braku siłowników na rozdzielaczach jedyną regulacją pojedynczych pokoi jest ręczne przymykanie pętli.'],
+  ['2026-12-27T18:26:00+01:00','obserwacja','B','Przepływy na rozdzielaczu B z poprzednich zdjęć: 0,8-1,0 l/min na każdej z 8 pętli (odczyt z rotametrów ±0,3 l/min, 21.12).'],
+  ['2026-12-27T18:35:00+01:00','zmiana','B-8','Zakręcono do zera i odkręcono do ok. 0,5 l/min. Test regulacji: pływak rotametru spadł do zera po zakręceniu białego kapturka na dolnej belce.'],
+  ['2026-12-27T19:00:00+01:00','zmiana','B','Wszystkie 8 pętli ustawione na ok. 0,5 l/min (z 0,8-1,0). Cel: mniej ciepła na 1. piętrze, które jest przegrzane. Salon 23,4 °C o 19:03.'],
+  ['2026-12-27T19:03:00+01:00','pomiar','B','Powietrze w salonie 23,4 °C (ciepło na całym 1. piętrze).'],
+  ['2026-12-27T22:00:00+01:00','pomiar','B','Temperatura podłogi na 1. piętrze: salon 25 °C, kuchnia 25 °C, wiatrołap 25 °C, mała łazienka 27 °C (ok. 2 °C wyżej niż pozostałe pomieszczenia piętra, łazienka sąsiaduje z rozdzielaczem).'],
+  ['2026-12-27T22:15:00+01:00','analiza','B','Po przykręceniu odczyty zasilanie-powrót są niemal równe (0-2 K), co mieści się w błędzie pirometru. Pompa nie grzała domu w chwili pomiaru, więc porównanie z 18:30 jest bez wartości. Powtórzyć w dzień, gdy zasilanie ma 30 °C lub więcej.'],
+  ['2026-12-27T22:17:00+01:00','zmiana','B-7','Przykręcona jeszcze bardziej, do wartości między 0 a 0,5 l/min (szacunkowo 0,2-0,3). Hipoteza (słaba, na granicy błędu pomiaru): B-7 może prowadzić do małej łazienki, bo miała najcieplejszy powrót (26,2 °C). Weryfikacja: temperatura podłogi w łazience rano.'],
+  ['2026-12-27T22:20:00+01:00','plan','','Jutro: (1) ok. 7:00 temperatury podłogi w łazience, salonie, kuchni i wiatrołapie oraz powietrza w salonie; (2) między 10 a 12, gdy pompa grzeje od kilku godzin, zmierzyć jeszcze raz B-1 do B-8 (zasilanie ok. 30 °C lub więcej) i porównać z 18:30; (3) jeśli któryś pokój wyraźnie wystygnie, odkręcić jego pętlę do 0,5; (4) jeśli salon nadal przegrzany, obniżyć zasilanie w pompie o 1 K.']
+ ]
+};
+function jpersist(){
+  if(!J.loaded)return;
+  var h=hass();
+  if(h)h.callWS({type:'frontend/set_user_data',key:JKEY,value:{entries:J.entries,sessions:J.sessions,seeded:J.seeded}}).catch(function(){});
+  else{try{localStorage.setItem(JKEY,JSON.stringify({entries:J.entries,sessions:J.sessions,seeded:J.seeded}))}catch(e){}}
+}
+function applySeedToLoops(){
+  var s2=JSEED.sessions[1];
+  s2.rows.forEach(function(r){
+    var id='1-'+pad(r[0]),l=S.loops[id];if(!l)return;
+    l.flow=r[0]===7?'0.25':'0.5';
+    l.tret=String(r[2]);
+    var n='27.12 22:10 przykręcone, powrót '+r[2]+' °C';
+    l.note=(l.note?l.note+' | ':'')+n;
+  });
+  persist();
+}
+async function jload(){
+  var h=hass(),v=null;
+  try{
+    if(h){var r=await h.callWS({type:'frontend/get_user_data',key:JKEY});v=r&&r.value}
+    else v=JSON.parse(localStorage.getItem(JKEY)||'null');
+  }catch(e){if(h)return}
+  if(v&&typeof v==='object'){J.entries=v.entries||[];J.sessions=v.sessions||[];J.seeded=v.seeded||0}
+  J.loaded=true;
+  if(!J.seeded){
+    JSEED.sessions.forEach(function(x){J.sessions.push(x)});
+    JSEED.entries.forEach(function(e,i){J.entries.push({id:'e'+i,ts:e[0],type:e[1],loop:e[2],text:e[3]})});
+    J.seeded=1;
+    var wait=setInterval(function(){if(S.loaded){clearInterval(wait);applySeedToLoops();renderAll()}},300);
+    jpersist();
+  }
+  renderJournal();
+}
+function fmtTs(ts){var d=new Date(ts);return pad(d.getDate())+'.'+pad(d.getMonth()+1)+'.'+d.getFullYear()+' '+pad(d.getHours())+':'+pad(d.getMinutes())}
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function sessStats(se){
+  var dts=[],rets=[],warm=null,cool=null;
+  se.rows.forEach(function(r){var d=r[1]-r[2];dts.push(d);rets.push(r[2]);if(!warm||r[2]>warm[1])warm=[r[0],r[2]];if(!cool||r[2]<cool[1])cool=[r[0],r[2]]});
+  var avg=function(a){return a.reduce(function(s,x){return s+x},0)/a.length};
+  return {dt:avg(dts),ret:avg(rets),spread:Math.max.apply(null,rets)-Math.min.apply(null,rets),warm:warm,cool:cool};
+}
+function renderJournal(){
+  var p=$('journal');p.textContent='';p.className='panel jr';
+  p.appendChild(el('h2','','Dziennik i analizy'));
+  p.appendChild(el('p','note','Archiwum pomiarów, zmian ustawień i wniosków. Zapisuje się w Home Assistant z datą i godziną.'));
+  /* sesje */
+  var sess=J.sessions.slice().sort(function(a,b){return a.ts<b.ts?1:-1});
+  sess.forEach(function(se,si){
+    var box=el('div','sess');
+    box.appendChild(el('h3','',se.label));
+    box.appendChild(el('p','cond',fmtTs(se.ts)+' - '+se.cond));
+    var t=document.createElement('table'),th=document.createElement('tr');
+    ['Pętla','Zasilanie °C','Powrót °C','Różnica K'].forEach(function(x){th.appendChild(el('th','',x))});t.appendChild(th);
+    se.rows.forEach(function(r){var tr=document.createElement('tr');[(FL.find(function(f){return f.k===se.floor})||{c:'?'}).c+'-'+r[0],r[1].toFixed(1),r[2].toFixed(1),(r[1]-r[2]).toFixed(1)].forEach(function(x){tr.appendChild(el('td','',x))});t.appendChild(tr)});
+    box.appendChild(t);
+    var st=sessStats(se),sum=el('div','sum');
+    [['Śr. różnica',st.dt.toFixed(1)+' K'],['Śr. powrót',st.ret.toFixed(1)+' °C'],['Rozrzut powrotów',st.spread.toFixed(1)+' K'],['Najcieplejszy powrót','B-'+st.warm[0]+' ('+st.warm[1].toFixed(1)+')'],['Najchłodniejszy','B-'+st.cool[0]+' ('+st.cool[1].toFixed(1)+')']].forEach(function(x){var d=el('div','',x[0]);d.appendChild(el('b','',x[1]));sum.appendChild(d)});
+    box.appendChild(sum);
+    var cm;
+    if(st.dt<1.5)cm=el('p','cm warn','Średnia różnica zasilanie-powrót poniżej 1,5 K: pompa najpewniej nie grzała domu, więc z tych odczytów nie wynika, która pętla oddaje najwięcej lub najmniej ciepła. Pomiar do porównań trzeba powtórzyć przy zasilaniu 30 °C lub więcej.');
+    else if(st.spread<1.5)cm=el('p','cm','Powroty są wyrównane (rozrzut poniżej 1,5 K, w granicach błędu pirometru). Pętle tego rozdzielacza są zbilansowane między sobą.');
+    else cm=el('p','cm warn','Powroty są wyraźnie zróżnicowane. Pętle z najcieplejszym powrotem oddają najmniej ciepła i są kandydatami do przykręcenia, o ile ich pokoje nie są za zimne.');
+    box.appendChild(cm);
+    var nxt=sess.slice(si+1).find(function(x){return x.floor===se.floor});
+    if(nxt){var pst=sessStats(nxt);box.appendChild(el('p','cm','W porównaniu z '+fmtTs(nxt.ts)+': średni powrót '+(st.ret-pst.ret>=0?'+':'')+(st.ret-pst.ret).toFixed(1)+' K, średnia różnica '+(st.dt-pst.dt>=0?'+':'')+(st.dt-pst.dt).toFixed(1)+' K.'))}
+    p.appendChild(box);
+  });
+  /* dodawanie wpisu */
+  var add=el('div','add');
+  var row=el('div','row');
+  var sel=el('select');sel.id='jType';['obserwacja','pomiar','zmiana','analiza','plan'].forEach(function(x){var o=el('option','',x);o.value=x;sel.appendChild(o)});row.appendChild(sel);
+  var lp=el('input');lp.id='jLoop';lp.placeholder='pętla (np. B-3)';lp.style.width='140px';row.appendChild(lp);
+  add.appendChild(row);
+  var ta=el('textarea');ta.id='jText';ta.placeholder='Co zmierzono, zmieniono albo wywnioskowano...';add.appendChild(ta);
+  var b=el('button','btn','Dodaj wpis');b.onclick=function(){var t=$('jText').value.trim();if(!t)return;J.entries.push({id:'e'+Date.now(),ts:new Date().toISOString(),type:$('jType').value,loop:$('jLoop').value.trim(),text:t});jpersist();renderJournal()};
+  var r2=el('div','row');r2.appendChild(b);add.appendChild(r2);
+  p.appendChild(add);
+  /* oś czasu */
+  var ul=el('ul','tl');
+  J.entries.slice().sort(function(a,b){return a.ts<b.ts?1:-1}).forEach(function(e){
+    var li=document.createElement('li');
+    li.appendChild(el('span','t',fmtTs(e.ts)));
+    li.appendChild(el('span','k '+e.type,e.type+(e.loop?' '+e.loop:'')));
+    li.appendChild(el('span','',e.text));
+    ul.appendChild(li);
+  });
+  p.appendChild(ul);
+}
+
 function renderAll(){renderStats();renderTabs();renderSchema();renderEdit();renderCurve();renderLabels()}
 renderAll();
 load();
+jload();
 setInterval(function(){if(S.loaded){renderStats();renderSchema()}},5000);
 })();
 </script>

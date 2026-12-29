@@ -37,7 +37,7 @@ except Exception:  # noqa
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.2.86"
+VERSION = "0.2.87"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -748,29 +748,36 @@ def _ts(s):
 
 
 def _tv_label(r):
-    """(rodzaj, tytuł, opis) albo None gdy telewizor wyłączony."""
+    """(rodzaj, tytuł, opis) albo None gdy telewizor wyłączony.
+    Dwa atrybuty telewizora: app_name = aplikacja na ekranie Google TV (pusty, gdy na ekranie jest wejście HDMI),
+    source = to, co robi Xbox (gra) - zostaje ustawione także wtedy, gdy na ekranie jest np. Netflix."""
     if r.get("state") in (None, "", "off", "unavailable", "unknown"):
         return None
     at = r.get("attributes") or {}
-    src = (at.get("source") or at.get("app_name") or at.get("app_id") or "").strip()
+    pkg = (at.get("app_name") or "").strip()
+    src = (at.get("source") or "").strip()
     mt = (at.get("media_title") or "").strip()
+    if pkg:
+        app = MEDIA_APPS.get(pkg)
+        if not app:
+            low = pkg.lower()
+            if re.match(r"^[a-z]+(\.[a-z0-9_]+){2,}$", pkg):
+                if any(x in low for x in ("launcher", "systemui", "settings", "tvrecommendations", "screensaver", "dream")) or low.startswith("com.android."):
+                    return ("tvon", "Ekran główny Google TV", "")
+                app = pkg.split(".")[-1]
+            else:
+                app = pkg
+        kind = "yt" if app.lower().startswith("youtube") else "app"
+        if kind == "app" and mt and mt.lower() != app.lower():
+            return (kind, app + ": " + mt, "")
+        return (kind, app, "")
+    # brak aplikacji na ekranie: wejście HDMI, zwykle Xbox
     if src.startswith("Xbox:"):
         t = re.sub(r"\s*\([^)]*\)\s*$", "", src[5:].strip())
         if not t or t.lower() in ("xbox", "ekran główny", "home", "ekran glowny"):
             return ("tvon", "Xbox - ekran główny", "")
         return ("xbox", t, "")
-    app = MEDIA_APPS.get(src)
-    if not app and re.match(r"^[a-z]+(\.[a-z0-9_]+){2,}$", src):
-        app = src.split(".")[-1]
-    if not app:
-        low = src.lower()
-        if low in ("", "tv", "tuner", "antena") or low.startswith(("hdmi", "ekran", "home", "launcher", "av", "usb")):
-            return ("tvon", src or "Telewizor", "")
-        app = src  # np. "Netflix" podane wprost jako źródło
-    kind = "yt" if app.lower().startswith("youtube") else "app"
-    if kind == "app" and mt and mt.lower() != app.lower():
-        return (kind, app + ": " + mt, "")
-    return (kind, app, "")
+    return ("tvon", src or "Telewizor", "")
 
 
 def _cast_label(r):

@@ -1,3 +1,6 @@
+## 0.2.87
+- Media: aplikacja na ekranie (Netflix, YouTube) odczytywana z app_name telewizora, a gra na Xboxie ze source tylko wtedy, gdy na ekranie jest wejscie HDMI. Wczesniej gra "Xbox" w tle zawyzala czas Xboxa podczas ogladania streamingu.
+
 ## 0.2.86
 - Media: czas sesji liczony z last_updated (zmiana tytulu gry nie zmienia last_changed), dzieki temu gry i filmy maja poprawne godziny.
 

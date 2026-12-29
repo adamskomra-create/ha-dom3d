@@ -37,7 +37,7 @@ except Exception:  # noqa
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.2.81"
+VERSION = "0.2.82"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -751,18 +751,26 @@ def _tv_label(r):
     """(rodzaj, tytuł, opis) albo None gdy telewizor wyłączony."""
     if r.get("state") in (None, "", "off", "unavailable", "unknown"):
         return None
-    src = ((r.get("attributes") or {}).get("source") or "").strip()
+    at = r.get("attributes") or {}
+    src = (at.get("source") or at.get("app_name") or at.get("app_id") or "").strip()
+    mt = (at.get("media_title") or "").strip()
     if src.startswith("Xbox:"):
         t = re.sub(r"\s*\([^)]*\)\s*$", "", src[5:].strip())
         if not t or t.lower() in ("xbox", "ekran główny", "home", "ekran glowny"):
             return ("tvon", "Xbox - ekran główny", "")
         return ("xbox", t, "")
-    if src in MEDIA_APPS:
-        app = MEDIA_APPS[src]
-        return ("yt" if app.startswith("YouTube") else "app", app, "")
-    if re.match(r"^[a-z]+(\.[a-z0-9_]+){2,}$", src):
-        return ("app", src.split(".")[-1], "")
-    return ("tvon", src or "Telewizor", "")
+    app = MEDIA_APPS.get(src)
+    if not app and re.match(r"^[a-z]+(\.[a-z0-9_]+){2,}$", src):
+        app = src.split(".")[-1]
+    if not app:
+        low = src.lower()
+        if low in ("", "tv", "tuner", "antena") or low.startswith(("hdmi", "ekran", "home", "launcher", "av", "usb")):
+            return ("tvon", src or "Telewizor", "")
+        app = src  # np. "Netflix" podane wprost jako źródło
+    kind = "yt" if app.lower().startswith("youtube") else "app"
+    if kind == "app" and mt and mt.lower() != app.lower():
+        return (kind, app + ": " + mt, "")
+    return (kind, app, "")
 
 
 def _cast_label(r):

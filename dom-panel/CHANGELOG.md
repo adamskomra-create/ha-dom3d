@@ -1,3 +1,6 @@
+## 0.2.82
+- Media: Netflix, Disney+, Prime Video i inne aplikacje rozpoznawane tez po nazwie zrodla (nie tylko po nazwie pakietu), z tytulem filmu gdy telewizor lub Chromecast go podaje. Ekrany startowe i HDMI nie sa liczone jako ogladanie.
+
 ## 0.2.81
 - Nowa zakladka "Media": dokladne sesje telewizora - gry na Xboxie (tytul, od-do, czas), filmy na YouTube (tytul, kanal) i inne aplikacje, os doby, wykres dzien po dniu, ranking tytulow, podsumowania. Do kazdej sesji mozna przypisac osoby (dzieci); liste osob mozna edytowac. Zapis przypisan na serwerze (media.json).
 

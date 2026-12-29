@@ -37,7 +37,7 @@ except Exception:  # noqa
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.2.80"
+VERSION = "0.2.81"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -710,6 +710,226 @@ async def history(request):
     return web.json_response(data)
 
 
+# ------------------------------------------------------------------ Media: co było oglądane i grane, kto
+
+MEDIA_FILE = os.path.join(DATA, "media.json")
+MEDIA_TV = "media_player.tv_salon"      # telewizor (źródło: Xbox: gra / aplikacja)
+MEDIA_CAST = "media_player.salon"       # Chromecast / Google TV (tytuły YouTube)
+MEDIA_APPS = {"com.google.android.youtube.tv": "YouTube", "com.google.android.youtube.tvkids": "YouTube Kids",
+              "com.netflix.ninja": "Netflix", "com.disney.disneyplus": "Disney+", "com.amazon.amazonvideo.livingroom": "Prime Video",
+              "com.hbo.hbonow": "HBO Max", "com.wbd.stream": "Max", "tv.twitch.android.app": "Twitch", "com.spotify.tv.android": "Spotify",
+              "pl.cda.tv": "CDA", "com.apple.atve.androidtv.appletv": "Apple TV", "com.vod.tvp": "TVP VOD", "pl.tvp.tvpvod": "TVP VOD"}
+MEDIA_CACHE = {}
+
+
+def media_load():
+    try:
+        with open(MEDIA_FILE, encoding="utf-8") as fh:
+            d = json.load(fh)
+    except Exception:  # noqa
+        d = {}
+    if not isinstance(d.get("people"), list):
+        d["people"] = ["Hela", "Staś"]
+    if not isinstance(d.get("assign"), dict):
+        d["assign"] = {}
+    return d
+
+
+def media_save(d):
+    tmp = MEDIA_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(d, fh, ensure_ascii=False, indent=1)
+    os.replace(tmp, MEDIA_FILE)
+
+
+def _ts(s):
+    from datetime import datetime
+    return datetime.fromisoformat(str(s).replace("Z", "+00:00")).timestamp()
+
+
+def _tv_label(r):
+    """(rodzaj, tytuł, opis) albo None gdy telewizor wyłączony."""
+    if r.get("state") in (None, "", "off", "unavailable", "unknown"):
+        return None
+    src = ((r.get("attributes") or {}).get("source") or "").strip()
+    if src.startswith("Xbox:"):
+        t = re.sub(r"\s*\([^)]*\)\s*$", "", src[5:].strip())
+        if not t or t.lower() in ("xbox", "ekran główny", "home", "ekran glowny"):
+            return ("tvon", "Xbox - ekran główny", "")
+        return ("xbox", t, "")
+    if src in MEDIA_APPS:
+        app = MEDIA_APPS[src]
+        return ("yt" if app.startswith("YouTube") else "app", app, "")
+    if re.match(r"^[a-z]+(\.[a-z0-9_]+){2,}$", src):
+        return ("app", src.split(".")[-1], "")
+    return ("tvon", src or "Telewizor", "")
+
+
+def _cast_label(r):
+    if r.get("state") != "playing":
+        return None
+    a = r.get("attributes") or {}
+    title = (a.get("media_title") or "").strip()
+    if not title:
+        return None
+    app = (a.get("app_name") or "").strip()
+    chan = (a.get("media_channel") or a.get("media_artist") or "").strip()
+    if app and not app.lower().startswith("youtube"):
+        return ("app", app + ": " + title, chan)
+    return ("yt", title, chan)
+
+
+def _segs(rows, labeler, now, gap=120):
+    out = []
+    for i, r in enumerate(rows):
+        try:
+            st = _ts(r["last_changed"])
+            en = _ts(rows[i + 1]["last_changed"]) if i + 1 < len(rows) else now
+        except Exception:  # noqa
+            continue
+        lab = labeler(r)
+        if lab is None or en <= st:
+            continue
+        if out and out[-1]["lab"] == lab and st - out[-1]["en"] <= gap:
+            out[-1]["en"] = en
+        else:
+            out.append({"lab": lab, "st": st, "en": en})
+    return out
+
+
+def _subtract(st, en, cuts):
+    parts = [(st, en)]
+    for a, b in cuts:
+        nxt = []
+        for x, y in parts:
+            if b <= x or a >= y:
+                nxt.append((x, y))
+                continue
+            if a > x:
+                nxt.append((x, a))
+            if b < y:
+                nxt.append((b, y))
+        parts = nxt
+    return parts
+
+
+async def media_report(after, before):
+    now = time.time()
+    fetch_from = after - 12 * 3600  # żeby sesja trwająca od przed okresem miała stały początek (id)
+    iso = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))  # noqa
+    data = await ha_get("/history/period/" + quote(iso(fetch_from)),
+                        {"filter_entity_id": MEDIA_TV + "," + MEDIA_CAST, "end_time": iso(min(before, now) + 60)})
+    by = {}
+    for rows in data or []:
+        if rows:
+            by[rows[0].get("entity_id")] = rows
+    tv = _segs(by.get(MEDIA_TV, []), _tv_label, now)
+    cast = _segs(by.get(MEDIA_CAST, []), _cast_label, now)
+    items = []
+    for sg in tv:
+        k, t, d = sg["lab"]
+        if k in ("xbox", "app", "yt"):
+            items.append({"kind": k, "title": t, "sub": d, "st": sg["st"], "en": sg["en"], "tvlvl": k != "xbox"})
+    cuts = [(c["st"], c["en"]) for c in cast]
+    final = []
+    for it in items:
+        if it["tvlvl"]:  # YouTube / aplikacja na poziomie TV - bez tytułu, odejmij to co ma tytuł z Chromecasta
+            for a, b in _subtract(it["st"], it["en"], cuts):
+                if b - a >= 60:
+                    final.append({**it, "st": a, "en": b, "sub": "bez tytułu"})
+        else:
+            final.append(it)
+    for c in cast:
+        k, t, d = c["lab"]
+        final.append({"kind": k, "title": t, "sub": d, "st": c["st"], "en": c["en"]})
+    # krótkie przeskoki pod minutę odrzucamy, resztę sortujemy
+    out = []
+    store = media_load()
+    for it in sorted(final, key=lambda x: x["st"]):
+        st, en = max(it["st"], after), min(it["en"], before)
+        if en - st < 60:
+            continue
+        sid = "%s:%d" % (it["kind"], int(it["st"]))
+        out.append({"id": sid, "kind": it["kind"], "title": it["title"], "sub": it["sub"], "start": int(st), "end": int(en),
+                    "dur": int(en - st), "live": it["en"] >= now - 90 and en >= now - 90, "who": store["assign"].get(sid, [])})
+    tv_on = []
+    for sg in tv:
+        a, b = max(sg["st"], after), min(sg["en"], before)
+        if b > a:
+            if tv_on and a - tv_on[-1][1] <= 120:
+                tv_on[-1][1] = int(b)
+            else:
+                tv_on.append([int(a), int(b)])
+    return {"after": after, "before": before, "now": int(now), "sessions": out, "tv": tv_on, "people": store["people"]}
+
+
+async def media_api(request):
+    try:
+        after = int(float(request.query.get("after", "0")))
+        before = int(float(request.query.get("before", "0"))) or int(time.time())
+    except ValueError:
+        raise web.HTTPBadRequest(text="after/before")
+    if not after or before <= after or before - after > 15 * 86400:
+        raise web.HTTPBadRequest(text="zakres")
+    key = (after // 60, before // 60)
+    hit = MEDIA_CACHE.get(key)
+    if hit and time.time() - hit[0] < 20:
+        out = dict(hit[1])
+        st = media_load()
+        out["people"] = st["people"]
+        out["sessions"] = [{**s, "who": st["assign"].get(s["id"], [])} for s in out["sessions"]]
+        return web.json_response(out)
+    try:
+        out = await media_report(after, before)
+    except web.HTTPException:
+        raise
+    except Exception as e:  # noqa
+        LOG.info("Raport mediów: %s", e)
+        return web.json_response({"error": str(e) or "Brak danych z Home Assistant"})
+    MEDIA_CACHE.clear()
+    MEDIA_CACHE[key] = (time.time(), out)
+    return web.json_response(out)
+
+
+async def media_people(request):
+    try:
+        data = await request.json()
+    except Exception:  # noqa
+        raise web.HTTPBadRequest(text="Niepoprawny JSON")
+    ppl = []
+    for n in (data.get("people") or [])[:12]:
+        n = re.sub(r"\s+", " ", str(n)).strip()[:24]
+        if n and n not in ppl:
+            ppl.append(n)
+    st = media_load()
+    st["people"] = ppl
+    for sid in list(st["assign"]):  # usunięta osoba znika też z przypisań
+        st["assign"][sid] = [w for w in st["assign"][sid] if w in ppl]
+        if not st["assign"][sid]:
+            del st["assign"][sid]
+    media_save(st)
+    return web.json_response({"ok": True, "people": ppl})
+
+
+async def media_assign(request):
+    try:
+        data = await request.json()
+    except Exception:  # noqa
+        raise web.HTTPBadRequest(text="Niepoprawny JSON")
+    ids = data.get("ids") if isinstance(data.get("ids"), list) else [data.get("id")]
+    st = media_load()
+    who = [w for w in (data.get("who") or []) if w in st["people"]]
+    for sid in ids:
+        if not isinstance(sid, str) or not re.match(r"^[a-z]+:\d+$", sid):
+            continue
+        if who:
+            st["assign"][sid] = who
+        else:
+            st["assign"].pop(sid, None)
+    media_save(st)
+    return web.json_response({"ok": True})
+
+
 def family_target(domain, data):
     """Rodzina może zmieniać cel ogrzewania i głośność komunikatów (input_number) oraz program pralki
     i tryby odkurzacza (select). Nic więcej z helperów."""
@@ -1320,6 +1540,9 @@ def make_app():
     app.router.add_delete("/api/shots/{path:.+}", shot_delete)
     app.router.add_get("/api/pet", pet_api)
     app.router.add_get("/api/pet/ptz", pet_ptz_info)
+    app.router.add_get("/api/media", media_api)
+    app.router.add_post("/api/media/people", media_people)
+    app.router.add_post("/api/media/assign", media_assign)
     app.router.add_get("/api/events", events)
     app.router.add_get("/api/events/{id}/{what}", event_file)
     app.router.add_get("/api/calendar", calendar)

@@ -87,6 +87,7 @@ function viewHtml(wide) {
     case 'energy': return viewEnergy(wide);
     case 'school': return viewSchool(wide);
     case 'fika': return viewPet(wide);
+    case 'media': return viewMedia(wide);
     case 'system': return S.me.admin ? viewSystem(wide) : viewHome(wide);
     case 'settings': return viewSettings(wide);
     default: return viewHome(wide);

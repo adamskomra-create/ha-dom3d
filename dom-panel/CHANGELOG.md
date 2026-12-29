@@ -1,3 +1,6 @@
+## 0.2.81
+- Nowa zakladka "Media": dokladne sesje telewizora - gry na Xboxie (tytul, od-do, czas), filmy na YouTube (tytul, kanal) i inne aplikacje, os doby, wykres dzien po dniu, ranking tytulow, podsumowania. Do kazdej sesji mozna przypisac osoby (dzieci); liste osob mozna edytowac. Zapis przypisan na serwerze (media.json).
+
 ## 0.2.80
 - Podlogowka: nowa sekcja "Dziennik i analizy" - archiwum pomiarow (sesje z tabela zasilanie/powrot/roznica i automatycznym komentarzem), os czasu zmian, obserwacji i wnioskow z mozliwoscia dopisywania wpisow. Przy pierwszym otwarciu wpisuje dane z 27.12 (pomiary B-1..B-8, przeplywy 0,5 l/min, temperatury podlogi).
 

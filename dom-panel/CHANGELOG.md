@@ -1,3 +1,6 @@
+## 0.2.86
+- Media: czas sesji liczony z last_updated (zmiana tytulu gry nie zmienia last_changed), dzieki temu gry i filmy maja poprawne godziny.
+
 ## 0.2.85
 - Media: pelna historia atrybutow telewizora (tytuly gier i filmow), nie tylko zmiany stanu wlaczony/wylaczony.
 

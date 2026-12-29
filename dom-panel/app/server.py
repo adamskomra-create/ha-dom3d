@@ -37,7 +37,7 @@ except Exception:  # noqa
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.2.85"
+VERSION = "0.2.86"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -791,8 +791,9 @@ def _segs(rows, labeler, now, gap=120):
     out = []
     for i, r in enumerate(rows):
         try:
-            st = _ts(r["last_changed"])
-            en = _ts(rows[i + 1]["last_changed"]) if i + 1 < len(rows) else now
+            # last_updated, nie last_changed: zmiana samego atrybutu (tytul gry) nie zmienia last_changed
+            st = _ts(r.get("last_updated") or r["last_changed"])
+            en = _ts(rows[i + 1].get("last_updated") or rows[i + 1]["last_changed"]) if i + 1 < len(rows) else now
         except Exception:  # noqa
             continue
         lab = labeler(r)

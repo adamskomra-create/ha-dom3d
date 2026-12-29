@@ -1,3 +1,6 @@
+## 0.2.85
+- Media: pelna historia atrybutow telewizora (tytuly gier i filmow), nie tylko zmiany stanu wlaczony/wylaczony.
+
 ## 0.2.84
 - Podlogowka: czytelniejsze osie wykresow (pelne stopnie, godziny na osi czasu).
 

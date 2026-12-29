@@ -37,7 +37,7 @@ except Exception:  # noqa
 LOG = logging.getLogger("dom")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-VERSION = "0.2.84"
+VERSION = "0.2.85"
 DEV = os.environ.get("DOM_DEV") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(HERE, "www")
@@ -826,7 +826,7 @@ async def media_report(after, before):
     fetch_from = after - 12 * 3600  # żeby sesja trwająca od przed okresem miała stały początek (id)
     iso = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))  # noqa
     data = await ha_get("/history/period/" + quote(iso(fetch_from)),
-                        {"filter_entity_id": MEDIA_TV + "," + MEDIA_CAST, "end_time": iso(min(before, now) + 60)})
+                        {"filter_entity_id": MEDIA_TV + "," + MEDIA_CAST, "end_time": iso(min(before, now) + 60), "significant_changes_only": "0"})
     by = {}
     for rows in data or []:
         if rows:

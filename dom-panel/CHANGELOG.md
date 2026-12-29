@@ -1,3 +1,6 @@
+## 0.2.83
+- Podlogowka: nowa sekcja "Analizy i wykresy" - wskazniki (KPI), tabela temperatur podlogi w pomieszczeniach z mozliwoscia dopisywania pomiarow, wykres podlogi w czasie, wykres temperatury powietrza z 4 dob (salon, sypialnia, pokoj Stasia) ze znacznikiem zmiany limitu zasilania, mapa cieplna powrotow petli B, wykres powrotow w czasie i slupki roznicy zasilanie-powrot oraz wnioski.
+
 ## 0.2.82
 - Media: Netflix, Disney+, Prime Video i inne aplikacje rozpoznawane tez po nazwie zrodla (nie tylko po nazwie pakietu), z tytulem filmu gdy telewizor lub Chromecast go podaje. Ekrany startowe i HDMI nie sa liczone jako ogladanie.
 

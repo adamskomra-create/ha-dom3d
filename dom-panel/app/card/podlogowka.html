@@ -67,6 +67,24 @@ th{color:var(--mut);font-size:11px;letter-spacing:.12em;text-transform:uppercase
 .jr select option{background:#111;color:#eee}
 .jr textarea{width:100%;min-height:54px}
 .jr .add{display:grid;gap:12px;margin:0 0 18px}
+
+.an h3{font-weight:300;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);margin:26px 0 8px}
+.an h3:first-of-type{margin-top:6px}
+.an .cap{color:var(--mut);font-size:12px;margin:0 0 10px}
+.an table.hm td,.an table.hm th{text-align:center;padding:7px 4px}
+.an table.hm td.c{color:#fff;font-weight:400;border-radius:4px;border-bottom:2px solid var(--bg);font-variant-numeric:tabular-nums}
+.an table.hm td.l,.an table.hm th.l{text-align:left}
+.an .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:22px}
+.an svg.ch{display:block;width:100%;height:auto;overflow:visible}
+.an .leg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--mut);margin:6px 0 0}
+.an .leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.an .chg{font-variant-numeric:tabular-nums}
+.an .dn{color:var(--cold)}.an .up{color:var(--hot)}
+.an .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:8px 0 4px}
+.an .kpi{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.an .kpi small{display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut)}
+.an .kpi b{font-weight:200;font-size:28px;letter-spacing:0}
+.an .kpi span{display:block;font-size:12px;color:var(--mut)}
 @media(max-width:560px){.jr .tl li{grid-template-columns:1fr}}
 </style>
 </head>
@@ -81,6 +99,7 @@ th{color:var(--mut);font-size:11px;letter-spacing:.12em;text-transform:uppercase
   <div class="panel" id="edit"></div>
   <div class="panel" id="curve"></div>
   <div class="panel" id="labels"></div>
+  <div class="panel" id="analysis"></div>
   <div class="panel" id="journal"></div>
 </div>
 <script>
@@ -286,7 +305,7 @@ function renderLabels(){
 
 /* ---- dziennik: archiwum pomiarów, zmian i analiz ---- */
 var JKEY='podlogowka_dziennik';
-var J={entries:[],sessions:[],seeded:0,loaded:false};
+var J={entries:[],sessions:[],seeded:0,loaded:false,floors:[],floorsSeeded:0};
 var JSEED={
  sessions:[
   {id:'s1',ts:'2026-12-27T18:30:00+01:00',floor:'1',label:'Rozdzielacz B - przed przykręceniem',cond:'Pirometr na nakrętkach przy rurach (czerwona = zasilanie, niebieska = powrót). Zasilanie na nakrętkach niewiarygodne (to samo zasilanie, a odczyty 26-31 °C), więc do porównań służy głównie powrót.',rows:[[1,31.0,25.5],[2,27.4,25.4],[3,26.5,26.1],[4,27.5,25.4],[5,27.5,25.2],[6,27.0,24.8],[7,28.4,25.9],[8,27.5,26.2]]},
@@ -305,11 +324,12 @@ var JSEED={
   ['2026-12-27T22:20:00+01:00','plan','','Jutro: (1) ok. 7:00 temperatury podłogi w łazience, salonie, kuchni i wiatrołapie oraz powietrza w salonie; (2) między 10 a 12, gdy pompa grzeje od kilku godzin, zmierzyć jeszcze raz B-1 do B-8 (zasilanie ok. 30 °C lub więcej) i porównać z 18:30; (3) jeśli któryś pokój wyraźnie wystygnie, odkręcić jego pętlę do 0,5; (4) jeśli salon nadal przegrzany, obniżyć zasilanie w pompie o 1 K.']
  ]
 };
+function jval(){return {entries:J.entries,sessions:J.sessions,seeded:J.seeded,floors:J.floors,floorsSeeded:J.floorsSeeded}}
 function jpersist(){
   if(!J.loaded)return;
   var h=hass();
-  if(h)h.callWS({type:'frontend/set_user_data',key:JKEY,value:{entries:J.entries,sessions:J.sessions,seeded:J.seeded}}).catch(function(){});
-  else{try{localStorage.setItem(JKEY,JSON.stringify({entries:J.entries,sessions:J.sessions,seeded:J.seeded}))}catch(e){}}
+  if(h)h.callWS({type:'frontend/set_user_data',key:JKEY,value:jval()}).catch(function(){});
+  else{try{localStorage.setItem(JKEY,JSON.stringify(jval()))}catch(e){}}
 }
 function applySeedToLoops(){
   var s2=JSEED.sessions[1];
@@ -328,7 +348,7 @@ async function jload(){
     if(h){var r=await h.callWS({type:'frontend/get_user_data',key:JKEY});v=r&&r.value}
     else v=JSON.parse(localStorage.getItem(JKEY)||'null');
   }catch(e){if(h)return}
-  if(v&&typeof v==='object'){J.entries=v.entries||[];J.sessions=v.sessions||[];J.seeded=v.seeded||0}
+  if(v&&typeof v==='object'){J.entries=v.entries||[];J.sessions=v.sessions||[];J.seeded=v.seeded||0;J.floors=v.floors||[];J.floorsSeeded=v.floorsSeeded||0}
   J.loaded=true;
   if(!J.seeded){
     JSEED.sessions.forEach(function(x){J.sessions.push(x)});
@@ -337,7 +357,11 @@ async function jload(){
     var wait=setInterval(function(){if(S.loaded){clearInterval(wait);applySeedToLoops();renderAll()}},300);
     jpersist();
   }
-  renderJournal();
+  if(!J.floorsSeeded){
+    FSEED.forEach(function(g){Object.keys(g[1]).forEach(function(room){J.floors.push({ts:g[0],room:room,t:g[1][room]})})});
+    J.floorsSeeded=1;jpersist();
+  }
+  renderJournal();renderAnalysis();airLoad();
 }
 function fmtTs(ts){var d=new Date(ts);return pad(d.getDate())+'.'+pad(d.getMonth()+1)+'.'+d.getFullYear()+' '+pad(d.getHours())+':'+pad(d.getMinutes())}
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
@@ -393,6 +417,144 @@ function renderJournal(){
     ul.appendChild(li);
   });
   p.appendChild(ul);
+}
+
+/* ---- analizy i wykresy ---- */
+var FSEED=[
+ ['2026-12-27T22:00:00+01:00',{'salon':25,'kuchnia':25,'wiatrołap':25,'mała łazienka':27}],
+ ['2026-12-28T17:05:00+01:00',{'salon':24.5,'kuchnia':24.5,'wiatrołap':24.5,'mała łazienka':26.7}],
+ ['2026-12-28T20:05:00+01:00',{'salon':25,'kuchnia':25,'wiatrołap':25,'mała łazienka':25}],
+ ['2026-12-29T12:00:00+01:00',{'salon':23.4,'kuchnia':24,'przedsionek':24.5,'wiatrołap':24.3,'mała łazienka':23.7}]
+];
+var AIR={rooms:[['sensor.salon_czujnik_temperatury_salon_temperatura','Salon','#ff5a4d'],['sensor.sypialnia_rodzice_czujnik_temperatury_sypialnia_temperatura','Sypialnia','#ffb020'],['sensor.sypialnia_stas_temperatura_stas_pokoj_temperatura','Pokój Stasia','#4aa3ff']],data:null};
+var PAL=['#4aa3ff','#ff5a4d','#3ddc97','#ffb020','#b48cff','#ff8fd0','#7fd6e8','#c9d36a'];
+var ROOMCOL={'salon':'#ff5a4d','kuchnia':'#ffb020','przedsionek':'#b48cff','wiatrołap':'#3ddc97','mała łazienka':'#4aa3ff'};
+function airLoad(){
+  var h=hass();if(!h)return;
+  var now=Date.now(),a=new Date(now-4*864e5);
+  h.callWS({type:'history/history_during_period',start_time:a.toISOString(),end_time:new Date(now).toISOString(),entity_ids:AIR.rooms.map(function(r){return r[0]}),minimal_response:true,no_attributes:true}).then(function(r){
+    AIR.data=AIR.rooms.map(function(rm){
+      var rows=r[rm[0]]||[],pts=[];
+      rows.forEach(function(x){var v=parseFloat(x.s);var t=(x.lu||x.lc);if(!isNaN(v)&&t)pts.push([t*1000,v])});
+      if(pts.length>240){var k=Math.ceil(pts.length/240);pts=pts.filter(function(_,i){return i%k===0})}
+      return {name:rm[1],color:rm[2],pts:pts};
+    });
+    renderAnalysis();
+  }).catch(function(){});
+}
+function clampN(v,a,b){return Math.min(b,Math.max(a,v))}
+function heat(v,a,b){var f=clampN((v-a)/(b-a),0,1);return 'hsl('+Math.round(212-207*f)+',55%,'+Math.round(30+8*(1-Math.abs(f-.5)*2))+'%)'}
+function fT(ts){var d=new Date(ts);return pad(d.getDate())+'.'+pad(d.getMonth()+1)+' '+pad(d.getHours())+':'+pad(d.getMinutes())}
+function fD(ts){var d=new Date(ts);return pad(d.getDate())+'.'+pad(d.getMonth()+1)}
+function legend(host,items){var l=el('div','leg');items.forEach(function(it){var d=el('span');var i=el('i');i.style.background=it[1];d.appendChild(i);d.appendChild(document.createTextNode(it[0]));l.appendChild(d)});host.appendChild(l)}
+/* wykres liniowy: series [{name,color,pts:[[ms,val]],dots,w,dash}], opt {h,unit,marks:[{t,label}],ymin,ymax} */
+function lineChart(host,series,opt){
+  opt=opt||{};var W=1000,H=opt.h||250,L=44,R=14,T=14,B=30;
+  var xs=[],ys=[];series.forEach(function(se){se.pts.forEach(function(p){xs.push(p[0]);ys.push(p[1])})});
+  if(!xs.length){host.appendChild(el('p','note','Brak danych do wykresu.'));return}
+  var x0=Math.min.apply(null,xs),x1=Math.max.apply(null,xs);if(x1-x0<36e5)x1=x0+36e5;
+  var y0=opt.ymin!=null?opt.ymin:Math.floor(Math.min.apply(null,ys)-.5),y1=opt.ymax!=null?opt.ymax:Math.ceil(Math.max.apply(null,ys)+.5);
+  var X=function(t){return L+(t-x0)/(x1-x0)*(W-L-R)},Y=function(v){return T+(1-(v-y0)/(y1-y0))*(H-T-B)};
+  var svg=mk('svg',{viewBox:'0 0 '+W+' '+H,class:'ch',role:'img'});
+  var n=Math.min(6,Math.max(2,Math.round(y1-y0)));
+  for(var i=0;i<=n;i++){var v=y0+(y1-y0)*i/n,y=Y(v);mk('line',{x1:L,x2:W-R,y1:y,y2:y,stroke:'rgba(255,255,255,.08)'},svg);tx(svg,L-8,y+4,v.toFixed(v%1?1:0),11,{f:'#7d8089'}).setAttribute('text-anchor','end')}
+  var nt=5;for(var j=0;j<=nt;j++){var t=x0+(x1-x0)*j/nt;tx(svg,X(t),H-8,(x1-x0>2*864e5?fD(t):fT(t)),11,{f:'#7d8089'})}
+  (opt.marks||[]).forEach(function(m){if(m.t<x0||m.t>x1)return;mk('line',{x1:X(m.t),x2:X(m.t),y1:T,y2:H-B,stroke:'#ffb020','stroke-dasharray':'4 4','stroke-opacity':.7},svg);var tt=tx(svg,X(m.t)+4,T+10,m.label,11,{f:'#ffb020'});tt.setAttribute('text-anchor','start')});
+  series.forEach(function(se){
+    if(!se.pts.length)return;
+    var d=se.pts.map(function(p,k){return (k?'L':'M')+X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1)}).join(' ');
+    var path=mk('path',{d:d,fill:'none',stroke:se.color,'stroke-width':se.w||2,'stroke-linejoin':'round','stroke-linecap':'round'},svg);if(se.dash)path.setAttribute('stroke-dasharray',se.dash);
+    if(se.dots)se.pts.forEach(function(p){var c=mk('circle',{cx:X(p[0]),cy:Y(p[1]),r:4,fill:se.color,stroke:'#0a0a0b','stroke-width':1.5},svg);var ti=mk('title',{},c);ti.textContent=se.name+': '+p[1].toFixed(1)+(opt.unit||'')+' ('+fT(p[0])+')'});
+  });
+  host.appendChild(svg);
+}
+function renderAnalysis(){
+  var p=$('analysis');if(!p)return;p.textContent='';p.className='panel an';
+  p.appendChild(el('h2','','Analizy i wykresy'));
+  var F=J.floors||[];
+  /* KPI */
+  var secs=J.sessions.filter(function(x){return x.floor==='1'}).sort(function(a,b){return a.ts<b.ts?-1:1});
+  var last=secs[secs.length-1],lst=last?sessStats(last):null;
+  var rooms=Object.keys(ROOMCOL);
+  function seriesOf(r){return F.filter(function(x){return x.room===r}).sort(function(a,b){return a.ts<b.ts?-1:1})}
+  var kp=el('div','kpis');
+  function kpi(l,v,s){var d=el('div','kpi');d.appendChild(el('small','',l));d.appendChild(el('b','',v));d.appendChild(el('span','',s));kp.appendChild(d)}
+  var sal=seriesOf('salon');
+  if(sal.length>=2){var a=sal[sal.length-1],b=sal[0];kpi('Podłoga w salonie',a.t.toFixed(1)+' °C',(a.t-b.t>=0?'+':'')+(a.t-b.t).toFixed(1)+' K od '+fT(b.ts))}
+  var la=seriesOf('mała łazienka');if(la.length){var q=la[la.length-1];kpi('Mała łazienka (B-8)',q.t.toFixed(1)+' °C','próg odkręcenia B-8: poniżej 23,5')}
+  if(lst)kpi('Rozrzut powrotów B',lst.spread.toFixed(1)+' K','w granicach błędu pirometru (±1 K)');
+  if(lst)kpi('Średnia różnica',lst.dt.toFixed(1)+' K','zasilanie - powrót, '+fT(last.ts));
+  var ad=AIR.data&&AIR.data[0]&&AIR.data[0].pts.length?AIR.data[0].pts[AIR.data[0].pts.length-1][1]:null;
+  if(ad!=null)kpi('Powietrze w salonie',ad.toFixed(1)+' °C','cel: ok. 19-20 °C');
+  p.appendChild(kp);
+  /* tabela pomieszczeń */
+  p.appendChild(el('h3','','Podłoga w pomieszczeniach - pomiary'));
+  p.appendChild(el('p','cap','Pirometr, 1. piętro. Zmiana liczona od pierwszego do ostatniego pomiaru tego pomieszczenia.'));
+  var times=[];F.forEach(function(x){if(times.indexOf(x.ts)<0)times.push(x.ts)});times.sort();
+  var t1=document.createElement('table');t1.className='hm';
+  var hr=document.createElement('tr');hr.appendChild(el('th','l','Pomieszczenie'));times.forEach(function(t){hr.appendChild(el('th','',fT(t)))});hr.appendChild(el('th','','Zmiana'));t1.appendChild(hr);
+  rooms.forEach(function(rm){
+    var ser=seriesOf(rm);if(!ser.length)return;
+    var tr=document.createElement('tr');tr.appendChild(el('td','l',rm.charAt(0).toUpperCase()+rm.slice(1)));
+    times.forEach(function(t){var m=ser.filter(function(x){return x.ts===t})[0];var td=el('td','',m?m.t.toFixed(1):'-');if(m){td.className='c';td.style.background=heat(m.t,22.5,27.5)}tr.appendChild(td)});
+    var ch=ser.length>1?ser[ser.length-1].t-ser[0].t:null;
+    var tc=el('td','chg',ch==null?'-':(ch>=0?'+':'')+ch.toFixed(1)+' K');if(ch!=null)tc.className='chg '+(ch<0?'dn':'up');tr.appendChild(tc);t1.appendChild(tr);
+  });
+  var sc=document.createElement('div');sc.className='scroll';sc.appendChild(t1);p.appendChild(sc);
+  /* dopisanie pomiaru */
+  var add=el('div','add');var row=el('div','row');
+  var rs=el('select');rs.id='aRoom';rooms.forEach(function(r){var o=el('option','',r);o.value=r;rs.appendChild(o)});row.appendChild(rs);
+  var tv=el('input');tv.id='aVal';tv.placeholder='°C (np. 23,5)';tv.inputMode='decimal';tv.style.width='120px';row.appendChild(tv);
+  var bt=el('button','btn','Dodaj pomiar podłogi');bt.onclick=function(){var v=num($('aVal').value);if(v==null)return;J.floors.push({ts:new Date().toISOString(),room:$('aRoom').value,t:v});jpersist();renderAnalysis()};
+  row.appendChild(bt);add.appendChild(row);p.appendChild(add);
+  /* wykres podłogi */
+  var g1=el('div');p.appendChild(el('h3','','Temperatura podłogi w czasie'));
+  lineChart(g1,rooms.map(function(r){return {name:r,color:ROOMCOL[r],pts:seriesOf(r).map(function(x){return [Date.parse(x.ts),x.t]}),dots:true}}),{h:230,unit:' °C',marks:[{t:Date.parse('2026-12-27T19:00:00+01:00'),label:'B: 0,5 l/min'},{t:Date.parse('2026-12-28T21:09:00+01:00'),label:'limit 35→31 °C'}]});
+  legend(g1,rooms.map(function(r){return [r,ROOMCOL[r]]}));p.appendChild(g1);
+  /* powietrze */
+  if(AIR.data){
+    p.appendChild(el('h3','','Temperatura powietrza - ostatnie 4 doby'));
+    var g2=el('div');lineChart(g2,AIR.data.map(function(s){return {name:s.name,color:s.color,pts:s.pts,w:1.8}}),{h:230,unit:' °C',marks:[{t:Date.parse('2026-12-28T21:09:00+01:00'),label:'limit zasilania 35→31 °C'}]});
+    legend(g2,AIR.data.map(function(s){return [s.name,s.color]}));p.appendChild(g2);
+  }
+  /* mapa cieplna powrotów B */
+  if(secs.length){
+    p.appendChild(el('h3','','Powroty pętli B - mapa cieplna'));
+    p.appendChild(el('p','cap','Temperatura powrotu (niebieski kapturek) każdej pętli w kolejnych pomiarach. Zasilanie z nakrętek jest niewiarygodne, więc porównujemy powroty.'));
+    var t2=document.createElement('table');t2.className='hm';var h2=document.createElement('tr');h2.appendChild(el('th','l','Pętla'));
+    secs.forEach(function(se){h2.appendChild(el('th','',fT(se.ts)))});t2.appendChild(h2);
+    for(var n=1;n<=8;n++){(function(n){var tr=document.createElement('tr');tr.appendChild(el('td','l','B-'+n));
+      secs.forEach(function(se){var r=se.rows.filter(function(x){return x[0]===n})[0];var td=el('td','',r?r[2].toFixed(1):'-');if(r){td.className='c';td.style.background=heat(r[2],23,26.5)}tr.appendChild(td)});t2.appendChild(tr)})(n)}
+    var sc2=document.createElement('div');sc2.className='scroll';sc2.appendChild(t2);p.appendChild(sc2);
+    /* wykres powrotów */
+    var g3=el('div');p.appendChild(el('h3','','Powrót każdej pętli w czasie'));
+    var ser3=[];for(var k=1;k<=8;k++){(function(k){var pts=[];secs.forEach(function(se){var r=se.rows.filter(function(x){return x[0]===k})[0];if(r)pts.push([Date.parse(se.ts),r[2]])});ser3.push({name:'B-'+k,color:PAL[k-1],pts:pts,dots:true,w:k===1||k===8?2.6:1.4})})(k)}
+    lineChart(g3,ser3,{h:240,unit:' °C'});legend(g3,ser3.map(function(s){return [s.name,s.color]}));p.appendChild(g3);
+    /* słupki różnic: porównanie najstarszej i najnowszej sesji z pełnymi 8 pętlami i pracującą pompą */
+    var full=secs.filter(function(se){return se.rows.length===8&&sessStats(se).dt>=1.5});
+    if(full.length){
+      p.appendChild(el('h3','','Różnica zasilanie - powrót (ile ciepła oddaje pętla)'));
+      p.appendChild(el('p','cap','Wyższy słupek = pętla oddaje więcej ciepła przy tym samym przepływie. Uwzględniono tylko pomiary, gdy pompa grzała lub instalacja była ciepła (średnia różnica co najmniej 1,5 K).'));
+      var cmp=full.length>1?[full[0],full[full.length-1]]:[full[0]];
+      var W=1000,H=240,L=44,Bm=30,Tp=16,gw=(W-L-14)/8,mx=6;
+      var svg=mk('svg',{viewBox:'0 0 '+W+' '+H,class:'ch'});
+      for(var i=0;i<=3;i++){var v=mx*i/3,y=Tp+(1-v/mx)*(H-Tp-Bm);mk('line',{x1:L,x2:W-14,y1:y,y2:y,stroke:'rgba(255,255,255,.08)'},svg);tx(svg,L-8,y+4,v.toFixed(0),11,{f:'#7d8089'}).setAttribute('text-anchor','end')}
+      for(var n2=1;n2<=8;n2++){
+        var cx=L+(n2-1)*gw;tx(svg,cx+gw/2,H-8,'B-'+n2,12,{f:'#bbb'});
+        cmp.forEach(function(se,ci){var r=se.rows.filter(function(x){return x[0]===n2})[0];if(!r)return;var d=clampN(r[1]-r[2],0,mx),bw=(gw-14)/cmp.length,bh=d/mx*(H-Tp-Bm);
+          var rc=mk('rect',{x:cx+7+ci*bw,y:H-Bm-bh,width:bw-3,height:bh,rx:3,fill:ci===cmp.length-1?'#4aa3ff':'#5a5d66'},svg);var ti=mk('title',{},rc);ti.textContent='B-'+n2+', '+fT(se.ts)+': '+(r[1]-r[2]).toFixed(1)+' K';
+          tx(svg,cx+7+ci*bw+(bw-3)/2,H-Bm-bh-4,d.toFixed(1),10,{f:'#aaa'})});
+      }
+      var gh=el('div');gh.appendChild(svg);legend(gh,cmp.map(function(se,ci){return [fT(se.ts),ci===cmp.length-1?'#4aa3ff':'#5a5d66']}));p.appendChild(gh);
+    }
+  }
+  /* komentarz */
+  var cm=el('div','sess');cm.appendChild(el('h3','','Wnioski (stan na '+fT(Date.now())+')'));
+  ['Podłoga wystygła o 0,5-1,6 K od 28.12 wieczorem - obniżenie limitu zasilania działa, ale powoli.',
+   'Powroty pętli B są wyrównane - nie ma potrzeby regulować zaworów po kolei.',
+   'B-1 oddaje ok. dwa razy więcej ciepła niż reszta (różnica 5 K wobec ok. 2,5 K) - hipoteza: najdłuższa pętla lub największy pokój, do potwierdzenia.',
+   'Pokój Stasia (ok. 19,1-19,4 °C) blokuje dalsze obniżanie limitu w automacie. Dalsze schładzanie salonu wymaga przykręcania pętli B, nie globalnego limitu.'
+  ].forEach(function(x){var li=el('p','cm',x);cm.appendChild(li)});p.appendChild(cm);
 }
 
 function renderAll(){renderStats();renderTabs();renderSchema();renderEdit();renderCurve();renderLabels()}

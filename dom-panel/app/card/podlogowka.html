@@ -454,11 +454,12 @@ function lineChart(host,series,opt){
   if(!xs.length){host.appendChild(el('p','note','Brak danych do wykresu.'));return}
   var x0=Math.min.apply(null,xs),x1=Math.max.apply(null,xs);if(x1-x0<36e5)x1=x0+36e5;
   var y0=opt.ymin!=null?opt.ymin:Math.floor(Math.min.apply(null,ys)-.5),y1=opt.ymax!=null?opt.ymax:Math.ceil(Math.max.apply(null,ys)+.5);
+  var stp=(y1-y0)>8?2:1;if(opt.ymax==null)y1=y0+Math.ceil((y1-y0)/stp)*stp;
+  var n=Math.round((y1-y0)/stp);
   var X=function(t){return L+(t-x0)/(x1-x0)*(W-L-R)},Y=function(v){return T+(1-(v-y0)/(y1-y0))*(H-T-B)};
   var svg=mk('svg',{viewBox:'0 0 '+W+' '+H,class:'ch',role:'img'});
-  var n=Math.min(6,Math.max(2,Math.round(y1-y0)));
-  for(var i=0;i<=n;i++){var v=y0+(y1-y0)*i/n,y=Y(v);mk('line',{x1:L,x2:W-R,y1:y,y2:y,stroke:'rgba(255,255,255,.08)'},svg);tx(svg,L-8,y+4,v.toFixed(v%1?1:0),11,{f:'#7d8089'}).setAttribute('text-anchor','end')}
-  var nt=5;for(var j=0;j<=nt;j++){var t=x0+(x1-x0)*j/nt;tx(svg,X(t),H-8,(x1-x0>2*864e5?fD(t):fT(t)),11,{f:'#7d8089'})}
+  for(var i=0;i<=n;i++){var v=y0+stp*i,y=Y(v);mk('line',{x1:L,x2:W-R,y1:y,y2:y,stroke:'rgba(255,255,255,.08)'},svg);tx(svg,L-8,y+4,v.toFixed(v%1?1:0),11,{f:'#7d8089'}).setAttribute('text-anchor','end')}
+  var nt=5;for(var j=0;j<=nt;j++){var t=x0+(x1-x0)*j/nt;tx(svg,X(t),H-8,(x1-x0>6*864e5?fD(t):fT(t)),11,{f:'#7d8089'})}
   (opt.marks||[]).forEach(function(m){if(m.t<x0||m.t>x1)return;mk('line',{x1:X(m.t),x2:X(m.t),y1:T,y2:H-B,stroke:'#ffb020','stroke-dasharray':'4 4','stroke-opacity':.7},svg);var tt=tx(svg,X(m.t)+4,T+10,m.label,11,{f:'#ffb020'});tt.setAttribute('text-anchor','start')});
   series.forEach(function(se){
     if(!se.pts.length)return;
